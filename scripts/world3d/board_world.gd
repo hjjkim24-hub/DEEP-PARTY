@@ -109,6 +109,10 @@ const KIND_NAMES := {
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]
 
 const BoardMaps := preload("res://scripts/world3d/board_maps.gd")
+const PalmKit := preload("res://scripts/world3d/palm_kit.gd")
+const IslandShader := preload("res://shaders/island_ground.gdshader")
+const OceanShader := preload("res://shaders/ocean.gdshader")
+const WATER_Y := -0.45          ## 물 위 섬: 바다 수면 높이
 const SkyShip := preload("res://scripts/world3d/sky_ship.gd")
 const STEP := 0.5             ## 바닥 격자 간격
 const TILE := 2.2
@@ -118,6 +122,9 @@ const PLAZA := 6.0
 ## 어떤 맵을 만들지 (add_child 전에 정함): "tutorial" / "sunken_island"
 var map_id := "tutorial"
 var cfg: Dictionary = {}
+var surface := false          ## 물 위 섬 (하늘 · 바다) — 아니면 물속 판
+var island := Vector2.ZERO    ## 물 위 섬: 땅 반 크기
+var kraken_scale := 10.0
 var half_w := 28.0            ## 판 가로 반
 var half_d := 24.0            ## 판 세로 반
 var spacing := 3.4
@@ -161,6 +168,9 @@ const GRID := 8.0
 func _ready() -> void:
 	_rng.seed = 7
 	cfg = BoardMaps.get_map(map_id)
+	surface = bool(cfg.get("surface", false))
+	island = cfg.get("island", Vector2.ZERO)
+	kraken_scale = float(cfg.get("kraken_scale", KRAKEN_SCALE))
 	half_w = cfg["half"].x
 	half_d = cfg["half"].y
 	spacing = cfg["spacing"]
@@ -174,17 +184,27 @@ func _ready() -> void:
 	overview_zoom = cfg["overview_zoom"]
 	_build_spaces()
 	_build_grids()
-	_environment()
+	if surface:
+		_environment_surface()
+	else:
+		_environment()
 	_floor()
-	_board_rim()
+	if not surface:
+		_board_rim()
 	_tiles()
 	_connectors()
 	_landmarks()
 	_tile_props()
 	_decor()
-	_effects()
-	_outer_seabed()
-	_sea_life()
+	if surface:
+		_palms()
+		_outer_sea()
+	else:
+		_effects()
+		_outer_seabed()
+		_sea_life()
+	if surface:
+		_strip_caustics(self)   # 물 위라 물속 빛 무늬 없음 (배는 따로)
 	if map_id == "sunken_island":
 		_build_ship()
 	# 움직이지 않는 장식은 합쳐서 그리기 호출 줄이기 (렉 원인 1순위)
@@ -370,6 +390,8 @@ func _noise2(x: float, z: float) -> float:
 
 
 func natural_height(x: float, z: float) -> float:
+	if surface:
+		return _island_height(x, z)
 	var h := _noise2(x, z) * 0.35 + sin(x * 0.9 + z * 0.4) * 0.05
 	# 언덕 · 섬
 	for pl in plateaus:
@@ -391,6 +413,35 @@ func natural_height(x: float, z: float) -> float:
 		var vd := Vector2(x - at.x, z - at.y).length()
 		h += pow(clampf(1.0 - vd / vr, 0.0, 1.0), 1.3) * float(v["h"]) - exp(-pow(vd / (vr * 0.21), 2.0)) * float(v["h"]) * 0.64
 	return h
+
+
+## 물 위 섬 땅: 둥근 네모 섬 (해안선은 들쭉날쭉). 안은 거의 평평한 풀밭, 해안 4m 는 모래사장으로 내려가 물에 잠김
+func coast_dist(x: float, z: float) -> float:
+	var cr := 6.0
+	var q := Vector2(absf(x), absf(z)) - (island - Vector2(cr, cr))
+	var d := Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - cr
+	return d + (_noise2(x * 0.35, z * 0.35) - 0.5) * 2.2 + sin(x * 0.31 + z * 0.17) * 0.5
+
+
+func _island_height(x: float, z: float) -> float:
+	var d := coast_dist(x, z)
+	var land := 0.05 + (_noise2(x * 0.7, z * 0.7) - 0.5) * 0.14
+	var h := land
+	if d > -4.5:
+		h = lerpf(land, WATER_Y - 0.35, smoothstep(-4.5, 0.4, d))     # 모래사장 → 물가
+	if d > 0.4:
+		h = WATER_Y - 0.35 - (d - 0.4) * 0.55                            # 물속으로 완만히
+	for pl in plateaus:
+		var c: Vector2 = pl["c"]
+		var r: Vector2 = pl["r"]
+		var pd := Vector2((x - c.x) / r.x, (z - c.y) / r.y).length() + _noise2(x * 2.0, z * 2.0) * 0.06
+		h += float(pl["h"]) * smoothstep(1.15, 0.75, pd)
+	return h
+
+
+## 물 위 섬에서 풀밭이 될 정도 (해안에서 떨어질수록)
+func grass_weight(x: float, z: float) -> float:
+	return smoothstep(-4.0, -7.0, coast_dist(x, z))
 
 
 func _in_chasm(x: float, z: float) -> bool:
@@ -712,6 +763,8 @@ func _floor() -> void:
 			var hd := hs[maxi(j - 1, 0) * (nx + 1) + i]
 			var hu := hs[mini(j + 1, nz) * (nx + 1) + i]
 			st.set_normal(Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized())
+			if surface:
+				st.set_color(Color(grass_weight(x, z), 0, 0))
 			st.set_uv(Vector2(x, z) * 0.25)
 			st.add_vertex(Vector3(x, hs[j * (nx + 1) + i], z))
 	for j in nz:
@@ -727,10 +780,12 @@ func _floor() -> void:
 			st.add_index(d)
 			st.add_index(c)
 	var m := ShaderMaterial.new()
-	m.shader = FloorShader
+	m.shader = IslandShader if surface else FloorShader
 	m.set_shader_parameter("path_mask", _path_mask())
 	m.set_shader_parameter("board_rect", Vector4(-half_w, -half_d, half_w * 2.0, half_d * 2.0))
 	_set_sand(m)
+	if surface:
+		m.set_shader_parameter("water_y", WATER_Y)
 	_mi(st.commit(), m, Vector3.ZERO)
 
 
@@ -1553,8 +1608,8 @@ func _kraken_lair(at: Vector2) -> void:
 	# 골짜기 속에 몸을 숨긴 크라켄: 머리(외투막) 꼭대기만 바위처럼 보이다가, 깨어나면 솟아올라 눈을 뜸
 	# 판 북쪽 바깥 심연에 몸을 숨긴 거대 크라켄 (판만 한 크기). 처음엔 깊이 잠겨 있다가 솟아오름
 	kraken_root = Node3D.new()
-	kraken_root.position = Vector3(at.x, KRAKEN_SLEEP_Y, at.y - 30.0)
-	kraken_root.basis = Basis(Vector3.RIGHT, KRAKEN_TILT).scaled(Vector3.ONE * KRAKEN_SCALE)
+	kraken_root.position = Vector3(at.x, KRAKEN_SLEEP_Y, at.y - float(cfg.get("kraken_back", 30.0 * kraken_scale / KRAKEN_SCALE)))
+	kraken_root.basis = Basis(Vector3.RIGHT, KRAKEN_TILT).scaled(Vector3.ONE * kraken_scale)
 	add_child(kraken_root)
 	# 몸통: 외투막 · 머리 · 눈두덩 · 팔 뿌리가 하나로 이어진 조각 (tools/make_kraken.py)
 	var bm := ShaderMaterial.new()
@@ -2001,6 +2056,29 @@ const GRIP_POSE := {"pitch": -0.15, "curl": 0.0, "hook": 2.6, "tipback": 0.9}
 
 ## 판 테두리를 움켜쥐는 촉수 고리들의 자리 [테두리 위 지점, 판 안쪽 방향, 크기]
 func _coil_defs() -> Array:
+	# 예전 큰 판(56 x 48) 기준으로 정한 자리를 지금 판(또는 물 위 섬) 크기에 맞춰 줄임. 큰 판이면 그대로
+	var ref := (island + Vector2(1.5, 1.5)) if surface else Vector2(half_w, half_d)
+	if not surface and half_w >= 50.0:
+		return _coil_defs_base()
+	var fx := ref.x / 56.0
+	var fz := ref.y / 48.0
+	var fs := clampf(ref.x / 56.0 * 1.35, 0.4, 1.0)
+	var out := []
+	for d in _coil_defs_base():
+		var e: Vector2 = d[0]
+		var ex := e.x * fx if absf(absf(e.x) - 56.0) > 3.0 else signf(e.x) * ref.x
+		var ez := e.y * fz if absf(absf(e.y) - 48.0) > 3.0 else signf(e.y) * ref.y
+		if absf(absf(e.x) - 54.0) < 0.1:
+			ex = signf(e.x) * (ref.x - 2.0)
+		if absf(absf(e.y) - 46.0) < 0.1:
+			ez = signf(e.y) * (ref.y - 2.0)
+		out.append([Vector2(ex, ez), d[1], float(d[2]) * fs])
+	return out
+
+
+func _coil_defs_base() -> Array:
+	var half_w := 56.0 if (surface or self.half_w < 50.0) else self.half_w
+	var half_d := 48.0 if (surface or self.half_w < 50.0) else self.half_d
 	return [
 		[Vector2(-26.0, -half_d), Vector2(0.2, 1.0), 1.5], [Vector2(26.0, -half_d), Vector2(-0.2, 1.0), 1.5],
 		[Vector2(-half_w, -30.0), Vector2(1.0, 0.15), 1.25], [Vector2(-half_w, 4.0), Vector2(1.0, -0.1), 1.1],
@@ -2049,7 +2127,7 @@ func _kraken_coils() -> void:
 ## 크라켄 두 눈 사이 (깨어난 자세 기준) — 카메라 연출용
 func kraken_eye_pos() -> Vector3:
 	var p := Vector3(kraken_root.position.x, KRAKEN_AWAKE_Y, kraken_root.position.z)
-	return p + Basis(Vector3.RIGHT, KRAKEN_TILT).scaled(Vector3.ONE * KRAKEN_SCALE) * Vector3(0, 0.74, 1.3)
+	return p + Basis(Vector3.RIGHT, KRAKEN_TILT).scaled(Vector3.ONE * kraken_scale) * Vector3(0, 0.74, 1.3)
 
 
 ## g = 0: 곧게 선 촉수, 1: 판을 움켜쥔 자세. 움켜쥔 채로 천천히 조였다 풀었다
@@ -2311,7 +2389,7 @@ func _lighthouse(at: Vector2) -> void:
 	root.add_child(rot)
 	var beam_m := StandardMaterial3D.new()
 	beam_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_m.albedo_color = Color(1.0, 0.95, 0.7, 0.13)
+	beam_m.albedo_color = Color(1.0, 0.95, 0.7, 0.0 if surface else 0.13)   # 한낮(물 위 섬)엔 불빛 기둥 안 보임
 	beam_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam_m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	beam_m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -3250,6 +3328,8 @@ func _bubble_mesh(r: float) -> SphereMesh:
 
 
 func bubbles_at(p: Vector3, amount: int, radius: float, one_shot: bool = false) -> CPUParticles3D:
+	if surface:
+		return _spray_at(p, amount, radius, one_shot)
 	var c := CPUParticles3D.new()
 	c.mesh = _bubble_mesh(0.09)
 	c.amount = amount
@@ -4390,3 +4470,236 @@ func close_portal(mi: MeshInstance3D) -> void:
 	var t := create_tween()
 	t.tween_method(func(v: float) -> void: m.set_shader_parameter("open", v), 1.0, 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	t.tween_callback(mi.queue_free)
+
+
+# ── 물 위 섬 (해적 섬) ────────────────────────────────────────
+func _environment_surface() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.2, 0.42, 0.74)
+	sm.sky_horizon_color = Color(0.68, 0.79, 0.88)
+	sm.sky_curve = 0.15
+	sm.ground_bottom_color = Color(0.02, 0.1, 0.16)
+	sm.ground_horizon_color = Color(0.55, 0.68, 0.76)
+	sm.sun_angle_max = 20.0
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.55
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.85
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.62, 0.74, 0.84)
+	env.fog_density = float(cfg.get("fog", 0.004))
+	env.fog_sky_affect = 0.15
+	env.glow_enabled = true
+	env.glow_intensity = 0.3
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.0
+	env.ssao_enabled = true
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 1.6
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.05
+	we.environment = env
+	add_child(we)
+	_we = we
+	world_env = env
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -35, 0)
+	sun.light_energy = 1.1
+	sun.light_color = Color(1.0, 0.93, 0.8)
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.25
+	sun.directional_shadow_max_distance = 55.0
+	add_child(sun)
+
+
+## 섬 둘레 바다: 섬 바깥 바닥(물속으로 깊어짐) + 넓은 바다 수면 + 먼 섬들
+func _outer_sea() -> void:
+	var ext := 70.0
+	var st2 := 2.5
+	var nx := int((half_w + ext) * 2.0 / st2)
+	var nz := int((half_d + ext) * 2.0 / st2)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hf := func(x: float, z: float) -> float:
+		var out := maxf(absf(x) - half_w, absf(z) - half_d)
+		return minf(_island_height(x, z), WATER_Y - 0.35 - 3.0 * smoothstep(0.0, 30.0, out) - out * 0.12)
+	for j in nz:
+		for i in nx:
+			var x0 := -half_w - ext + i * st2
+			var z0 := -half_d - ext + j * st2
+			if x0 > -half_w - st2 + 0.01 and x0 < half_w - 0.01 and z0 > -half_d - st2 + 0.01 and z0 < half_d - 0.01:
+				continue
+			var q := [Vector3(x0, 0, z0), Vector3(x0 + st2, 0, z0), Vector3(x0 + st2, 0, z0 + st2), Vector3(x0, 0, z0 + st2)]
+			for v in q.size():
+				var vv: Vector3 = q[v]
+				vv.y = hf.call(vv.x, vv.z)
+				q[v] = vv
+			var n1 := ((q[2] as Vector3) - (q[0] as Vector3)).cross((q[1] as Vector3) - (q[0] as Vector3)).normalized()
+			for v in [q[0], q[1], q[2], q[0], q[2], q[3]]:
+				st.set_normal(n1)
+				st.set_color(Color(0, 0, 0))
+				st.set_uv(Vector2((v as Vector3).x, (v as Vector3).z) * 0.25)
+				st.add_vertex(v)
+	var m := ShaderMaterial.new()
+	m.shader = IslandShader
+	m.set_shader_parameter("board_rect", Vector4(-half_w, -half_d, half_w * 2.0, half_d * 2.0))
+	var blank := Image.create(1, 1, false, Image.FORMAT_RG8)
+	blank.fill(Color(0, 0, 0))
+	m.set_shader_parameter("path_mask", ImageTexture.create_from_image(blank))
+	m.set_shader_parameter("water_y", WATER_Y)
+	_set_sand(m)
+	_mi(st.commit(), m, Vector3.ZERO)
+	# 바다 수면
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(420, 420)
+	pm.subdivide_width = 200
+	pm.subdivide_depth = 200
+	var om := ShaderMaterial.new()
+	om.shader = OceanShader
+	om.render_priority = -1
+	om.set_shader_parameter("calm_radius", maxf(island.x, island.y) + 4.0)
+	om.set_shader_parameter("normal_a", load("res://textures/ocean/water_normal_a.png"))
+	om.set_shader_parameter("normal_b", load("res://textures/ocean/water_normal_b.png"))
+	om.set_shader_parameter("foam_tex", load("res://textures/ocean/foam.png"))
+	om.set_shader_parameter("deep", Color(0.0, 0.075, 0.13))
+	om.set_shader_parameter("shallow", Color(0.03, 0.3, 0.32))
+	om.set_shader_parameter("sss_col", Color(0.04, 0.48, 0.44))
+	om.set_shader_parameter("amp", 0.3)
+	var sea := _mi(pm, om, Vector3(0, WATER_Y, 0))
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.set_meta("no_batch", true)
+	# 먼 섬 몇 개 (바위 + 야자수)
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 23
+	for k in 4:
+		var a: float = [2.4, 0.9, 4.1, 5.4][k]
+		var dist: float = [95.0, 120.0, 140.0, 110.0][k]
+		var c := Vector3(cos(a) * dist, WATER_Y, sin(a) * dist)
+		var r := rr.randf_range(6.0, 11.0)
+		var hill := SphereMesh.new()
+		hill.radius = r
+		hill.height = r * 0.9
+		var hm := _mi(hill, _rock_mat(1), c + Vector3(0, -r * 0.18, 0))
+		hm.scale = Vector3(1.0, 0.7, rr.randf_range(0.7, 1.0))
+		var sand := _mat(Color(0.82, 0.74, 0.58), 0.95)
+		var beach := CylinderMesh.new()
+		beach.top_radius = r * 1.05
+		beach.bottom_radius = r * 1.25
+		beach.height = 0.6
+		_mi(beach, sand, c + Vector3(0, 0.05, 0))
+		for q in rr.randi_range(2, 4):
+			var pa := rr.randf() * TAU
+			var pp := c + Vector3(cos(pa) * r * 0.5, r * 0.25, sin(pa) * r * 0.5)
+			PalmKit.palm(self, pp, rr.randf_range(4.5, 6.5), Vector3(cos(pa), 0, sin(pa)), rr)
+
+
+## 야자수 숲 (cfg palms: [가운데, 퍼짐, 그루 수]) — 길 · 칸 · 볼거리를 피해서
+func _palms() -> void:
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 41
+	for z in cfg.get("palms", []):
+		var c: Vector2 = z[0]
+		for k in int(z[2]):
+			for t in 24:
+				var x: float = c.x + rr.randfn(0.0, z[1])
+				var zz: float = c.y + rr.randfn(0.0, z[1])
+				if coast_dist(x, zz) > -1.0 or not _free_spot(x, zz, 1.4) or _path_dist(x, zz) < 3.2:
+					continue   # 길 · 칸 가까이엔 안 심음 (잎이 카메라를 가리지 않게)
+				var base := Vector3(x, ground_height(x, zz) - 0.05, zz)
+				var lean := Vector3(x, 0, zz).normalized() if Vector2(x, zz).length() > 1.0 else Vector3(1, 0, 0)
+				lean = (lean + Vector3(rr.randf_range(-0.4, 0.4), 0, rr.randf_range(-0.4, 0.4))).normalized()
+				PalmKit.palm(self, base, rr.randf_range(4.2, 6.4), lean, rr)
+				_block(Vector2(x, zz), 1.2)
+				if rr.randf() < 0.5:
+					var bx := x + rr.randf_range(-1.2, 1.2)
+					var bz := zz + rr.randf_range(-1.2, 1.2)
+					if _free_spot(bx, bz, 0.8):
+						PalmKit.bush(self, Vector3(bx, ground_height(bx, bz), bz), rr)
+				break
+
+
+## 가장 가까운 칸 · 길까지 거리
+func _path_dist(x: float, z: float) -> float:
+	var best := INF
+	var q := Vector2(x, z)
+	for i in spaces.size():
+		var a: Vector3 = spaces[i]["base"]
+		var a2 := Vector2(a.x, a.z)
+		best = minf(best, q.distance_to(a2) - (PLAZA * 0.5 if spaces[i]["kind"] == "start" else 0.0))
+		for j in spaces[i]["links"]:
+			var b: Vector3 = spaces[j]["base"]
+			best = minf(best, Geometry2D.get_closest_point_to_segment(q, a2, Vector2(b.x, b.z)).distance_to(q))
+	return best
+
+
+## 물 위: 거품 대신 하얀 물보라가 튀어 오름
+func _spray_at(p: Vector3, amount: int, radius: float, one_shot: bool) -> CPUParticles3D:
+	var c := CPUParticles3D.new()
+	var dm := SphereMesh.new()
+	dm.radius = 0.06
+	dm.height = 0.12
+	dm.radial_segments = 6
+	dm.rings = 3
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = Color(0.9, 0.96, 1.0, 0.85)
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.roughness = 0.1
+	dm.material = mm
+	c.mesh = dm
+	c.amount = amount * 2
+	c.lifetime = 1.2
+	c.one_shot = one_shot
+	c.explosiveness = 0.85 if one_shot else 0.0
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	c.emission_sphere_radius = radius
+	c.direction = Vector3.UP
+	c.spread = 25.0
+	c.gravity = Vector3(0, -9.0, 0)
+	c.initial_velocity_min = 3.0
+	c.initial_velocity_max = 6.0
+	c.scale_amount_min = 0.6
+	c.scale_amount_max = 1.6
+	c.position = Vector3(p.x, maxf(p.y, WATER_Y), p.z)
+	add_child(c)
+	c.emitting = true
+	return c
+
+
+## 물속 빛 무늬(코스틱) 끄기 — 물 위 섬은 햇빛만
+func _strip_caustics(n: Node, cache := {}) -> void:
+	for c in n.get_children():
+		if c == ship:
+			continue
+		_strip_caustics(c, cache)
+	var gi := n as GeometryInstance3D
+	if gi == null:
+		return
+	if gi.material_override is ShaderMaterial:
+		gi.material_override = _no_caustic(gi.material_override, cache)
+	var mi := n as MeshInstance3D
+	if mi and mi.mesh:
+		for i in mi.mesh.get_surface_count():
+			var sm := mi.get_surface_override_material(i)
+			if sm is ShaderMaterial:
+				mi.set_surface_override_material(i, _no_caustic(sm, cache))
+
+
+func _no_caustic(m: Material, cache: Dictionary) -> Material:
+	var sm := m as ShaderMaterial
+	if sm == null or sm.shader == null or sm.get_shader_parameter("caustics") == null or float(sm.get_shader_parameter("caustics")) <= 0.0:
+		return m
+	if not cache.has(sm):
+		var d := sm.duplicate() as ShaderMaterial
+		d.set_shader_parameter("caustics", 0.0)
+		cache[sm] = d
+	return cache[sm]

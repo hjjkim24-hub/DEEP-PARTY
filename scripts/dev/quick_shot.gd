@@ -1440,10 +1440,17 @@ func _run() -> void:
 				await _shot("k_" + kind)
 		get_tree().quit(0)
 		return
+	if w.on_ship and ("top" in _want or "game" in _want):
+		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
 			"map":
 				g._cinematic(Vector3(0, 0.95 * w.half_d + 40.0, w.half_d + 52.0), Vector3(0, 2.0, -w.half_d * 0.22), 1.0, 0.01)
+			"top":
+				g._cinematic(Vector3(0, w.half_d * 2.3, w.half_d * 0.9), Vector3(0, 0, 0.5), 1.0, 0.01)
+			"game":
+				g._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+				g._move_camera(w.overview, w.overview_zoom, 0.01)
 			"kraken":
 				g._cinematic(Vector3(eye.x - 16.0, 20.0, -w.half_d + 46.0), eye + Vector3(0, 2.0, -6.0), 1.0, 0.01)
 			"eye":

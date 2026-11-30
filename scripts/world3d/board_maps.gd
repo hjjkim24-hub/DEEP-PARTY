@@ -79,11 +79,79 @@ static func _tutorial() -> Dictionary:
 	}
 
 
-# ── 가라앉은 섬 (튜토리얼의 4배) ──────────────────────────────
-## 길은 일부러 제각각: 곧게 뻗은 큰 계단, 구불구불한 해변길, 들쭉날쭉 험한 바위길(style "rough"),
-## 난파선 갑판, 고래 뼈 터널, 징검다리, 흔들다리 … 갈림길도 여기저기 불규칙하게.
-##   style "simple" = 반듯한 길, "rough" = 높낮이·간격·방향이 제멋대로인 험한 길, wiggle = 좌우로 흔들리는 정도
+# ── 가라앉은 섬 (2026-11-30 새로 만듦: 작고 단순하게) ─────────────
+## 판 가장자리를 도는 큰 고리 하나 + 가운데를 가로지르는 지름길 두 개 (갈림길 4곳: 서 · 동 · 북 · 가운데).
+## 남쪽 가운데가 START. 고리 사이 네 구역에 볼거리 하나씩 (가라앉은 마을 · 언덕 위 신전 · 거대 조개 · 산호 정원),
+## 크라켄은 북쪽 끝 골짜기 너머 심연에서 솟아오름. 장식은 길에서 떨어진 곳에만 조금.
 static func _sunken_island() -> Dictionary:
+	var S := Vector3(0, 0, 13)          # 남쪽 START
+	var L := Vector3(-17, 0, 0)         # 서쪽 갈림길
+	var R := Vector3(17, 0, 0)          # 동쪽 갈림길
+	var Tm := Vector3(0, 0, -13)        # 북쪽 갈림길
+	var C := Vector3(0, 0, 0)           # 가운데 갈림길
+	return {
+		"half": Vector2(25, 21),
+		"spacing": 3.5,
+		"start": S,
+		"routes": [
+			{"pts": [S, Vector3(-8, 0, 13.6), Vector3(-14.5, 0, 12.4), Vector3(-17.4, 0, 7), L]},
+			{"pts": [L, Vector3(-17.4, 0, -7), Vector3(-14.5, 0, -12.4), Vector3(-8, 0, -13.6), Tm]},
+			{"pts": [Tm, Vector3(8, 0, -13.6), Vector3(14.5, 0, -12.4), Vector3(17.4, 0, -7), R]},
+			{"pts": [R, Vector3(17.4, 0, 7), Vector3(14.5, 0, 12.4), Vector3(8, 0, 13.6), S]},
+			{"pts": [L, Vector3(-8.5, 0, 0.5), C]},
+			{"pts": [C, Vector3(8.5, 0, -0.5), R]},
+			{"pts": [Tm, Vector3(0, 0, -6.5), C], "style": "simple"},
+		],
+		"fill": ["minigame", "plain", "minigame", "chance", "minigame", "plain", "chance", "minigame"],
+		"extra_shops": 0,
+		"specials": [
+			{"at": Vector2(-14.5, -12.4), "kind": "portal", "pair": 0},
+			{"at": Vector2(14.5, 12.4), "kind": "portal", "pair": 0},
+			{"at": Vector2(-17.4, 7), "kind": "shop"},
+			{"at": Vector2(17.4, -7), "kind": "shop"},
+			{"at": Vector2(0, -6.5), "kind": "shop"},
+			{"at": Vector2(-8, 13.6), "kind": "harpoon"},
+			{"at": Vector2(8, -13.6), "kind": "harpoon"},
+			{"at": Vector2(-8, -13.6), "kind": "eel"},
+			{"at": Vector2(8, 13.6), "kind": "eel"},
+		],
+		"plateaus": [{"c": Vector2(9.0, -6.6), "r": Vector2(4.6, 3.6), "h": 1.6}],
+		"chasms": [{"c": Vector2(0, -19.6), "r": Vector2(7.0, 1.4), "depth": 8.0}],     # 크라켄 굴
+		"volcanoes": [],
+		"arches": [],
+		"landmarks": [
+			{"type": "village", "at": Vector2(-9.0, -6.6)},
+			{"type": "temple", "at": Vector2(9.0, -6.6), "r": 3.2},
+			{"type": "clam", "at": Vector2(-8.5, 6.8)},
+			{"type": "kraken_lair", "at": Vector2(0, -19.4)},
+		],
+		"decor_zones": [[Vector2(9.0, 6.8), 2.2, 12], [Vector2(-21.5, -1.0), 1.4, 4], [Vector2(21.5, 2.0), 1.4, 4],
+			[Vector2(-21.5, 17.5), 1.6, 5], [Vector2(21.5, 17.5), 1.6, 5], [Vector2(-21.5, -17.5), 1.6, 4], [Vector2(21.5, -17.5), 1.6, 4]],
+		"kelp_forests": [[Vector2(-22.0, 9.0), Vector2(1.3, 2.5), 10], [Vector2(22.0, -9.0), Vector2(1.3, 2.5), 10]],
+		"kelp_edge": 18,
+		"seagrass": 7,
+		"scatter": {"star": 14, "shell": 18, "pebble": 140},
+		"rocks": 8,
+		"fish": [
+			[Vector3(0, 8.0, 0), 14.0, 26, -0.08, 0.55, Color(0.98, 0.5, 0.7), Color(0.6, 0.5, 0.98)],
+			[Vector3(-12, 4.5, 8), 4.0, 14, 0.24, 0.42, Color(1.0, 0.82, 0.25), Color(0.3, 0.62, 1.0)],
+			[Vector3(12, 4.5, -8), 4.0, 14, -0.26, 0.42, Color(1.0, 0.55, 0.2), Color(0.98, 0.96, 0.92)],
+		],
+		"jellies": [Vector3(-22, 6.5, -8), Vector3(22, 7.0, 6), Vector3(-6, 8.5, 19), Vector3(14, 7.5, -18)],
+		"treasures": [Vector2(12.0, 9.0)],
+		"amphoras": [Vector2(-5.0, 5.0), Vector2(5.5, -3.8), Vector2(-21.5, 13.0)],
+		"rays": 5,
+		"kraken_scale": 4.6,
+		"kraken_back": 24.0,              ## 크라켄 몸통을 굴에서 이만큼 북쪽 심연에 (판을 덜 가리게)
+		"zoom_max": 4.2,
+		"overview": Vector3(0, 0, 1.0),
+		"overview_zoom": 2.9,
+		"fog": 0.008,
+	}
+
+
+# ── (예전) 가라앉은 섬 ─────────────────────────────────────────
+static func _sunken_island_old() -> Dictionary:
 	var S := Vector3(0, 0, 34)          # 남쪽 해변 START
 	var J2 := Vector3(0, 0, 22)         # 큰 계단 아래 갈림길
 	var T := Vector3(0, 6, -3)          # 섬 꼭대기 신전
