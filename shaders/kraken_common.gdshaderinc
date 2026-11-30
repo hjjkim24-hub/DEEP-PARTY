@@ -8,6 +8,7 @@ uniform vec3 deep : source_color = vec3(0.02, 0.2, 0.08);   // (예전 값 — �
 uniform vec3 vein_col : source_color = vec3(0.75, 1.0, 0.2); // (예전 값 — 안 씀)
 uniform float bio = 1.0;          // 살 속 비침 세기 (미니게임은 낮게)
 uniform float glow = 0.0;          // 공격 직전 확 달아오름
+uniform float aura = 0.0;          // 몸 가장자리 초록 오라 (보드 크라켄)
 uniform float pattern_scale = 1.0;
 uniform float opacity = 0.82;
 
@@ -55,6 +56,7 @@ void kraken_skin(vec3 q, float nv, float belly, float t, out vec3 alb, out vec3 
 	c += vec3(0.3, 0.08, 0.04) * fres * 0.7;
 	alb = c;
 	emi = (vec3(0.5, 0.12, 0.07) * fres * 0.45 + c * 0.14) * bio
-		+ neon * glow * (0.5 + fres) * (0.4 + net);
+		+ neon * glow * (0.5 + fres) * (0.4 + net)
+		+ neon * pow(fres, 2.0) * aura * (0.7 + 0.3 * sin(t * 1.6));
 	alpha = 1.0;
 }

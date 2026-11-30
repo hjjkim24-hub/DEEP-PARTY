@@ -45,6 +45,7 @@ const FAN_TEX := preload("res://textures/decor/sea_fan.png")
 const KrakenArmShader := preload("res://shaders/kraken_arm.gdshader")
 const KrakenBodyShader := preload("res://shaders/kraken_body.gdshader")
 const KrakenEyeShader := preload("res://shaders/kraken_eye.gdshader")
+const KrakenAuraShader := preload("res://shaders/kraken_aura.gdshader")
 const KRAKEN_BODY := preload("res://models/kraken_body.obj")
 const DangerShader := preload("res://shaders/danger_mark.gdshader")
 const ICONS := {
@@ -1622,6 +1623,34 @@ func _kraken_lair(at: Vector2) -> void:
 	body.material_override = bm
 	kraken_root.add_child(body)
 	kraken_body_mat = bm
+	# 공격 카드처럼 몸을 감싼 초록 오라: 가장자리 빛 + 몸 둘레로 부푼 빛 껍질 두 겹 (안쪽 진하게, 바깥 넓고 은은하게)
+	bm.set_shader_parameter("aura", 0.7)
+	var inner := ShaderMaterial.new()
+	inner.shader = KrakenAuraShader
+	inner.set_shader_parameter("grow", 0.05)
+	inner.set_shader_parameter("strength", 1.3)
+	inner.set_shader_parameter("power", 0.6)
+	var outer := ShaderMaterial.new()
+	outer.shader = KrakenAuraShader
+	outer.set_shader_parameter("grow", 0.42)
+	outer.set_shader_parameter("strength", 0.75)
+	outer.set_shader_parameter("power", 0.9)
+	outer.set_shader_parameter("speed", 1.2)
+	inner.set_shader_parameter("eye_mask", 1.0)
+	outer.set_shader_parameter("eye_mask", 1.0)
+	inner.next_pass = outer
+	bm.next_pass = inner
+	# 몸 뒤로 넓게 번지는 초록 빛무리 (카드 오라처럼 실루엣 둘레가 은은하게 빛남)
+	var halo := MeshInstance3D.new()
+	var hq := QuadMesh.new()
+	hq.size = Vector2(6.5, 7.5)
+	halo.mesh = hq
+	var hm := ShaderMaterial.new()
+	hm.shader = _halo_shader()
+	halo.material_override = hm
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halo.position = Vector3(0, 0.9, -1.4)
+	kraken_root.add_child(halo)
 	# 눈: 눈두덩 구멍 속에 반쯤 묻힌 실제 문어 눈 (빛나지 않음)
 	var em := ShaderMaterial.new()
 	em.shader = KrakenEyeShader
@@ -1651,6 +1680,28 @@ func _kraken_lair(at: Vector2) -> void:
 		if _free_spot(x, z, 0.8):
 			_rock(Vector3(x, ground_height(x, z) - 0.3, z), _rng.randf_range(0.6, 1.3))
 			_block(Vector2(x, z), 1.0)
+
+
+## 크라켄 뒤 빛무리: 가운데가 진하고 가장자리로 부드럽게 사라지는 초록 빛 (항상 카메라를 봄, 맥동)
+func _halo_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 col : source_color = vec3(0.45, 1.0, 0.32);
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0, 0, 0), vec4(0, length(MODEL_MATRIX[1].xyz), 0, 0), vec4(0, 0, length(MODEL_MATRIX[2].xyz), 0), vec4(0, 0, 0, 1));
+}
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float r = length(p * vec2(1.0, 0.92));
+	float g = exp(-r * r * 3.2) * (1.0 - smoothstep(0.8, 1.0, r));
+	float pulse = 0.65 + 0.35 * sin(TIME * 1.2);
+	float wob = 0.85 + 0.15 * sin(TIME * 2.0 + atan(p.y, p.x) * 3.0);
+	ALBEDO = col * g * 0.55 * pulse * wob;
+}
+"""
+	return sh
 
 
 ## 촉수 하나: 길이 1 짜리 곧은 관을 셰이더가 휘게 만듦 (마디 없이 매끈). 뿌리에서 +Y 로 뻗고 dir 쪽(+Z)으로 휨
@@ -2115,6 +2166,7 @@ func _kraken_coils() -> void:
 		var tn := make_tentacle(1, GRIP_R * sz * thin, GRIP_LEN * sz, dir)
 		var m: ShaderMaterial = tn["mat"]
 		m.set_shader_parameter("pattern_scale", 0.4 / (sz * thin))
+		m.set_shader_parameter("aura", 1.6)
 		m.set_shader_parameter("tip", 0.13)
 		m.set_shader_parameter("hook_at", 0.32)
 		var root: Node3D = tn["root"]

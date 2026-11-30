@@ -109,7 +109,7 @@ void fragment() {
 		vec3 pale = vec3(0.74, 0.56, 0.48);
 		vec3 cup = mix(vec3(0.28, 0.12, 0.1), vec3(0.58, 0.36, 0.32), smoothstep(0.1, 0.6, vcup));
 		alb = mix(cup, pale, rim);
-		emi = emi * mix(0.3, 0.6, rim);
+		emi = emi * mix(0.3, 0.6, rim) * (1.0 - min(aura, 1.0) * 0.8);   // 빨판은 오라로 물들지 않게
 		al = mix(0.96, 0.9, rim);
 	}
 	ALBEDO = alb;
