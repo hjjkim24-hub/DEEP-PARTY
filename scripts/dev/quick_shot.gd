@@ -1447,6 +1447,7 @@ func _run() -> void:
 			"map":
 				g._cinematic(Vector3(0, 0.95 * w.half_d + 40.0, w.half_d + 52.0), Vector3(0, 2.0, -w.half_d * 0.22), 1.0, 0.01)
 			"top":
+				w.clear_all_dangers()   # 판 자체 비교용: 독가시 경고 원 없이
 				g._cinematic(Vector3(0, w.half_d * 2.3, w.half_d * 0.9), Vector3(0, 0, 0.5), 1.0, 0.01)
 			"game":
 				g._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)

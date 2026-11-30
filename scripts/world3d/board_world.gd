@@ -74,7 +74,7 @@ const ICONS := {
 const BORDER_TEX := preload("res://textures/tiles/icon_border.png")
 const CHANCE_CARD_TEX := preload("res://textures/tiles/card_chance.png")
 const TILE_COLORS := {
-	"plain": Color(0.84, 0.82, 0.72), "chance": Color(0.98, 0.72, 0.2), "minigame": Color(0.26, 0.58, 0.9),
+	"plain": Color(0.6, 0.6, 0.54), "chance": Color(0.98, 0.72, 0.2), "minigame": Color(0.26, 0.58, 0.9),
 	"portal": Color(0.58, 0.38, 0.92), "shop": Color(0.94, 0.43, 0.56),
 	"junction": Color(0.8, 0.82, 0.77), "start": Color(0.5, 0.64, 0.62),
 	"coin_plus": Color(0.3, 0.76, 0.4), "coin_minus": Color(0.86, 0.3, 0.32),
@@ -86,7 +86,7 @@ const TILE_COLORS := {
 	"eel": Color(0.86, 0.7, 0.12),
 }
 const INK_COLORS := {
-	"plain": Color(1, 1, 1), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
+	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
 	"portal": Color(1, 1, 1), "shop": Color(1.0, 0.96, 0.97),
 	"junction": Color(0.84, 0.63, 0.2), "start": Color(0.84, 0.63, 0.2),
 	"coin_plus": Color(1, 1, 1), "coin_minus": Color(1, 1, 1),
@@ -126,6 +126,7 @@ var cfg: Dictionary = {}
 var surface := false          ## 물 위 섬 (하늘 · 바다) — 아니면 물속 판
 var island := Vector2.ZERO    ## 물 위 섬: 땅 반 크기
 var kraken_scale := 10.0
+var tidy := false               ## 깔끔한 판: 잔소품 · 받침 장식 줄임
 var kraken_awake_y := 15.0     ## 깨어났을 때 몸 높이 (맵마다 크기에 맞춤)
 var half_w := 28.0            ## 판 가로 반
 var half_d := 24.0            ## 판 세로 반
@@ -174,6 +175,7 @@ func _ready() -> void:
 	island = cfg.get("island", Vector2.ZERO)
 	kraken_scale = float(cfg.get("kraken_scale", KRAKEN_SCALE))
 	kraken_awake_y = float(cfg.get("kraken_awake_y", KRAKEN_AWAKE_Y))
+	tidy = bool(cfg.get("tidy", false))
 	half_w = cfg["half"].x
 	half_d = cfg["half"].y
 	spacing = cfg["spacing"]
@@ -786,6 +788,8 @@ func _floor() -> void:
 	m.shader = IslandShader if surface else FloorShader
 	m.set_shader_parameter("path_mask", _path_mask())
 	m.set_shader_parameter("board_rect", Vector4(-half_w, -half_d, half_w * 2.0, half_d * 2.0))
+	if tidy and not surface:
+		m.set_shader_parameter("road", 1.0)
 	_set_sand(m)
 	if surface:
 		m.set_shader_parameter("water_y", WATER_Y)
@@ -961,10 +965,11 @@ func _tiles() -> void:
 		var body_c: Color = stone_c if kind == "junction" else stone_c.lerp((TILE_COLORS[kind] as Color).darkened(0.15), 0.22)
 		sp["body_mi"] = _mi(_rbox(Vector3(size, TILE_H, size), 0.1), _smat(body_c, "stone", 0.0, 0.3), base + Vector3(0, TILE_H * 0.5, 0), b)
 		# 받침돌 2 단 (넓고 낮은 단 + 칸 바로 아래 단) + 몸통 아래를 두른 금 띠
-		_mi(_rbox(Vector3(size + 0.5, 0.12, size + 0.5), 0.05), foot_m, base + Vector3(0, 0.04, 0), b)
+		if not tidy:
+			_mi(_rbox(Vector3(size + 0.5, 0.12, size + 0.5), 0.05), foot_m, base + Vector3(0, 0.04, 0), b)
 		_mi(_rbox(Vector3(size + 0.26, 0.14, size + 0.26), 0.06), foot2_m, base + Vector3(0, 0.13, 0), b)
 		_mi(_rbox(Vector3(size + 0.05, 0.07, size + 0.05), 0.03), gold, base + Vector3(0, 0.225, 0), b)
-		for cx in [-1.0, 1.0]:
+		for cx in ([] if tidy else [-1.0, 1.0]):
 			for cz in [-1.0, 1.0]:
 				stud_x.append(Transform3D(Basis(), base + b * Vector3(cx * (size * 0.5 + 0.17), 0.11, cz * (size * 0.5 + 0.17))))
 		var plane := PlaneMesh.new()
@@ -1079,6 +1084,8 @@ func _connectors() -> void:
 				continue
 			# 평평한 길: 다져진 길 자국은 바닥 셰이더가 그림. 여기엔 땅에 반쯤 묻힌 판석만 몇 개
 			var cnt := maxi(1, int(glen / 0.9))
+			if tidy:
+				cnt = 0
 			for s in cnt:
 				if _rng.randf() < 0.6:
 					continue
@@ -2117,6 +2124,11 @@ func _coil_defs() -> Array:
 	var fz := ref.y / 48.0
 	var fs := clampf(ref.x / 56.0 * 1.35, 0.4, 1.0)
 	var out := []
+	if tidy:
+		# 깔끔한 판: 네 모서리에서만 판을 움켜쥠 (가장자리 열 군데에서 파고들면 시선이 테두리로 쏠림)
+		for c in [[-1.0, -1.0, 1.45], [1.0, -1.0, 1.45], [-1.0, 1.0, 1.25], [1.0, 1.0, 1.25]]:
+			out.append([Vector2(c[0] * (ref.x - 1.0), c[1] * (ref.y - 1.0)), Vector2(-c[0], -c[1] * 0.8), float(c[2]) * fs])
+		return out
 	for d in _coil_defs_base():
 		var e: Vector2 = d[0]
 		var ex := e.x * fx if absf(absf(e.x) - 56.0) > 3.0 else signf(e.x) * ref.x
@@ -3072,6 +3084,8 @@ func _seagrass() -> void:
 			var z := cz + _rng.randfn(0.0, rad * 0.5)
 			if not _free_spot(x, z, 0.1):
 				continue
+			if tidy and _path_dist(x, z) < 2.8:
+				continue
 			var y := ground_height(x, z)
 			if y < -1.0:
 				continue
@@ -3079,7 +3093,7 @@ func _seagrass() -> void:
 			var t := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, y - 0.03, z))
 			lists[_rng.randi() % 3].append(t)
 	# 길가 풀 (길 가장자리를 따라 듬성듬성)
-	for i in spaces.size():
+	for i in (0 if tidy else spaces.size()):
 		var a: Vector3 = spaces[i]["base"]
 		for j in spaces[i]["links"]:
 			if j < i:
@@ -3121,6 +3135,8 @@ func _scatter() -> void:
 			var x := _rng.randf_range(-half_w + 1.5, half_w - 1.5)
 			var z := _rng.randf_range(-half_d + 1.5, half_d - 1.5)
 			if not _free_spot(x, z, 0.1):
+				continue
+			if tidy and _path_dist(x, z) < 2.6:
 				continue
 			var y := ground_height(x, z)
 			var sc := 0.0
@@ -3271,6 +3287,8 @@ func _decor() -> void:
 			var x := _rng.randf_range(-half_w + 2, half_w - 2)
 			var zz := _rng.randf_range(-half_d + 2, half_d - 2)
 			var r := _rng.randf_range(0.5, 1.6) if _rng.randf() < 0.85 else _rng.randf_range(1.8, 2.8)
+			if tidy and _path_dist(x, zz) < r + 3.5:
+				continue
 			if _free_spot(x, zz, r):
 				_rock(Vector3(x, ground_height(x, zz) - r * 0.25, zz), r)
 				_block(Vector2(x, zz), r * 0.8)
@@ -3318,7 +3336,7 @@ func _decor() -> void:
 	var peb_cols := [Color(0.6, 0.58, 0.52), Color(0.7, 0.62, 0.55), Color(0.5, 0.56, 0.52), Color(0.66, 0.64, 0.6)]
 	var px_list := []
 	var pc_list := []
-	for sp in spaces:
+	for sp in ([] if tidy else spaces):
 		if sp["kind"] == "start" or sp.get("deck", false) or _in_chasm((sp["base"] as Vector3).x, (sp["base"] as Vector3).z):
 			continue
 		var b3: Vector3 = sp["base"]
@@ -3445,7 +3463,7 @@ func _effects() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = RayShader
 		m.set_shader_parameter("phase", _rng.randf() * TAU)
-		m.set_shader_parameter("strength", _rng.randf_range(0.025, 0.06))
+		m.set_shader_parameter("strength", _rng.randf_range(0.025, 0.06) * float(cfg.get("ray_strength", 1.0)))
 		var p := Vector3(_rng.randf_range(-half_w, half_w), 14.0, _rng.randf_range(-half_d, half_d))
 		var b := Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3(0, 0, 1), deg_to_rad(18))
 		_mi(q, m, p, b)
@@ -4145,6 +4163,11 @@ func _outer_seabed() -> void:
 # ── 바다 생물: 바다거북 · 쥐가오리 (판 위를 크게 돌며 헤엄) ─────
 func _sea_life() -> void:
 	var span := Vector2(half_w, half_d)
+	if tidy:
+		# 깔끔한 판: 판 위를 가로지르며 칸을 가리지 않게 판 바깥을 크게 돌며 헤엄침
+		_turtle(Vector3(0, 14.0, 0), span * 1.4, 0.05, 0.0)
+		_manta(Vector3(0, 18.0, 0), span * 1.55, -0.045, 2.5)
+		return
 	_turtle(Vector3(0, 13.0, 0), span * 0.7, 0.07, 0.0)
 	if half_w > 30.0:
 		_turtle(Vector3(-10, 16.0, 6), span * 0.45, -0.09, 2.0)

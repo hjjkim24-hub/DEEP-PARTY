@@ -11,6 +11,7 @@ uniform float detail_scale = 2.4;
 // 길 자국(R) · 칸 둘레 그늘(G)
 uniform sampler2D path_mask : filter_linear, repeat_disable;
 uniform vec4 board_rect = vec4(-18.0, -16.0, 36.0, 32.0);
+uniform float road = 0.0;       // 1 = 칸을 잇는 길을 어두운 자갈 돌길로 또렷하게 (깔끔한 판)
 varying vec3 wpos;
 varying vec3 wnorm;
 
@@ -78,14 +79,19 @@ void fragment() {
 	c *= 0.93 + 0.14 * noise(p * 6.0);
 	// 다져진 길 + 군데군데 박힌 자갈
 	vec2 m = texture(path_mask, (p - board_rect.xy) / board_rect.zw).rg;
-	float edge = (fbm(p * 1.4 + 9.0) - 0.5) * 0.45;
+	float edge = (fbm(p * 1.4 + 9.0) - 0.5) * mix(0.45, 0.18, road);
 	float path = smoothstep(0.3, 0.62, m.r + edge);
 	vec3 cel = cells(p * 2.6);
 	float stones = smoothstep(0.04, 0.12, cel.x) * step(0.35, cel.y) * smoothstep(0.55, 0.85, m.r + edge * 0.5);
 	vec3 trod = mix(vec3(0.5, 0.47, 0.38), vec3(0.44, 0.43, 0.36), noise(p * 3.0));
 	vec3 stone_c = mix(vec3(0.5, 0.49, 0.43), vec3(0.58, 0.54, 0.46), cel.y) * (0.85 + 0.15 * noise(p * 9.0));
-	c = mix(c, trod, path * 0.8);
+	// 깔끔한 판: 모래보다 확실히 어두운 자갈 돌길 + 가장자리 연한 띠 (길이 한 줄로 이어져 보이게)
+	trod = mix(trod, mix(vec3(0.22, 0.215, 0.19), vec3(0.28, 0.265, 0.23), noise(p * 2.0)), road);
+	stone_c = mix(stone_c, stone_c * 0.78, road);
+	float rim = smoothstep(0.15, 0.4, m.r + edge) * (1.0 - smoothstep(0.42, 0.62, m.r + edge));
+	c = mix(c, trod, path * mix(0.8, 0.95, road));
 	c = mix(c, stone_c, stones * 0.7);
+	c = mix(c, vec3(0.7, 0.66, 0.55), rim * 0.55 * road);
 	c *= 1.0 - 0.1 * path * (1.0 - stones) * smoothstep(0.08, 0.0, cel.x);
 	// 칸 둘레 접지 그늘
 	c *= 1.0 - 0.38 * m.g;
