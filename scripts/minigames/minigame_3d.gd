@@ -871,10 +871,7 @@ func debris(pos: Vector3, col: Color, amount: int = 18) -> void:
 
 ## 미니게임용 크라켄 피부: 형광을 낮춰 젖은 문어 살갗처럼 (경고 때 glow 로 달아오르는 건 그대로)
 static func skin_tone(m: ShaderMaterial) -> void:
-	m.set_shader_parameter("neon", Color(0.13, 0.42, 0.17))
-	m.set_shader_parameter("vein_col", Color(0.3, 0.44, 0.12))
-	m.set_shader_parameter("deep", Color(0.03, 0.12, 0.06))
-	m.set_shader_parameter("bio", 0.3)
+	m.set_shader_parameter("bio", 0.5)
 
 
 ## 보드와 같은 크라켄 촉수 (셰이더로 휘는 관). 돌려줌 {"root", "mat"}

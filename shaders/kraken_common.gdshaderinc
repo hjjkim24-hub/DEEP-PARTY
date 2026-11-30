@@ -1,9 +1,12 @@
-// 크라켄 공통 피부: 형광 초록 반투명 젤리 같은 살 + 속에 비치는 독 핏줄 + 숨 쉬듯 빛나는 반점
-// (kraken_body / kraken_arm 이 같이 씀)
-uniform vec3 neon : source_color = vec3(0.35, 1.0, 0.3);
-uniform vec3 deep : source_color = vec3(0.02, 0.2, 0.08);
-uniform vec3 vein_col : source_color = vec3(0.75, 1.0, 0.2);
-uniform float bio = 1.0;          // 몸의 형광 세기 (미니게임은 낮게)
+// 크라켄 공통 피부: 실제 심해 문어처럼 짙은 적갈색 살갗 + 색소포 얼룩 · 그물 무늬 + 연한 배 쪽.
+// 형광은 없음 — 공격 직전(glow)에만 몸 속에서 독빛이 번짐. (kraken_body / kraken_arm 이 같이 씀)
+uniform vec3 skin_col : source_color = vec3(0.62, 0.19, 0.13);
+uniform vec3 mottle_col : source_color = vec3(0.3, 0.075, 0.065);
+uniform vec3 belly_col : source_color = vec3(0.82, 0.6, 0.5);
+uniform vec3 neon : source_color = vec3(0.35, 1.0, 0.3);    // 공격 직전 달아오르는 독빛
+uniform vec3 deep : source_color = vec3(0.02, 0.2, 0.08);   // (예전 값 — 안 씀)
+uniform vec3 vein_col : source_color = vec3(0.75, 1.0, 0.2); // (예전 값 — 안 씀)
+uniform float bio = 1.0;          // 살 속 비침 세기 (미니게임은 낮게)
 uniform float glow = 0.0;          // 공격 직전 확 달아오름
 uniform float pattern_scale = 1.0;
 uniform float opacity = 0.82;
@@ -34,22 +37,24 @@ float veins(vec3 p) {
 
 // 피부 계산: 색(albedo), 빛(emission), 투명도(alpha). q = 무늬 좌표, nv = 시선과 노멀의 내적
 void kraken_skin(vec3 q, float nv, float belly, float t, out vec3 alb, out vec3 emi, out float alpha) {
-	float fres = pow(1.0 - clamp(nv, 0.0, 1.0), 2.2);
-	float n1 = kfbm(q * 1.3);
-	float vn = veins(q * 1.6);
-	// 반점: 가장자리를 부드럽게 (딱딱하게 끊긴 얼룩처럼 보이지 않게)
-	float spots = smoothstep(0.74, 0.92, kn(q * 5.0 + 17.0)) * (1.0 - belly);
-	float breathe = 0.55 + 0.45 * sin(t * 1.4 + n1 * 7.0);
-	// 속(어둡고 깊은 초록) → 가장자리(형광)
-	// 속이 비치는 젤리 느낌 (불투명이라도): 정면은 깊은 초록, 가장자리로 갈수록 밝게
-	vec3 body = mix(deep, neon * 0.55, 0.25 + 0.35 * n1);
-	body = mix(body * 0.75, body * 1.15, fres);
-	body = mix(body, vec3(0.6, 0.85, 0.35), belly * 0.35);
-	alb = mix(body, vein_col * 0.5, vn * 0.6);
-	emi = (neon * fres * 0.9
-		+ vein_col * vn * (0.35 + 0.25 * breathe)
-		+ vec3(0.55, 1.0, 0.2) * spots * breathe * 0.45) * bio
-		+ neon * glow * (0.6 + fres);
-	// 가운데는 속이 비치고 가장자리 · 핏줄은 진함
-	alpha = clamp(mix(opacity * 0.7, 1.0, fres) + vn * 0.25 + spots * 0.3, 0.0, 1.0);
+	float fres = pow(1.0 - clamp(nv, 0.0, 1.0), 2.5);
+	float n1 = kfbm(q * 1.1);
+	// 색소포: 큰 얼룩 + 얼룩 사이 그물 무늬 + 잔 점
+	float patch = smoothstep(0.44, 0.64, kfbm(q * 1.7 + 3.0));
+	float net = veins(q * 2.4);
+	float speck = smoothstep(0.76, 0.9, kn(q * 13.0 + 7.0));
+	// 등 쪽 하얀 돌기 반점 (문어 특유의 흰 점)
+	float pale = smoothstep(0.82, 0.94, kn(q * 4.2 + 17.0)) * (1.0 - belly);
+	vec3 c = mix(skin_col * 0.85, skin_col * vec3(1.25, 1.05, 0.95) + vec3(0.04, 0.015, 0.0), n1);
+	c = mix(c, mottle_col, patch * 0.5);
+	c = mix(c, mottle_col * 0.8, clamp(net, 0.0, 1.0) * 0.35);
+	c = mix(c, mottle_col * 0.6, speck * 0.45);
+	c = mix(c, belly_col * 0.8, pale * 0.5);
+	c = mix(c, belly_col, belly * 0.85);
+	// 얇은 가장자리는 살이 비쳐 붉게
+	c += vec3(0.3, 0.08, 0.04) * fres * 0.7;
+	alb = c;
+	emi = (vec3(0.5, 0.12, 0.07) * fres * 0.45 + c * 0.14) * bio
+		+ neon * glow * (0.5 + fres) * (0.4 + net);
+	alpha = 1.0;
 }

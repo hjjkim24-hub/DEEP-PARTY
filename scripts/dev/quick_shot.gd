@@ -1355,7 +1355,7 @@ func _run() -> void:
 		await get_tree().process_frame
 		g = get_tree().current_scene
 		if g and "world" in g and g.world and g.world.kraken_root \
-				and g.world.kraken_root.position.y >= g.world.KRAKEN_AWAKE_Y - 0.3:
+				and g.world.kraken_root.position.y >= g.world.kraken_awake_y - 0.3:
 			break
 	# 등장 연출이 끝나고 첫 라운드가 시작될 때까지
 	while not String(g.shot_hint).begins_with("39_round"):

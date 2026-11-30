@@ -141,8 +141,8 @@ static func _sunken_island() -> Dictionary:
 		"treasures": [Vector2(12.0, 9.0)],
 		"amphoras": [Vector2(-5.0, 5.0), Vector2(5.5, -3.8), Vector2(-21.5, 13.0)],
 		"rays": 5,
-		"kraken_scale": 4.6,
-		"kraken_back": 24.0,              ## 크라켄 몸통을 굴에서 이만큼 북쪽 심연에 (판을 덜 가리게)
+		"kraken_scale": 3.8, "kraken_awake_y": 3.2,
+		"kraken_back": 34.0,              ## 크라켄 몸통을 굴에서 이만큼 북쪽 심연에 (판을 덜 가리게)
 		"zoom_max": 4.2,
 		"overview": Vector3(0, 0, 1.0),
 		"overview_zoom": 2.9,

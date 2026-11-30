@@ -125,6 +125,7 @@ var cfg: Dictionary = {}
 var surface := false          ## 물 위 섬 (하늘 · 바다) — 아니면 물속 판
 var island := Vector2.ZERO    ## 물 위 섬: 땅 반 크기
 var kraken_scale := 10.0
+var kraken_awake_y := 15.0     ## 깨어났을 때 몸 높이 (맵마다 크기에 맞춤)
 var half_w := 28.0            ## 판 가로 반
 var half_d := 24.0            ## 판 세로 반
 var spacing := 3.4
@@ -171,6 +172,7 @@ func _ready() -> void:
 	surface = bool(cfg.get("surface", false))
 	island = cfg.get("island", Vector2.ZERO)
 	kraken_scale = float(cfg.get("kraken_scale", KRAKEN_SCALE))
+	kraken_awake_y = float(cfg.get("kraken_awake_y", KRAKEN_AWAKE_Y))
 	half_w = cfg["half"].x
 	half_d = cfg["half"].y
 	spacing = cfg["spacing"]
@@ -1632,9 +1634,9 @@ func _kraken_lair(at: Vector2) -> void:
 		var e := _mi(eye, em, Vector3(sd * 1.57, 0.74, 1.3), Basis(Vector3.UP, sd * 0.72), kraken_root)
 		kraken_eyes.append(e)
 	var gl := OmniLight3D.new()
-	gl.light_color = Color(0.45, 1.0, 0.35)
+	gl.light_color = Color(1.0, 0.62, 0.3)
 	gl.light_energy = 0.0
-	gl.omni_range = 70.0
+	gl.omni_range = 40.0
 	gl.position = Vector3(0, 1.5, 4.0)
 	kraken_root.add_child(gl)
 	kraken_eyes.append(gl)
@@ -2108,9 +2110,11 @@ func _kraken_coils() -> void:
 		var dir2: Vector2 = (defs[k][1] as Vector2).normalized()
 		var sz: float = defs[k][2]
 		var dir := Vector3(dir2.x, 0, dir2.y)
-		var tn := make_tentacle(1, GRIP_R * sz, GRIP_LEN * sz, dir)
+		# 작은 판에선 촉수를 더 가늘게 (굵으면 위에서 볼 때 소시지처럼 뭉툭해 보임)
+		var thin := 1.0 if (surface or half_w >= 50.0) else 0.66
+		var tn := make_tentacle(1, GRIP_R * sz * thin, GRIP_LEN * sz, dir)
 		var m: ShaderMaterial = tn["mat"]
-		m.set_shader_parameter("pattern_scale", 0.4 / sz)
+		m.set_shader_parameter("pattern_scale", 0.4 / (sz * thin))
 		m.set_shader_parameter("tip", 0.13)
 		m.set_shader_parameter("hook_at", 0.32)
 		var root: Node3D = tn["root"]
@@ -2126,7 +2130,7 @@ func _kraken_coils() -> void:
 
 ## 크라켄 두 눈 사이 (깨어난 자세 기준) — 카메라 연출용
 func kraken_eye_pos() -> Vector3:
-	var p := Vector3(kraken_root.position.x, KRAKEN_AWAKE_Y, kraken_root.position.z)
+	var p := Vector3(kraken_root.position.x, kraken_awake_y, kraken_root.position.z)
 	return p + Basis(Vector3.RIGHT, KRAKEN_TILT).scaled(Vector3.ONE * kraken_scale) * Vector3(0, 0.74, 1.3)
 
 
@@ -2180,14 +2184,14 @@ func _poison_mist(parent: Node3D, at: Vector3, spread: float, amount: int) -> vo
 	var q := QuadMesh.new()
 	q.size = Vector2(1.2, 1.2)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.45, 0.95, 0.2, 0.3)
+	m.albedo_color = Color(0.3, 0.5, 0.2, 0.2)
 	m.albedo_texture = _soft_dot()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
 	m.emission_enabled = true
-	m.emission = Color(0.3, 0.8, 0.1)
+	m.emission = Color(0.06, 0.16, 0.04)
 	q.material = m
 	cp.mesh = q
 	var g := Gradient.new()
@@ -2211,7 +2215,7 @@ func kraken_awaken() -> void:
 		g.tween_method(func(v: float) -> void: kraken_body_mat.set_shader_parameter("glow", v), 0.0, 0.8, 1.2)
 		g.tween_method(func(v: float) -> void: kraken_body_mat.set_shader_parameter("glow", v), 0.8, 0.0, 1.6)
 	var up := create_tween().set_parallel(true)
-	up.tween_property(kraken_root, "position:y", KRAKEN_AWAKE_Y, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	up.tween_property(kraken_root, "position:y", kraken_awake_y, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	# 촉수들이 판 바깥에서 곧게 솟구쳤다가 → 테두리를 넘어 판을 콱 움켜쥠
 	for k in kraken_coils.size():
 		var c: Dictionary = kraken_coils[k]
@@ -3992,7 +3996,7 @@ func _process(delta: float) -> void:
 	for c: Dictionary in kraken_coils:
 		_pose_coil(c, _time)
 	if kraken_root:
-		kraken_root.basis = Basis(Vector3.UP, sin(_time * 0.2) * 0.05) * Basis(Vector3.RIGHT, KRAKEN_TILT + sin(_time * 0.31) * 0.03).scaled(Vector3.ONE * KRAKEN_SCALE)
+		kraken_root.basis = Basis(Vector3.UP, sin(_time * 0.2) * 0.05) * Basis(Vector3.RIGHT, KRAKEN_TILT + sin(_time * 0.31) * 0.03).scaled(Vector3.ONE * kraken_scale)
 	for k in kraken_arms.size():
 		var arm: Node3D = kraken_arms[k][0]
 		arm.rotation.z = sin(_time * 0.7 + k * 1.3) * 0.12
