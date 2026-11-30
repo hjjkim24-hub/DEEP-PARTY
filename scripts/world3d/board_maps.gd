@@ -91,7 +91,7 @@ static func _sunken_island() -> Dictionary:
 	var C := Vector3(0, 0, 0)           # 가운데 갈림길
 	return {
 		"half": Vector2(25, 21),
-		"spacing": 3.5,
+		"spacing": 3.85, "tile": 2.8,   ## 칸을 크게 (2.2 → 2.8), 사이 돌길이 보이게 간격도 조금
 		"start": S,
 		"routes": [
 			{"pts": [S, Vector3(-8, 0, 13.6), Vector3(-14.5, 0, 12.4), Vector3(-17.4, 0, 7), L]},

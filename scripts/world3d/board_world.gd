@@ -126,6 +126,7 @@ var cfg: Dictionary = {}
 var surface := false          ## 물 위 섬 (하늘 · 바다) — 아니면 물속 판
 var island := Vector2.ZERO    ## 물 위 섬: 땅 반 크기
 var kraken_scale := 10.0
+var tile_size := TILE           ## 칸 한 변 길이 (맵마다 다를 수 있음)
 var tidy := false               ## 깔끔한 판: 잔소품 · 받침 장식 줄임
 var kraken_awake_y := 15.0     ## 깨어났을 때 몸 높이 (맵마다 크기에 맞춤)
 var half_w := 28.0            ## 판 가로 반
@@ -176,6 +177,7 @@ func _ready() -> void:
 	kraken_scale = float(cfg.get("kraken_scale", KRAKEN_SCALE))
 	kraken_awake_y = float(cfg.get("kraken_awake_y", KRAKEN_AWAKE_Y))
 	tidy = bool(cfg.get("tidy", false))
+	tile_size = float(cfg.get("tile", TILE))
 	half_w = cfg["half"].x
 	half_d = cfg["half"].y
 	spacing = cfg["spacing"]
@@ -822,10 +824,11 @@ func _path_mask() -> ImageTexture:
 	data.resize(w * hgt * 2)
 	data.fill(0)
 	var done := {}
+	var rf := tile_size / TILE     # 칸이 크면 길도 그만큼 넓게
 	for i in spaces.size():
 		var a: Vector3 = spaces[i]["base"]
 		# 칸 둘레 그늘 (칸 방향으로 돌린 네모)
-		var half := (PLAZA * 0.5 + 0.3) if spaces[i]["kind"] == "start" else (TILE * 0.5 + 0.18)
+		var half := (PLAZA * 0.5 + 0.3) if spaces[i]["kind"] == "start" else (tile_size * 0.5 + 0.18)
 		var yaw: float = spaces[i]["yaw"]
 		var cs := cos(yaw)
 		var sn := sin(yaw)
@@ -851,14 +854,14 @@ func _path_mask() -> ImageTexture:
 				continue
 			var a2 := Vector2(a.x, a.z)
 			var ab := Vector2(b.x, b.z) - a2
-			var lo := Vector2(minf(a.x, b.x), minf(a.z, b.z)) - Vector2(1.8, 1.8)
-			var hi := Vector2(maxf(a.x, b.x), maxf(a.z, b.z)) + Vector2(1.8, 1.8)
+			var lo := Vector2(minf(a.x, b.x), minf(a.z, b.z)) - Vector2(1.8, 1.8) * rf
+			var hi := Vector2(maxf(a.x, b.x), maxf(a.z, b.z)) + Vector2(1.8, 1.8) * rf
 			for py in range(maxi(0, int((lo.y + half_d) * PX)), mini(hgt, int((hi.y + half_d) * PX) + 1)):
 				for px in range(maxi(0, int((lo.x + half_w) * PX)), mini(w, int((hi.x + half_w) * PX) + 1)):
 					var q := Vector2((px + 0.5) / PX - half_w, (py + 0.5) / PX - half_d)
 					var t := clampf((q - a2).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
 					var d := (q - a2).distance_to(ab * t)
-					var v := int(255.0 * smoothstep(1.6, 0.7, d))
+					var v := int(255.0 * smoothstep(1.6 * rf, 0.7 * rf, d))
 					var k := (py * w + px) * 2
 					if v > data[k]:
 						data[k] = v
@@ -959,7 +962,7 @@ func _tiles() -> void:
 				for cz in [-1.0, 1.0]:
 					stud_x.append(Transform3D(Basis(), base + b * Vector3(cx * (PLAZA * 0.5 + 0.15), 0.21, cz * (PLAZA * 0.5 + 0.15))))
 			continue
-		var size := TILE + (0.2 if kind == "junction" else 0.0)
+		var size := tile_size + (0.2 if kind == "junction" else 0.0)
 		# 칸 몸통: 다듬은 돌덩이 (옆면에 칸 색 안료가 살짝 번져 있음 · 아래쪽엔 이끼)
 		var stone_c := Color(0.6, 0.58, 0.53)
 		var body_c: Color = stone_c if kind == "junction" else stone_c.lerp((TILE_COLORS[kind] as Color).darkened(0.15), 0.22)
@@ -1010,8 +1013,8 @@ func _connectors() -> void:
 			done[key] = true
 			var a: Vector3 = spaces[i]["base"]
 			var b: Vector3 = spaces[j]["base"]
-			var ra := PLAZA * 0.5 if spaces[i]["kind"] == "start" else TILE * 0.5 + 0.18
-			var rb := PLAZA * 0.5 if spaces[j]["kind"] == "start" else TILE * 0.5 + 0.18
+			var ra := PLAZA * 0.5 if spaces[i]["kind"] == "start" else tile_size * 0.5 + 0.18
+			var rb := PLAZA * 0.5 if spaces[j]["kind"] == "start" else tile_size * 0.5 + 0.18
 			var flat := Vector3(b.x - a.x, 0, b.z - a.z)
 			var dist := flat.length()
 			var dir := flat / dist
@@ -1848,7 +1851,7 @@ func mark_danger(i: int, light: bool = true) -> void:
 		return
 	var top: Vector3 = spaces[i]["pos"]
 	var q := QuadMesh.new()
-	q.size = Vector2(TILE * 2.4, TILE * 2.4)
+	q.size = Vector2(tile_size * 2.4, tile_size * 2.4)
 	q.orientation = PlaneMesh.FACE_Y
 	var m := ShaderMaterial.new()
 	m.shader = DangerShader
@@ -1856,7 +1859,7 @@ func mark_danger(i: int, light: bool = true) -> void:
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# 칸 윗면에도 붉은 빛 (받침이 높아 바닥 빛만으로는 멀리서 안 보임)
 	var q2 := QuadMesh.new()
-	q2.size = Vector2(TILE * 1.08, TILE * 1.08)
+	q2.size = Vector2(tile_size * 1.08, tile_size * 1.08)
 	q2.orientation = PlaneMesh.FACE_Y
 	var m2 := ShaderMaterial.new()
 	m2.shader = DangerShader
@@ -3341,7 +3344,7 @@ func _decor() -> void:
 			continue
 		var b3: Vector3 = sp["base"]
 		var tb := Basis(Vector3.UP, sp["yaw"])
-		var half := TILE * 0.5 + 0.3
+		var half := tile_size * 0.5 + 0.3
 		for corner in 4:
 			if _rng.randf() < 0.55:
 				continue

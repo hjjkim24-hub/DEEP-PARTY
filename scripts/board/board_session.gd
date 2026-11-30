@@ -1499,7 +1499,8 @@ func _spot_on(tile: int, p: Dictionary) -> Vector3:
 	var top: Vector3 = world.spaces[tile]["pos"]
 	if tile == world.start_index:
 		return world.start_spots(_pawns.size())[int(p["start_i"])]
-	var offs := [Vector3.ZERO, Vector3(0.6, 0, 0.35), Vector3(-0.6, 0, 0.35), Vector3(0, 0, -0.55)]
+	var f: float = world.tile_size / BoardWorld.TILE    # 큰 칸이면 말 사이도 넓게
+	var offs := [Vector3.ZERO, Vector3(0.6, 0, 0.35) * f, Vector3(-0.6, 0, 0.35) * f, Vector3(0, 0, -0.55) * f]
 	var k := 0
 	for q in _pawns:
 		if q != p and int(q["tile"]) == tile and bool(q.get("alive", true)):
@@ -2002,7 +2003,7 @@ func _eel(p: Dictionary) -> void:
 	for t in zone:
 		var fm := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
-		pm.size = Vector2(BoardWorld.TILE, BoardWorld.TILE)
+		pm.size = Vector2(world.tile_size, world.tile_size)
 		fm.mesh = pm
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -3891,7 +3892,7 @@ func _show_results() -> void:
 ## 칸 윗면 네 모서리의 화면 위치 (스포트라이트를 칸 모양에 딱 맞춤)
 func _tile_quad(i: int) -> PackedVector2Array:
 	var sp: Dictionary = world.spaces[i]
-	var half: float = (BoardWorld.TILE + (0.2 if sp["kind"] == "junction" else 0.0)) * 0.5
+	var half: float = (world.tile_size + (0.2 if sp["kind"] == "junction" else 0.0)) * 0.5
 	var b := Basis(Vector3.UP, float(sp["yaw"]))
 	var top: Vector3 = sp["pos"]
 	var out := PackedVector2Array()
