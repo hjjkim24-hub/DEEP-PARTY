@@ -138,18 +138,29 @@ static func _keep_words(t: String) -> String:
 
 
 ## 설명이 길어 오른쪽 칸을 넘치면 글씨를 조금씩 줄임 (그래도 24 이하로는 안 줄임)
+## 설명이 길면 글씨를 조금씩 줄이고, 그래도 넘치면 오른쪽 묶음 전체를 줄여서
+## 아래 준비 카드(y 892)와 절대 겹치지 않게 (칸: y 278 ~ 863)
 func _fit_desc(desc: Label, side: Control) -> void:
-	for k in 4:
+	const ROOM := 585.0
+	for k in 6:
 		await get_tree().process_frame
 		if not is_instance_valid(desc):
 			return
-		if side.get_combined_minimum_size().y <= 585.0:
-			return
+		if side.get_combined_minimum_size().y <= ROOM:
+			break
 		var fs := desc.get_theme_font_size("font_size")
 		if fs <= 24:
-			return
+			break
 		desc.add_theme_font_size_override("font_size", fs - 2)
 		desc.add_theme_constant_override("line_spacing", 6)
+	await get_tree().process_frame
+	if not is_instance_valid(side):
+		return
+	var h := side.get_combined_minimum_size().y
+	if h > ROOM:
+		var sc := ROOM / h
+		side.scale = Vector2.ONE * sc
+		side.position.x = 1180.0 + side.size.x * (1.0 - sc)   # 오른쪽 끝은 그대로
 
 
 func _ink(text: String, size_: int, col: Color = INK, is_title: bool = false) -> Label:
@@ -216,15 +227,28 @@ func _build() -> void:
 	frame.custom_minimum_size = frame.size
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_arena.add_child(frame)
+	# 미리보기: 미리 녹화한 영상(기본 말 · tools 의 --record-preview 로 만듦)을 틀기만 함.
+	# 들어갈 때 3D 미니게임을 새로 만들지 않아 멈칫하지 않음. 영상이 없는 미니게임만 예전처럼 직접 돌림
+	var video_path := "res://video/previews/%s.ogv" % game_id
 	var svc := SubViewportContainer.new()
-	svc.stretch = true
-	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(svc)
-	_demo_vp = SubViewport.new()
-	_demo_vp.size = Vector2i(1280, 720)
-	_demo_vp.handle_input_locally = false
-	_demo_vp.gui_disable_input = true
-	svc.add_child(_demo_vp)
+	if ResourceLoader.exists(video_path):
+		var vp := VideoStreamPlayer.new()
+		vp.stream = load(video_path)
+		vp.expand = true
+		vp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vp.volume_db = -80.0
+		frame.add_child(vp)
+		vp.finished.connect(vp.play)
+		vp.play.call_deferred()
+	else:
+		svc.stretch = true
+		svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(svc)
+		_demo_vp = SubViewport.new()
+		_demo_vp.size = Vector2i(1280, 720)
+		_demo_vp.handle_input_locally = false
+		_demo_vp.gui_disable_input = true
+		svc.add_child(_demo_vp)
 	var rec := HBoxContainer.new()
 	rec.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rec.add_theme_constant_override("separation", 10)
@@ -238,11 +262,12 @@ func _build() -> void:
 	rec.add_child(_label("PREVIEW", 24, PEARL, 8))
 	# 렉 줄이기: 미리보기 화면은 해상도를 조금 낮추고(액자 안 작은 화면이라 차이 거의 없음) 그림자 줄임,
 	# 소개 화면이 먼저 부드럽게 뜬 뒤 몇 프레임 지나서 미리보기 게임을 만듦 (한 프레임에 다 만들면 멈칫)
-	_demo_vp.scaling_3d_scale = 0.75
-	_demo_vp.msaa_3d = Viewport.MSAA_DISABLED
-	_demo_vp.positional_shadow_atlas_size = 1024
-	# 미리보기 게임은 화면이 아직 까만 동안(들어오는 순간) 바로 만듦 → 밝아지는 도중에 멈칫하지 않음
-	_restart_demo()
+	if _demo_vp:
+		_demo_vp.scaling_3d_scale = 0.75
+		_demo_vp.msaa_3d = Viewport.MSAA_DISABLED
+		_demo_vp.positional_shadow_atlas_size = 1024
+		# 미리보기 게임은 화면이 아직 까만 동안(들어오는 순간) 바로 만듦 → 밝아지는 도중에 멈칫하지 않음
+		_restart_demo()
 
 	# 오른쪽: 하는 방법 + 조작법
 	var side := VBoxContainer.new()

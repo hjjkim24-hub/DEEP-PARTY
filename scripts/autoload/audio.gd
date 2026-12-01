@@ -29,6 +29,7 @@ const SFX_NAMES := [
 	"cannon", "explode", "whoosh", "portal", "card_spin", "card_flip", "coins", "roar", "thud", "creak",
 	"kraken_rumble", "kraken_slam", "kraken_rise", "zap", "snap",
 	"card_draw", "card_pass", "aura", "gull", "pump", "spray", "mg_start", "mg_end", "det_beep", "det_ping", "dig_sand",
+	"step", "trophy", "mark", "place", "count",
 ]
 ## 소리별 음량(dB). 파일은 모두 최고점 -1dB 로 맞춰 두었으니 여기서 크기를 정함. 자주 나는 소리는 작게.
 const SFX_DB := {
@@ -41,11 +42,13 @@ const SFX_DB := {
 	"kraken_rumble": -2.0, "kraken_slam": -2.0, "kraken_rise": -5.0,
 	"zap": -4.0, "snap": -3.0,
 	"card_draw": -5.0, "card_pass": -13.0, "aura": -6.0,
+	"step": -12.0, "place": -6.0, "count": -5.0, "trophy": -4.0, "mark": -7.0, "mg_start": -4.0, "mg_end": -4.0,
 }
 ## 반복되는 배경 소리 (크라켄의 배 위 바람 등)
 const AMBIENCE := {"wind": "res://audio/sfx/wind.wav"}
 const PITCH_JITTER := {"hover": 0.06, "click": 0.04, "tick": 0.05, "bubbles": 0.15, "color": 0.03, "thud": 0.1, "coins": 0.05,
-	"cannon": 0.05, "explode": 0.06, "kraken_slam": 0.08, "splash": 0.1, "dice_land": 0.04}
+	"cannon": 0.05, "explode": 0.06, "kraken_slam": 0.08, "splash": 0.1, "dice_land": 0.04,
+	"step": 0.08, "mark": 0.06, "place": 0.07}
 const MIN_INTERVAL_MS := 40
 const VOICES := 10
 const MUSIC_DB := -4.0

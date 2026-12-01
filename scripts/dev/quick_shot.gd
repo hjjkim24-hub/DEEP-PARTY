@@ -1349,6 +1349,41 @@ func _run() -> void:
 		print("LIGHTS ", lights, " shadowed=", shl)
 		get_tree().quit(0)
 		return
+	# intro: 보드 시작 연출(말 내려놓기)과 첫 화면 이름표를 촬영
+	if "intro" in _want:
+		var gi2: Node = null
+		while gi2 == null or not ("_intro_done" in gi2):
+			await get_tree().process_frame
+			gi2 = get_tree().current_scene
+		var k2 := 0
+		while not bool(gi2._intro_done) and k2 < 40:
+			await get_tree().create_timer(0.35).timeout
+			await _shot("intro_%02d" % k2)
+			k2 += 1
+		await get_tree().create_timer(1.5).timeout
+		await _shot("intro_hud")
+		# 내 말이 맞는 장면 (체력바 번쩍 · 화면 붉게)
+		var me: Dictionary = gi2._my_pawn()
+		gi2._damage(me, 1)
+		await get_tree().create_timer(0.25).timeout
+		await _shot("intro_hit")
+		get_tree().quit(0)
+		return
+	# quad: 깨어나기 전에 첫 행동을 촉수 폭풍으로 고정 → 깨어난 뒤 공격 칸 공개 컷씬을 차례로 촬영
+	if "quad" in _want:
+		var gq: Node = null
+		while gq == null or not ("rig_kraken" in gq):
+			await get_tree().process_frame
+			gq = get_tree().current_scene
+		gq.rig_kraken = "barrage"
+		while int(gq._attacks) < 1:
+			await get_tree().process_frame
+		await get_tree().create_timer(3.0).timeout
+		for k in 10:
+			await _shot("quad_%d" % k)
+			await get_tree().create_timer(1.2).timeout
+		get_tree().quit(0)
+		return
 	# 크라켄이 다 솟아오를 때까지
 	var g: Node = null
 	while true:
@@ -1362,6 +1397,7 @@ func _run() -> void:
 		await get_tree().process_frame
 	await get_tree().create_timer(2.5).timeout
 	var w: Node = g.world
+	# quad: 공격 칸 공개 컷씬(네 구역)을 중간중간 촬영
 	# turns: 자동 진행하며 크라켄 차례 행동을 하나씩 강제로 → 장면마다 촬영
 	if "turns" in _want:
 		var order := ["barrage", "spines", "surge"]

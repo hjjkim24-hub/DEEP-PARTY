@@ -65,7 +65,7 @@ func _run_tutorial() -> void:
 	await get_tree().create_timer(0.8, false).timeout
 	world.mark_danger(ahead)
 	Audio.play("tick")
-	await _say({"text": "Every 2 rounds the kraken takes its turn. Red spaces get smashed by its tentacles at the end of the next round. Don't stop on them!",
+	await _say({"text": "Every 3 rounds the kraken takes its turn. Red spaces get smashed by its tentacles at the end of the next round. Don't stop on them!",
 		"dim": false, "shot": "25_kraken_red"})
 	Audio.play("kraken_rise")
 	world.tentacle_strike(ahead)

@@ -1,7 +1,7 @@
 # Audio credits
 
 All sounds and music in this folder are free for commercial use with no attribution required.
-They were mixed and edited with `tools/build_audio.py`.
+They were mixed and edited with `tools/build_audio.py` and `tools/make_sfx_v2.py` (UI, board, box, minigame bell sounds rebuilt from real recordings).
 
 ## Sound effects
 - **Kenney** (kenney.nl): Interface Sounds, UI Audio, RPG Audio, Casino Audio, Impact Sounds, Digital Audio, Music Jingles. License: CC0 1.0.

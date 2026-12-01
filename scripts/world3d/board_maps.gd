@@ -110,8 +110,6 @@ static func _sunken_island() -> Dictionary:
 			{"at": Vector2(-17.4, 7), "kind": "shop"},
 			{"at": Vector2(17.4, -7), "kind": "shop"},
 			{"at": Vector2(0, -6.5), "kind": "shop"},
-			{"at": Vector2(-8, 13.6), "kind": "harpoon"},
-			{"at": Vector2(8, -13.6), "kind": "harpoon"},
 			{"at": Vector2(-8, -13.6), "kind": "eel"},
 			{"at": Vector2(8, 13.6), "kind": "eel"},
 		],
@@ -220,10 +218,6 @@ static func _sunken_island_old() -> Dictionary:
 			{"at": Vector2(-12, 19.5), "kind": "shop"},
 			# (아래 extra_shops 로 상점을 12 개 더: 모두 16 개 — 예전의 4 배)
 			# 작살 칸: 섬 네 귀퉁이 쪽에 하나씩 (다른 사람을 골라 작살 → 하트 -1)
-			{"at": Vector2(-38, -25), "kind": "harpoon"},
-			{"at": Vector2(43, 18), "kind": "harpoon"},
-			{"at": Vector2(-5, 29), "kind": "harpoon"},
-			{"at": Vector2(-8, -28), "kind": "harpoon"},
 			# 전기뱀장어 칸: 멈추면 앞뒤 2칸씩(모두 5칸) 안의 다른 사람에게 감전 → 하트 -1
 			{"at": Vector2(-25, 16), "kind": "eel"},
 			{"at": Vector2(28, 20), "kind": "eel"},

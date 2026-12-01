@@ -43,31 +43,31 @@ const HEARTS_MAX := 5               ## 최대 체력은 5 로 고정 (물약으�
 ## 크라켄 차례: KRAKEN_ATTACK_EVERY 라운드마다 라운드 끝에 아래 행동 중 하나를 무작위로
 ##   barrage: 많은 칸을 붉게 표시 → 다음 라운드 끝에 내려침
 ##   spines : 적은 칸을 2 라운드 동안 독가시 칸으로 (멈추면 하트 -1, 상점 · 포털 등도 바뀔 수 있음)
-##   surge  : 6 라운드 동안 상점 가격 2 배
+##   surge  : 3 라운드 동안 상점 가격 2 배
 ##   ship   : 모두의 발밑에 포탈이 열려 하늘을 나는 '크라켄의 배'로 5 라운드 (배에선 크라켄 공격 없음).
 ##            섬으로 돌아온 뒤부터 다음 크라켄 차례까지 다시 셈
 const EEL_RANGE := 2                ## 전기뱀장어 칸: 앞뒤로 이만큼(내 칸 포함 모두 5칸) 감전
 const TRAP_SKIP := 1                ## 곰덫에 걸리면 쉬는 차례 수
 const TRAP_COUNT := 3               ## 곰덫 카드 한 장으로 숨기는 덫 개수
-const KRAKEN_ATTACK_EVERY := 2
+const KRAKEN_ATTACK_EVERY := 3     ## 3 라운드마다 크라켄 차례
 ## 처음 몇 라운드는 크라켄이 잠들어 있음: 모두 주사위를 이만큼 굴린 뒤(그 라운드 끝) 깨어나 바로 첫 차례
 const KRAKEN_WAKE_ROUND := 2
 const KRAKEN_ACTIONS := ["barrage", "spines", "surge", "ship"]
 const SHIP_ROUNDS := 5              ## ship: 배 위에서 보내는 라운드 수 (모두 같은 칸에 떨어져 첫 주사위 때 방향을 고름)
 const KRAKEN_CHEST_WIN := 0.5       ## 크라켄의 보물상자 룰렛: 보물상자가 나올 확률
 const CANNON_COINS := 5             ## 대포 칸: 맞은 상대가 잃는 동전
-const KRAKEN_TARGETS_BASE := 40     ## barrage: 첫 공격에 노리는 칸 수 (판은 약 180칸)
-const KRAKEN_TARGETS_GROW := 5.0    ## 크라켄 차례마다 늘어나는 수
-const KRAKEN_TARGETS_MAX := 60
+const KRAKEN_TARGETS_BASE := 15     ## barrage: 촉수가 노리는 칸 수 (판은 약 70칸)
+const KRAKEN_TARGETS_GROW := 0.0    ## 크라켄 차례마다 늘어나는 수 (늘지 않음 · 늘 15)
+const KRAKEN_TARGETS_MAX := 15
 const KRAKEN_AIM_PER_PAWN := 2      ## barrage: 사람마다 앞 1~6 칸 안에서 반드시 노리는 칸 수
 const KRAKEN_SPREAD_GAP := 5.0      ## barrage: 노린 칸끼리 최소 간격 (m, 칸 한 변 2.2 m · 칸 사이 약 3 m)
 const KRAKEN_MASS_STRIKE := 5       ## 이보다 많이 내려칠 때는 한꺼번에 쾅 (하나씩 보여 주면 너무 길어서)
 const KRAKEN_AIM_AT_PAWN := 0.6     ## 이 확률로 누군가 서 있는 칸 근처를 노림
-const KRAKEN_SPINES_BASE := 3       ## spines: 독가시 칸 수
-const KRAKEN_SPINES_MAX := 5
+const KRAKEN_SPINES_BASE := 15      ## spines: 독가시 칸 수
+const KRAKEN_SPINES_MAX := 15
 const KRAKEN_EFFECT_ROUNDS := 2     ## spines · surge 가 이어지는 라운드 수
 const KRAKEN_SURGE_MULT := 2        ## surge: 상점 가격 배수
-const KRAKEN_SURGE_ROUNDS := 6      ## surge: 상점 대혼란이 이어지는 라운드 수 (이어지는 동안은 다시 안 나옴)
+const KRAKEN_SURGE_ROUNDS := 3      ## surge: 상점 대혼란이 이어지는 라운드 수 (이어지는 동안은 다시 안 나옴)
 const POTION_PRICE := 10            ## 상점: 하트 +1
 const SHIELD_PRICE := 5             ## 상점: 다음 피해 한 번 막기
 

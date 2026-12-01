@@ -635,7 +635,19 @@ func _build_ui() -> void:
 	_pause.leave_requested.connect(_exit_to_menu)
 	_round_label = _outlined_label("", 26)
 	_round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_round_label.position = Vector2(34, 92)
+	_round_label.position = Vector2(30, 88)
+	# 밝은 바닥 위에서도 읽히게 진한 판을 깔아 줌 (글 길이에 맞춰 늘어남)
+	var rl_bg := StyleBoxFlat.new()
+	rl_bg.bg_color = Color(0.015, 0.09, 0.1, 0.82)
+	rl_bg.border_color = Color(AQUA, 0.35)
+	rl_bg.set_border_width_all(1)
+	rl_bg.set_corner_radius_all(14)
+	rl_bg.content_margin_left = 16
+	rl_bg.content_margin_right = 18
+	rl_bg.content_margin_top = 8
+	rl_bg.content_margin_bottom = 10
+	_round_label.add_theme_stylebox_override("normal", rl_bg)
+	_round_label.add_theme_constant_override("line_spacing", 2)
 	_round_label.visible = false
 	root.add_child(_round_label)
 
@@ -778,44 +790,86 @@ func _kind_swatch(kind: String, px: int) -> Panel:
 	return sw
 
 
+## 이름표 판: 진한 바탕 + 플레이어 색 테두리 (지금 차례면 밝고 굵게)
+func _chip_style(p: Dictionary, on: bool) -> StyleBoxFlat:
+	var c: Color = p["color"]
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.015, 0.09, 0.1, 0.9) if not on else Color(0.03, 0.2, 0.19, 0.94)
+	s.border_color = Color(c, 0.95 if on else 0.55)
+	s.set_border_width_all(3 if on else 2)
+	s.set_corner_radius_all(16)
+	s.content_margin_left = 14
+	s.content_margin_right = 16
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 6
+	s.anti_aliasing = true
+	return s
+
+
 func _make_chip(p: Dictionary) -> PanelContainer:
 	var chip := PanelContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_stylebox_override("panel", _glass(Color(0.02, 0.15, 0.14, 0.7), Color(AQUA, 0.2), 1, 30))
+	chip.add_theme_stylebox_override("panel", _chip_style(p, false))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	chip.add_child(h)
 	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(22, 22)
+	dot.custom_minimum_size = Vector2(24, 24)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var ds := StyleBoxFlat.new()
 	ds.bg_color = p["color"]
-	ds.set_corner_radius_all(11)
+	ds.border_color = Color(1, 1, 1, 0.85)
+	ds.set_border_width_all(2)
+	ds.set_corner_radius_all(12)
 	dot.add_theme_stylebox_override("panel", ds)
 	h.add_child(dot)
 	if String(p["team"]) != "":
 		var tl := Label.new()
 		tl.text = String(p["team"])
-		tl.add_theme_font_size_override("font_size", 15)
+		tl.add_theme_font_size_override("font_size", 17)
 		tl.add_theme_color_override("font_color", AQUA)
 		h.add_child(tl)
 	var l := Label.new()
 	l.text = p["name"]
-	l.add_theme_font_size_override("font_size", 19)
+	l.add_theme_font_size_override("font_size", 22)
+	l.add_theme_color_override("font_color", Color(0.96, 0.99, 0.98))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("outline_size", 4)
 	h.add_child(l)
 	for k in _stat_keys():
+		if k == "hearts":
+			# 체력바: 하트 칸 HEARTS_MAX 개 (남은 만큼 빨갛게, 잃은 칸은 어둡게 비움)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 1)
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for q in Rules.HEARTS_MAX:
+				var hi := TextureRect.new()
+				hi.texture = HEART_TEX
+				hi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				hi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				hi.custom_minimum_size = Vector2(24, 24)
+				hi.pivot_offset = Vector2(12, 12)
+				row.add_child(hi)
+			h.add_child(row)
+			p["heart_row"] = row
+			continue
 		var ic := TextureRect.new()
 		ic.texture = _stat_tex(k)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.custom_minimum_size = Vector2(24, 24)
+		ic.custom_minimum_size = Vector2(26, 26)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ic)
 		var n := Label.new()
 		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		n.add_theme_font_size_override("font_size", 19)
+		n.add_theme_font_size_override("font_size", 22)
 		n.add_theme_color_override("font_color", GOLD)
-		n.custom_minimum_size = Vector2(26, 0)
+		n.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		n.add_theme_constant_override("outline_size", 4)
+		n.custom_minimum_size = Vector2(28, 0)
 		h.add_child(n)
 		p[k + "_label"] = n
 	# 방패 (생존전: 있을 때만 보임)
@@ -823,7 +877,7 @@ func _make_chip(p: Dictionary) -> PanelContainer:
 	sh.texture = SHIELD_TEX
 	sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sh.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	sh.custom_minimum_size = Vector2(24, 24)
+	sh.custom_minimum_size = Vector2(26, 26)
 	sh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh.visible = false
 	h.add_child(sh)
@@ -836,7 +890,7 @@ func _make_chip(p: Dictionary) -> PanelContainer:
 		var it := TextureRect.new()
 		it.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		it.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		it.custom_minimum_size = Vector2(26, 26)
+		it.custom_minimum_size = Vector2(28, 28)
 		it.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		it.visible = false
 		bag.add_child(it)
@@ -850,6 +904,12 @@ func _refresh_chip(p: Dictionary) -> void:
 	for k in _stat_keys():
 		if p.has(k + "_label"):
 			(p[k + "_label"] as Label).text = str(p[k])
+	if p.has("heart_row"):
+		var row: Node = p["heart_row"]
+		var hp := int(p.get("hearts", 0))
+		for q in row.get_child_count():
+			var hi := row.get_child(q) as TextureRect
+			hi.modulate = Color(1, 1, 1, 1) if q < hp else Color(0.16, 0.2, 0.22, 0.75)
 	if p.has("shield_icon"):
 		(p["shield_icon"] as Control).visible = int(p.get("shield", 0)) > 0
 	if p.has("bag_box"):
@@ -864,16 +924,59 @@ func _refresh_chip(p: Dictionary) -> void:
 		(p["chip"] as Control).modulate = Color(0.55, 0.45, 0.5, 0.75)
 
 
+## 하트를 잃었을 때 이름표: 잃은 하트 칸이 붉게 번쩍 → 비고, 이름표가 좌우로 흔들림
+func _chip_hurt(p: Dictionary, lost_from: int, lost_to: int) -> void:
+	if not p.has("heart_row"):
+		return
+	var row: Node = p["heart_row"]
+	for q in range(lost_to, mini(lost_from, row.get_child_count())):
+		var hi := row.get_child(q) as TextureRect
+		hi.modulate = Color(2.2, 0.5, 0.5, 1)
+		var t := create_tween()
+		t.tween_property(hi, "scale", Vector2(1.5, 1.5), 0.08)
+		t.tween_property(hi, "scale", Vector2.ONE, 0.18)
+		t.tween_property(hi, "modulate", Color(0.16, 0.2, 0.22, 0.75), 0.35)
+	var chip: Control = p["chip"]
+	var x0 := chip.position.x
+	var sh := create_tween()
+	for k in 6:
+		sh.tween_property(chip, "position:x", x0 + (8.0 if k % 2 == 0 else -8.0) * (1.0 - k / 6.0), 0.04)
+	sh.tween_property(chip, "position:x", x0, 0.04)
+
+
+## 내 말이 맞았을 때: 화면 가장자리가 붉게 번쩍
+func _hit_flash() -> void:
+	var cr := ColorRect.new()
+	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform float a = 0.0;
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float v = smoothstep(0.45, 1.25, length(p * vec2(0.9, 1.0)));
+	COLOR = vec4(0.85, 0.05, 0.05, v * a);
+}
+"""
+	m.shader = sh
+	cr.material = m
+	_popup_root.add_child(cr)
+	cr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := create_tween()
+	t.tween_property(m, "shader_parameter/a", 0.75, 0.08)
+	t.tween_property(m, "shader_parameter/a", 0.0, 0.6)
+	t.tween_callback(cr.queue_free)
+
+
 ## 지금 차례인 사람 이름표만 또렷하게
 func _highlight_chip(p: Dictionary) -> void:
 	for q in _pawns:
 		var chip: PanelContainer = q["chip"]
 		var on: bool = q == p
-		chip.modulate = Color(1, 1, 1, 1.0 if on or p.is_empty() else 0.45)
+		chip.modulate = Color(1, 1, 1, 1.0 if on or p.is_empty() else 0.62)
 		if not bool(q.get("alive", true)):
 			chip.modulate = Color(0.55, 0.45, 0.5, 0.6)
-		chip.add_theme_stylebox_override("panel", _glass(Color(0.04, 0.3, 0.27, 0.85) if on else Color(0.02, 0.15, 0.14, 0.7),
-			Color(AQUA, 0.9 if on else 0.2), 2 if on else 1, 30))
+		chip.add_theme_stylebox_override("panel", _chip_style(q, on))
 
 
 # ── 매 프레임: 주사위 버튼 · 남은 칸 숫자 · 갈림길 화살표 위치 ─────────
@@ -1526,7 +1629,7 @@ func _hop(p: Dictionary, nxt: int) -> void:
 		var lift := 0.9 + maxf(0.0, dy)
 		t.tween_method(func(f: float) -> void: node.position = from.lerp(to, f) + Vector3(0, sin(f * PI) * lift, 0), 0.0, 1.0, HOP_TIME)
 	await t.finished
-	Audio.play("tick")
+	Audio.play("step")
 	_squash(node)
 
 
@@ -1601,7 +1704,7 @@ func _add_trophy(p: Dictionary, n: int) -> void:
 	_refresh_chip(p)
 	_pop(p["chip"])
 	if n > 0:
-		Audio.play("start")
+		Audio.play("trophy")
 		_float_text(p, "+%d" % n, GOLD, TROPHY_TEX)
 		_check_win(p)
 	elif n < 0:
@@ -1638,10 +1741,10 @@ func _float_text(p: Dictionary, text: String, col: Color, icon: Texture2D) -> vo
 	var ic := TextureRect.new()
 	ic.texture = icon
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.custom_minimum_size = Vector2(38, 38)
+	ic.custom_minimum_size = Vector2(52, 52)
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	box.add_child(ic)
-	var l := _outlined_label(text, 40)
+	var l := _outlined_label(text, 54)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	l.add_theme_color_override("font_color", col)
 	box.add_child(l)
@@ -1652,10 +1755,15 @@ func _float_text(p: Dictionary, text: String, col: Color, icon: Texture2D) -> vo
 		return
 	var sp := _camera.unproject_position(wp)
 	box.position = sp - box.size * 0.5
+	box.pivot_offset = box.size * 0.5
+	box.scale = Vector2.ONE * 0.4
 	box.visible = true
+	var pop := create_tween()
+	pop.tween_property(box, "scale", Vector2.ONE * 1.15, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop.tween_property(box, "scale", Vector2.ONE, 0.12)
 	var t := create_tween()
-	t.tween_property(box, "position:y", box.position.y - 70.0, 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	t.parallel().tween_property(box, "modulate:a", 0.0, 0.5).set_delay(0.6)
+	t.tween_property(box, "position:y", box.position.y - 80.0, 1.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.parallel().tween_property(box, "modulate:a", 0.0, 0.5).set_delay(0.9)
 	await t.finished
 	box.queue_free()
 
@@ -1700,7 +1808,7 @@ func _spawn_trophy() -> void:
 	_move_camera(world.spaces[t]["pos"], 1.6, 1.1)
 	await get_tree().create_timer(1.15, false).timeout
 	world.show_trophy(t)
-	Audio.play("start")
+	Audio.play("trophy")
 	shot_hint = "40_trophy_spawn"
 	await _banner(tr("A TROPHY APPEARED!"), "", 1.2)
 
@@ -2269,7 +2377,7 @@ func _kraken_chest(p: Dictionary) -> void:
 	if world.ship:
 		world.ship.chest_reveal(win)
 	if win:
-		Audio.play("start")
+		Audio.play("trophy")
 		Audio.play("coins")
 		_add_coins(p, bet * 2)
 		shot_hint = "62c_chest_win"
@@ -2425,13 +2533,16 @@ func _damage(p: Dictionary, n: int) -> void:
 		await get_tree().create_timer(0.7, false).timeout
 		return
 	var oxygen := int(p["hearts"]) - n <= 0 and "oxygen" in (p.get("items", []) as Array)
+	var hp_before := int(p["hearts"])
 	p["hearts"] = maxi(1 if oxygen else 0, int(p["hearts"]) - n)
 	if oxygen:
 		(p["items"] as Array).erase("oxygen")
 	_refresh_chip(p)
-	_pop(p["chip"])
+	_chip_hurt(p, hp_before, int(p["hearts"]))
 	Audio.play("remove")
-	_float_text(p, "-%d" % n, Color("ff6b6b"), HEART_TEX)
+	_float_text(p, "-%d" % n, Color("ff4f5e"), HEART_TEX)
+	if not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot:
+		_hit_flash()
 	_shake_camera(0.35, 0.18)
 	var t := create_tween()
 	t.tween_property(node, "scale", Vector3(1.3, 0.6, 1.3) * PAWN_SCALE, 0.08)
@@ -3996,26 +4107,36 @@ func _intro() -> void:
 	var me: Dictionary = _my_pawn()
 	_move_camera(me["spot"], 1.0, 2.6)
 	await _cam_tween.finished
-	# 3) 말들이 위에서 퐁퐁
+	# 3) START 광장 전체를 비추고, 말을 하나씩 손으로 내려놓듯
+	_move_camera(world.spaces[world.start_index]["pos"], 1.35, 0.7)
+	await get_tree().create_timer(0.55, false).timeout
 	for i in _pawns.size():
 		_drop_pawn(_pawns[i])
-		await get_tree().create_timer(0.3, false).timeout
-	await get_tree().create_timer(1.0, false).timeout
+		await get_tree().create_timer(0.32, false).timeout
+	await get_tree().create_timer(0.9, false).timeout
 	_intro_done = true
 	_my_pawn_btn.visible = true
 	_after_intro()
 
 
+## 말 내려놓기: 조금 위에서 살짝 기운 채 내려와 '톡' 놓이며 바로 섬 (통통 튀지 않음)
 func _drop_pawn(p: Dictionary) -> void:
 	var node: Node3D = p["node"]
 	var spot: Vector3 = p["spot"]
+	var base_scale := node.scale
+	var tilt := Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(0.14, 0.22) * (1.0 if randf() < 0.5 else -1.0))
 	node.visible = true
-	node.position = spot + Vector3(0, 9.0, 0)
+	node.position = spot + Vector3(0, 1.4, 0)
+	node.rotation = tilt
 	var t := create_tween()
-	t.tween_property(node, "position", spot, 0.8).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	await get_tree().create_timer(0.45, false).timeout
-	Audio.play("add")
-	world.bubbles_at(spot + Vector3(0, 0.2, 0), 18, 0.5, true)
+	t.tween_property(node, "position", spot, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(node, "rotation", Vector3.ZERO, 0.46).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await t.finished
+	Audio.play("place")
+	world.bubbles_at(spot + Vector3(0, 0.1, 0), 6, 0.3, true)
+	var sq := create_tween()
+	sq.tween_property(node, "scale", base_scale * Vector3(1.04, 0.94, 1.04), 0.06)
+	sq.tween_property(node, "scale", base_scale, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## 들어가기 연출이 끝나면 (상속해서 채움: 튜토리얼 / 게임 진행)

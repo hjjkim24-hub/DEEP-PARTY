@@ -439,7 +439,7 @@ func _big_text(text: String, hold: float, col: Color = PEARL) -> void:
 
 func _countdown() -> void:
 	for k in ["3", "2", "1"]:
-		Audio.play("tick")
+		Audio.play("count")
 		await _big_text(k, 0.45)
 	Audio.play("mg_start")
 	_big_text(tr("GAME START!"), 0.45, GOLD)

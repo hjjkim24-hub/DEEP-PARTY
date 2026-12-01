@@ -200,25 +200,17 @@ func _build() -> void:
 
 # ── 모자 ─────────────────────────────────────────────────────
 func _party_hat() -> void:
+	# 메뉴 그림(render_pawn.py)과 같게: 살짝 비스듬한 가는 고깔 + 사선 줄무늬 + 금색 땡땡이 + 청록 방울
 	var root := Node3D.new()
-	root.position = Vector3(0.0, 0.905, 0.0)
-	root.rotation = Vector3(-0.08, 0, 0.16)
+	root.position = Vector3(0.0, 0.884, 0.0)
+	root.rotation = Vector3(0.06, 0, -0.10)
 	add_child(root)
-	var cone := _cyl(0.0, 0.135, 0.34)
-	_add_to(root, cone, _stripe_mat(Color(0.96, 0.36, 0.42), Color(1.0, 0.93, 0.62), 10.0, 0, 0.5), Vector3(0, 0.17, 0))
-	# 아래 주름 테두리 + 꼭대기 방울 (보송보송)
-	for k in 14:
-		var a := TAU * k / 14.0
-		_add_to(root, _sphere(0.026), _mat(Color(0.45, 0.88, 0.80), 0.9), Vector3(sin(a) * 0.132, 0.012, cos(a) * 0.132))
-	for k in 6:
-		var a := TAU * k / 6.0
-		_add_to(root, _sphere(0.03), _mat(Color(1.0, 0.86, 0.35), 0.95), Vector3(sin(a) * 0.022, 0.355 + (k % 2) * 0.012, cos(a) * 0.022))
-	_add_to(root, _sphere(0.032), _mat(Color(1.0, 0.86, 0.35), 0.95), Vector3(0, 0.372, 0))
-
+	_add_to(root, _cyl(0.0, 0.118, 0.27), _stripe_mat(Color(0.95, 0.42, 0.40), Color(0.98, 0.94, 0.86), 38.0, 2, 0.5), Vector3(0, 0.135, 0))
+	_add_to(root, _sphere(0.042), _mat(Color(0.45, 0.88, 0.80), 0.85), Vector3(0, 0.28, 0))
 
 func _top_hat() -> void:
 	var root := Node3D.new()
-	root.position = Vector3(0, 0.912, 0)
+	root.position = Vector3(0, 0.884, 0)
 	root.rotation = Vector3(0, 0, -0.08)
 	add_child(root)
 	var black := _mat(Color(0.06, 0.06, 0.075), 0.3)
@@ -232,58 +224,51 @@ func _top_hat() -> void:
 
 
 func _crown() -> void:
-	var y := 0.9
+	# 메뉴 그림과 같게: 금 테 + 다섯 뿔(끝에 작은 금 구슬) + 아래 띠 + 빨강 · 파랑 보석 (벨벳 없음)
+	var root := Node3D.new()
+	root.position = Vector3(0.0, 0.872, 0.0)
+	root.rotation = Vector3(0.06, 0, -0.10)
+	add_child(root)
 	var gold := _mat(Color(1.0, 0.76, 0.28), 0.22, 0.95)
-	var ring := _cyl(0.15, 0.142, 0.1)
+	gold.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ring := _cyl(0.125, 0.125, 0.075, 40)
 	ring.cap_top = false
 	ring.cap_bottom = false
-	var rm := gold.duplicate() as StandardMaterial3D
-	rm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_add(ring, rm, Vector3(0, y + 0.05, 0))
-	_add(_torus(0.146, 0.017), gold, Vector3(0, y + 0.004, 0))
-	_add(_torus(0.152, 0.012), gold, Vector3(0, y + 0.1, 0))
-	var velvet := SphereMesh.new()
-	velvet.radius = 0.135
-	velvet.height = 0.17
-	velvet.is_hemisphere = true
-	_add(velvet, _mat(Color(0.62, 0.08, 0.16), 0.9), Vector3(0, y + 0.06, 0))
+	_add_to(root, ring, gold, Vector3(0, 0.0375, 0))
+	_add_to(root, _torus(0.127, 0.012), gold, Vector3(0, 0.012, 0))
+	_add_to(root, _torus(0.125, 0.007), gold, Vector3(0, 0.074, 0))
 	for k in 5:
 		var a := k * TAU / 5.0
-		var p := Vector3(sin(a) * 0.148, y + 0.15, cos(a) * 0.148)
-		_add(_cyl(0.0, 0.04, 0.1, 12), gold, p)
-		_add(_sphere(0.021), _mat(Color(0.98, 0.96, 0.92), 0.12, 0.1), p + Vector3(0, 0.058, 0))
-		var gem := _mat(Color(0.9, 0.1, 0.2) if k % 2 == 0 else Color(0.15, 0.4, 0.95), 0.08, 0.3)
+		var spike := _add_to(root, _cyl(0.0, 0.034, 0.075, 12), gold, Vector3(sin(a) * 0.125, 0.11, cos(a) * 0.125), Vector3(0, a, 0))
+		spike.scale = Vector3(1.0, 1.0, 0.45)       # 테를 따라 납작한 뿔
+		_add_to(root, _sphere(0.017), gold, Vector3(sin(a) * 0.125, 0.15, cos(a) * 0.125))
+		var gem := _mat(Color(0.85, 0.12, 0.2) if k % 2 == 0 else Color(0.15, 0.35, 0.9), 0.08, 0.3)
 		gem.emission_enabled = true
 		gem.emission = gem.albedo_color
-		gem.emission_energy_multiplier = 0.35
-		_add(_sphere(0.022), gem, Vector3(sin(a + PI / 5) * 0.155, y + 0.05, cos(a + PI / 5) * 0.155))
-	_add(_sphere(0.026), gold, Vector3(0, y + 0.2, 0))
-
+		gem.emission_energy_multiplier = 0.3
+		var g := _add_to(root, _sphere(0.016), gem, Vector3(sin(a) * 0.132, 0.045, cos(a) * 0.132))
+		g.scale = Vector3(1.0, 1.0, 0.6)
 
 func _beanie() -> void:
-	var r := HEAD_R + 0.022
-	var cap := SphereMesh.new()
-	cap.radius = r
-	cap.height = r * 2.0
-	cap.is_hemisphere = true
-	cap.radial_segments = 32
-	cap.rings = 12
-	var knit := _stripe_mat(Color(0.95, 0.55, 0.22), Color(0.86, 0.46, 0.16), 40.0, 1, 0.95)
-	var mi := _add(cap, knit, HEAD_C + Vector3(0, 0.0, 0))
-	mi.scale = Vector3(1.0, 1.12, 1.0)
-	# 두툼한 접힌 단 (골지)
-	var cuff := _cyl(r + 0.012, r + 0.016, 0.07, 32)
-	_add(cuff, _stripe_mat(Color(0.86, 0.44, 0.15), Color(0.76, 0.38, 0.12), 48.0, 1, 0.95), HEAD_C + Vector3(0, 0.03, 0))
-	# 보송보송 방울
-	var white := _mat(Color(0.98, 0.95, 0.9), 1.0)
-	var top := HEAD_C + Vector3(0, r * 1.12 + 0.03, 0)
-	_add(_sphere(0.05), white, top)
-	for k in 8:
-		var a := TAU * k / 8.0
-		_add(_sphere(0.03), white, top + Vector3(sin(a) * 0.035, (k % 2) * 0.02 - 0.005, cos(a) * 0.035))
+	# 메뉴 그림과 같게: 정수리만 덮는 짧은 털모자 + 두툼한 골지 단 + 하얀 방울 (머리 전체를 덮지 않음)
+	var c := HEAD_C + Vector3(0, 0.008, 0)
+	var r := HEAD_R + 0.026
+	var cut := 0.835
+	var pr := PackedVector2Array()
+	var a0 := asin(clampf((cut - c.y) / r, -1.0, 1.0))
+	for k in 13:
+		var a := lerpf(a0, PI / 2.0, float(k) / 12.0)
+		pr.append(Vector2(cos(a) * r, c.y + sin(a) * r))
+	pr[pr.size() - 1] = Vector2(0.0, c.y + r)
+	var knit := _stripe_mat(Color(0.90, 0.62, 0.22), Color(0.80, 0.54, 0.19), 34.0, 1, 0.95)
+	_add(lathe(pr, 36), knit, Vector3.ZERO)
+	_add(_torus(HEAD_R * 0.93 + 0.012, 0.028), _stripe_mat(Color(0.80, 0.52, 0.16), Color(0.70, 0.45, 0.14), 50.0, 1, 0.95), Vector3(0, 0.845, 0))
+	var white := _mat(Color(0.97, 0.93, 0.85), 1.0)
+	_add(_sphere(0.055), white, Vector3(0, 0.985, 0))
+	for k in 7:
+		var a := TAU * k / 7.0
+		_add(_sphere(0.026), white, Vector3(sin(a) * 0.035, 0.985 + (k % 2) * 0.018 - 0.006, cos(a) * 0.035))
 
-
-# ── 장식품 ───────────────────────────────────────────────────
 func _scarf() -> void:
 	var red := _stripe_mat(Color(0.82, 0.14, 0.18), Color(0.98, 0.93, 0.85), 12.0, 1, 0.95)
 	_add(_torus(0.15, 0.05), red, Vector3(0, 0.655, 0))
@@ -296,26 +281,32 @@ func _scarf() -> void:
 
 
 func _sunglasses() -> void:
-	var frame := _mat(Color(0.08, 0.08, 0.1), 0.25, 0.4)
-	var lens := _mat(Color(0.06, 0.1, 0.16), 0.03, 0.6)
+	# 메뉴 그림과 같게: 납작한 둥근 사각 렌즈 두 개 (눈높이 · 얼굴 앞에 바짝, 바깥쪽으로 살짝 돌아감)
+	# + 가는 코걸이 + 귀로 넘어가는 다리. 렌즈는 위가 살짝 밝은 짙은 청록
+	var frame := _mat(Color(0.03, 0.03, 0.04), 0.25, 0.4)
+	var lens := _mat(Color(0.05, 0.13, 0.16), 0.04, 0.7)
 	lens.rim_enabled = true
-	lens.rim = 0.6
-	var y := 0.8
+	lens.rim = 0.5
+	# 게임 카메라는 위에서 내려다봄 → 머리 한가운데 높이에 두면 화면에선 턱으로 처져 목깃에 묻혀 보임.
+	# 눈 높이(가운데보다 조금 위)에 두고, 렌즈를 위로 살짝 젖혀 카메라를 보게
+	var y := 0.826
+	var dy := y - HEAD_C.y
+	var hr := sqrt(HEAD_R * HEAD_R - dy * dy)               # 그 높이에서 머리 반지름
 	for sx: float in [-1.0, 1.0]:
-		var x := sx * 0.062
-		var z := sqrt(HEAD_R * HEAD_R - x * x) + 0.012
-		var face := Vector3(PI / 2, sx * 0.4, 0)
-		var disc := _cyl(0.05, 0.05, 0.012, 24)
-		var l := _add(disc, lens, Vector3(x, y, z), face)
-		l.scale = Vector3(1.15, 1.0, 0.85)
-		var rim := _add(_torus(0.052, 0.008), frame, Vector3(x, y, z), face)
-		rim.scale = Vector3(1.15, 1.0, 0.85)
-		# 다리
-		_add(_box(0.008, 0.01, 0.15), frame, Vector3(sx * 0.137, y + 0.01, 0.06), Vector3(0, sx * 0.2, 0))
-		# 반짝
-		_add(_sphere(0.009), _mat(Color(1, 1, 1), 0.1), Vector3(x - 0.02, y + 0.02, z + 0.009))
-	_add(_box(0.042, 0.009, 0.009), frame, Vector3(0, y + 0.012, HEAD_R + 0.014))
-
+		var x := sx * 0.06
+		var z := sqrt(hr * hr - x * x) + 0.017               # 머리 표면보다 앞
+		var face := Vector3(PI / 2 - 0.28, sx * 0.30, 0)
+		var l := _add(_cyl(0.045, 0.045, 0.012, 28), lens, Vector3(x, y, z), face)
+		l.scale = Vector3(1.3, 1.0, 0.86)                  # 가로로 긴 둥근 사각
+		var rim := _add(_torus(0.045, 0.006), frame, Vector3(x, y, z), face)
+		rim.scale = Vector3(1.3, 1.0, 0.86)
+		_add(_sphere(0.007), _mat(Color(1, 1, 1), 0.1), Vector3(x - sx * 0.026, y + 0.016, z + 0.006))   # 반짝
+		# 다리: 렌즈 바깥 끝 → 귀 쪽 (머리 옆을 따라 뒤로)
+		var a := Vector3(sx * 0.115, y + 0.006, z - 0.03)
+		var b := Vector3(sx * hr * 0.98, y + 0.01, -0.03)
+		var leg := _add(_box(0.008, 0.008, a.distance_to(b)), frame, (a + b) * 0.5)
+		leg.basis = Basis.looking_at(b - a, Vector3.UP)
+	_add(_box(0.034, 0.008, 0.008), frame, Vector3(0, y + 0.008, hr + 0.014))   # 코걸이
 
 func _pearls() -> void:
 	var pearl := _mat(Color(0.98, 0.96, 0.94), 0.1, 0.15)
@@ -370,24 +361,51 @@ func _cape_mesh(inset: float) -> ArrayMesh:
 
 
 func _cape() -> void:
-	var red := _mat(Color(0.72, 0.07, 0.12), 0.55)
-	red.cull_mode = BaseMaterial3D.CULL_FRONT     # 바깥에서 보이는 면 (삼각형이 안쪽을 앞면으로 둠)
-	var lining := _mat(Color(0.95, 0.74, 0.3), 0.35, 0.3)
-	lining.cull_mode = BaseMaterial3D.CULL_BACK
-	_add(_cape_mesh(0.0), red, Vector3.ZERO)
-	_add(_cape_mesh(0.0), lining, Vector3.ZERO)
-	var red2 := red.duplicate() as StandardMaterial3D
-	red2.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_add(_cyl(0.215, 0.215, 0.07, 32), red2, Vector3(0, 0.6, 0))               # 높은 깃
-	var gold := _mat(Color(0.98, 0.76, 0.3), 0.25, 0.9)
-	_add(_torus(0.205, 0.014), gold, Vector3(0, 0.567, 0))
-	_add(_sphere(0.03), gold, Vector3(0, 0.575, 0.205))
-	var gem := _mat(Color(0.2, 0.95, 0.7), 0.1, 0.2)
-	gem.emission_enabled = true
-	gem.emission = Color(0.2, 0.95, 0.7)
-	gem.emission_energy_multiplier = 0.5
-	_add(_sphere(0.018), gem, Vector3(0, 0.575, 0.232))
+	# 메뉴 그림과 같게: 어깨에서 아래로 넓게 퍼지는 망토 (앞쪽은 트임) · 바깥 진홍, 안쪽 짙은 빨강,
+	# 위아래 금색 단 + 금 옷깃 고리 + 앞 여밈 구슬. (목에 두르는 높은 깃은 없음)
+	var red := _mat(Color(0.70, 0.08, 0.11), 0.6)
+	red.cull_mode = BaseMaterial3D.CULL_FRONT
+	var inner := _mat(Color(0.45, 0.04, 0.07), 0.7)
+	inner.cull_mode = BaseMaterial3D.CULL_BACK
+	var gold := _mat(Color(0.98, 0.76, 0.30), 0.25, 0.9)
+	gold.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var body := _cape_mesh2(0.13, 0.585)
+	_add(body, red, Vector3.ZERO)
+	_add(body, inner, Vector3.ZERO)
+	_add(_cape_mesh2(0.10, 0.13), gold, Vector3.ZERO)
+	_add(_cape_mesh2(0.585, 0.60), gold, Vector3.ZERO)
+	_add(_torus(0.19, 0.016), gold, Vector3(0, 0.60, 0))
+	_add(_sphere(0.022), gold, Vector3(0, 0.598, 0.188))
 
+
+## 망토 천 한 띠 (y0 ~ y1): 반지름 0.205 + (0.6 - y) × 0.3 으로 아래로 퍼지고 잔물결, 앞쪽(cos θ > 0.15)은 트임
+func _cape_mesh2(y0: float, y1: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := maxi(2, int((y1 - y0) / 0.035))
+	var cols := 40
+	var a_lo := acos(0.15)
+	var a_hi := TAU - a_lo
+	var pts := []
+	for i in rows + 1:
+		var y := lerpf(y1, y0, float(i) / rows)
+		var row := []
+		for j in cols + 1:
+			var a := lerpf(a_lo, a_hi, float(j) / cols)
+			var r := 0.205 + (0.60 - y) * 0.30 + 0.012 * sin(a * 7.0 + y * 6.0)
+			row.append(Vector3(sin(a) * r, y, cos(a) * r))
+		pts.append(row)
+	for i in rows:
+		for j in cols:
+			var p00: Vector3 = pts[i][j]
+			var p01: Vector3 = pts[i][j + 1]
+			var p10: Vector3 = pts[i + 1][j]
+			var p11: Vector3 = pts[i + 1][j + 1]
+			var n := (p10 - p00).cross(p01 - p00).normalized()
+			for v in [p00, p10, p11, p00, p11, p01]:
+				st.set_normal(-n)
+				st.add_vertex(v)
+	return st.commit()
 
 func _swim_ring() -> void:
 	var r := body_radius(0.29) + 0.075

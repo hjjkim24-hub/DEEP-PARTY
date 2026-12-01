@@ -89,7 +89,7 @@ static var _mesh_cache := {}    ## 동굴 지형 메시는 매번 같음 → 한
 
 func _init() -> void:
 	title = "CAVE RUN"
-	how_to = "Race through the sea cave to the sunlit exit! Ride the moving planks, dodge the swinging anchors, hop across the sinking logs, watch out for water spouts, falling rocks and pinching crabs, jump the rolling barrels, mind the moray eels between the stepping stones and climb the rocks when a big wave surges in. Fall into the water and you'll be put back at the start of that section. The tide is coming in behind you - don't dawdle!"
+	how_to = "Race through the sea cave to the sunlit exit! Jump across moving planks and sinking logs, and dodge anchors, falling rocks, crabs, barrels and eels. Fall in and you restart that section. The tide is right behind you!"
 	goal = "Get out of the cave first!"
 	controls = "SIDE_JUMP"
 	duration = 80.0

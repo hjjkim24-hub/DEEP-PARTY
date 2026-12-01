@@ -58,7 +58,7 @@ var _prev_tilt := Vector2.ZERO
 
 func _init() -> void:
 	title = "TILTING RAFT"
-	how_to = "Push everyone off a small log raft at sea! It tilts toward wherever the weight is - crowd one side and you'll all slide. SPACE dashes forward and bumps others away. The waves keep getting bigger and the outer logs creak and break loose one by one. Fall in and you're out - last one aboard wins!"
+	how_to = "Push everyone off a small log raft! It tilts toward the weight, so crowding one side makes everyone slide. SPACE dashes and bumps others. Waves grow and the outer logs break off one by one. Fall in and you're out - last one aboard wins!"
 	goal = "Be the last one on the raft!"
 	controls = "KEYS_DASH"
 	duration = 60.0

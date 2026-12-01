@@ -4,7 +4,7 @@ extends "res://scripts/board/board_session.gd"
 ##   내려칠 때가 된 칸(붉게 빛나고 옆에서 촉수가 꿈틀)을 내려침 → 거기 서 있으면 하트 -1
 ##   기한이 끝난 독가시 칸 · 상점 가격 폭등이 풀림
 ##   탈락한 사람은 크라켄의 부하가 되어 다음 라운드에 내려칠 칸을 하나씩 고름
-##   2 라운드마다 크라켄 차례: 행동 하나를 무작위로 (Rules.KRAKEN_ACTIONS 참고)
+##   3 라운드마다 크라켄 차례: 행동 하나를 무작위로 (Rules.KRAKEN_ACTIONS 참고)
 ## 마지막까지 살아남은 사람(2대2는 팀)이 승리. 맵은 board_maps.gd 의 SUNKEN ISLAND.
 
 const BOARD_TITLES := {"sunken_island": "SUNKEN ISLAND"}
@@ -177,7 +177,7 @@ func _kraken_stirs() -> void:
 	await get_tree().create_timer(0.6, false).timeout
 
 
-## 라운드 끝: 때가 된 칸 내려치기 → 효과 풀기 → 부하들이 칸 고르기 → (2 라운드마다) 크라켄 차례
+## 라운드 끝: 때가 된 칸 내려치기 → 효과 풀기 → 부하들이 칸 고르기 → (3 라운드마다) 크라켄 차례
 func _kraken_phase(r: int) -> void:
 	_highlight_chip({})
 	# 잠든 동안: 섬이 점점 흔들리다가, 때가 되면 깨어나서 곧바로 첫 차례
@@ -310,12 +310,11 @@ func _expire_effects(r: int) -> void:
 				world.set_tile_look(t, prev)
 			Audio.play("toast")
 			await get_tree().create_timer(0.15, false).timeout
-		await _banner(tr("The poison spines fade"), "", 0.9)
+		await get_tree().create_timer(0.5, false).timeout
 	await _expire_coin_mods(r)
 	if _surge_until >= 0 and _surge_until <= r:
 		_surge_until = -1
 		shop_price_mult = 1
-		await _banner(tr("THE MERCHANT CALMS DOWN"), "", 0.9)
 
 
 ## 크라켄 차례: 행동 하나를 무작위로
@@ -360,7 +359,7 @@ const KRAKEN_CARDS := {
 	"spines": {"title": "POISON SPINES", "art": preload("res://textures/ui/kraken/art_spines.png"),
 		"text": "Turns random spaces into poison spine spaces that instantly hurt players who land on them."},
 	"surge": {"title": "SHOP PANIC", "art": preload("res://textures/ui/kraken/art_surge.png"),
-		"text": "The frightened merchant doubles shop prices for 6 rounds."},
+		"text": "The frightened merchant doubles shop prices for 3 rounds."},
 	"ship": {"title": "THE KRAKEN'S SHIP", "art": preload("res://textures/ui/kraken/art_ship.png"),
 		"text": "Portals open beneath every player, dropping them onto the kraken's flying ship for 5 rounds."},
 }
@@ -626,15 +625,13 @@ func _kraken_spines(r: int) -> void:
 			picks.append(pool[_rng.randi() % pool.size()])
 	if picks.is_empty():
 		return
-	_move_camera(world.overview, world.overview_zoom * 0.7, 0.8)
-	await get_tree().create_timer(0.8, false).timeout
 	_legend_add("urchin")
-	for t in picks:
+	_follow = null
+	await _quadrant_reveal(picks, func(t: int) -> void:
 		_spines[t] = {"until": r + Rules.KRAKEN_EFFECT_ROUNDS, "prev": String(_tile_mods.get(t, ""))}
 		_tile_mods[t] = "urchin"
 		world.set_tile_look(t, "urchin")
-		Audio.play("remove")
-		await get_tree().create_timer(0.3, false).timeout
+		Audio.play("mark"))
 	shot_hint = "60_kraken_spines"
 	await get_tree().create_timer(0.8, false).timeout
 
@@ -824,16 +821,131 @@ func _kraken_aim(n: int, due: int) -> void:
 	if picks.is_empty():
 		return
 	_follow = null
-	_move_camera(world.overview, world.overview_zoom * 0.7, 1.0)
-	await get_tree().create_timer(1.0, false).timeout
-	# 수십 칸이면 빠르게 촤르륵 (전부 합쳐 2.5초 안쪽)
-	var gap := clampf(2.5 / picks.size(), 0.04, 0.18)
-	for k in picks.size():
-		_mark(picks[k], due, picks.size() <= 8 or k % 6 == 0)
-		if k % 3 == 0 or picks.size() <= 8:
-			Audio.play("tick")
-		await get_tree().create_timer(gap, false).timeout
+	var k := [0]
+	await _quadrant_reveal(picks, func(t: int) -> void:
+		_mark(t, due, k[0] % 3 == 0)     # 빛은 세 칸에 하나만 (불빛이 많으면 느려짐)
+		k[0] += 1
+		Audio.play("mark"))
 	shot_hint = "49_kraken_aim"
+
+
+## 공격 칸 공개 컷씬: 판을 네 구역(북서 → 북동 → 남동 → 남서)으로 나눠 카메라가 한 구역씩 비추며
+## 그 구역에 생기는 칸을 하나씩 보여 줌. 위아래 검은 띠 + 아래쪽에 구역 이름 · 칸 수
+const QUAD_NAMES := ["NORTH-WEST", "NORTH-EAST", "SOUTH-EAST", "SOUTH-WEST"]
+
+
+func _quadrant_reveal(picks: Array, apply: Callable) -> void:
+	# 섬 위 칸들의 범위 → 가운데 기준 네 구역
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for i in world.spaces.size():
+		if not world.in_play(i) or world.spaces[i].get("ship", false):
+			continue
+		var p: Vector3 = world.spaces[i]["pos"]
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.z))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.z))
+	var mid := (lo + hi) * 0.5
+	var quarter := (hi - lo) * 0.25
+	var groups := [[], [], [], []]
+	for t in picks:
+		var p: Vector3 = world.spaces[t]["pos"]
+		var east := p.x >= mid.x
+		var south := p.z >= mid.y
+		groups[(2 if east else 3) if south else (1 if east else 0)].append(t)
+	var bars := _cine_bars(true)
+	for qi in 4:
+		var g: Array = groups[qi]
+		if g.is_empty():
+			continue
+		var sx := 1.0 if qi == 1 or qi == 2 else -1.0
+		var sz := 1.0 if qi >= 2 else -1.0
+		var qc := Vector3(mid.x + sx * quarter.x, 0, mid.y + sz * quarter.y)
+		_move_camera(qc, world.overview_zoom * 0.8, 0.75)
+		_cine_caption(bars, tr(QUAD_NAMES[qi]), tr("1 space") if g.size() == 1 else tr("%d spaces") % g.size())
+		await get_tree().create_timer(0.8, false).timeout
+		# 그 구역 칸을 가까운 순서(왼쪽 → 오른쪽)로
+		g.sort_custom(func(a: int, b: int) -> bool: return (world.spaces[a]["pos"] as Vector3).x < (world.spaces[b]["pos"] as Vector3).x)
+		for t in g:
+			apply.call(t)
+			await get_tree().create_timer(0.16, false).timeout
+		await get_tree().create_timer(0.6, false).timeout
+	_cine_caption(bars, "", "")
+	_move_camera(world.overview, world.overview_zoom * 0.85, 0.8)
+	await get_tree().create_timer(0.85, false).timeout
+	_cine_bars(false, bars)
+
+
+## 컷씬 띠: 화면 위아래 검은 띠가 밀려 들어옴 (on=false 면 걷어 내고 지움)
+func _cine_bars(on: bool, bars: Dictionary = {}) -> Dictionary:
+	var h := 92.0
+	if on:
+		var root := Control.new()
+		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_popup_root.add_child(root)
+		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var top := ColorRect.new()
+		var bot := ColorRect.new()
+		for b in [top, bot]:
+			b.color = Color(0, 0, 0, 0.88)
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			root.add_child(b)
+		top.anchor_left = 0.0
+		top.anchor_right = 1.0
+		top.anchor_top = 0.0
+		top.anchor_bottom = 0.0
+		bot.anchor_left = 0.0
+		bot.anchor_right = 1.0
+		bot.anchor_top = 1.0
+		bot.anchor_bottom = 1.0
+		for b in [top, bot]:
+			b.offset_left = 0.0
+			b.offset_right = 0.0
+		top.offset_top = -h
+		top.offset_bottom = 0
+		bot.offset_top = 0
+		bot.offset_bottom = h
+		var cap := VBoxContainer.new()
+		cap.alignment = BoxContainer.ALIGNMENT_CENTER
+		cap.add_theme_constant_override("separation", 0)
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bot.add_child(cap)
+		cap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var t1 := _outlined_label("", 34)
+		var t2 := _outlined_label("", 26)
+		t2.modulate = Color(1.0, 0.55, 0.5)
+		for l in [t1, t2]:
+			l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cap.add_child(l)
+		var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(top, "offset_bottom", h, 0.4)
+		tw.tween_property(top, "offset_top", 0.0, 0.4)
+		tw.tween_property(bot, "offset_top", -h, 0.4)
+		tw.tween_property(bot, "offset_bottom", 0.0, 0.4)
+		return {"root": root, "top": top, "bot": bot, "t1": t1, "t2": t2}
+	if bars.is_empty():
+		return {}
+	var tw2 := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw2.tween_property(bars["top"], "offset_bottom", 0.0, 0.35)
+	tw2.tween_property(bars["top"], "offset_top", -h, 0.35)
+	tw2.tween_property(bars["bot"], "offset_top", 0.0, 0.35)
+	tw2.tween_property(bars["bot"], "offset_bottom", h, 0.35)
+	tw2.chain().tween_callback((bars["root"] as Node).queue_free)
+	return {}
+
+
+func _cine_caption(bars: Dictionary, title: String, sub: String) -> void:
+	if bars.is_empty():
+		return
+	for k in ["t1", "t2"]:
+		var l: Label = bars[k]
+		var txt := title if k == "t1" else sub
+		if l.text == txt:
+			continue
+		var tw := create_tween()
+		tw.tween_property(l, "modulate:a", 0.0, 0.12)
+		tw.tween_callback(func() -> void: l.text = txt)
+		tw.tween_property(l, "modulate:a", 1.0, 0.2)
 
 
 ## 촉수 폭풍이 노릴 칸 n 개를 판 전체에 고르게 (붙어 있는 칸끼리 몰리지 않게)
@@ -908,7 +1020,7 @@ func _minion_mark(q: Dictionary) -> void:
 	var t: int = await _pick_tile(q, tr("Pick a space for the kraken to strike!"), auto_t, "51_minion_pick")
 	if t >= 0 and t != world.start_index:
 		_mark(t, _round + 1)
-		Audio.play("tick")
+		Audio.play("mark")
 		await get_tree().create_timer(0.5, false).timeout
 
 
@@ -921,7 +1033,7 @@ func _bait(target: Dictionary) -> void:
 	await get_tree().create_timer(0.8, false).timeout
 	for k in mini(2, near.size()):
 		_mark(near[k], _round)
-		Audio.play("tick")
+		Audio.play("mark")
 		await get_tree().create_timer(0.3, false).timeout
 	await get_tree().create_timer(0.8, false).timeout
 

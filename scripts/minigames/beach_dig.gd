@@ -43,7 +43,7 @@ var _trunk_mat: ShaderMaterial
 
 func _init() -> void:
 	title = "BEACH DIG"
-	how_to = "Find treasure buried in the sand with your metal detector! The closer you get, the faster it beeps. SPACE digs under the detector - bigger treasure takes longer. Coin pouch 1, jewel box 2, treasure chest 3. Rusty cans beep too, and an empty hole may hide a pinching crab! Others can dig up your find first."
+	how_to = "Find buried treasure with your metal detector - the closer you are, the faster it beeps. SPACE digs: coin pouch 1, jewel box 2, chest 3 (bigger takes longer). Rusty cans beep too, and crabs may pinch! Others can dig up your find first."
 	goal = "Dig up the most treasure!"
 	controls = "KEYS_DIG"
 	duration = 60.0
