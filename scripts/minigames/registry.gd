@@ -8,7 +8,6 @@ const LIST := {
 	"chest_shuffle": preload("res://scripts/minigames/chest_shuffle.gd"),
 	"tentacle_tug": preload("res://scripts/minigames/tentacle_tug.gd"),
 	"powder_keg": preload("res://scripts/minigames/powder_keg.gd"),
-	"anchor_drop": preload("res://scripts/minigames/anchor_drop.gd"),
 	"ink_paint": preload("res://scripts/minigames/ink_paint.gd"),
 	"clam_snatch": preload("res://scripts/minigames/clam_snatch.gd"),
 	"slippery_deck": preload("res://scripts/minigames/slippery_deck.gd"),
@@ -22,7 +21,7 @@ const LIST := {
 const NAMES := {
 	"tentacle_dodge": "TentacleDodge", "cannon_volley": "CannonVolley",
 	"treasure_dive": "TreasureDive", "chest_shuffle": "ChestShuffle",
-	"tentacle_tug": "TentacleTug", "powder_keg": "PowderKeg", "anchor_drop": "AnchorDrop", "ink_paint": "InkPaint", "clam_snatch": "ClamSnatch",
+	"tentacle_tug": "TentacleTug", "powder_keg": "PowderKeg", "ink_paint": "InkPaint", "clam_snatch": "ClamSnatch",
 	"slippery_deck": "SlipperyDeck", "mast_climb": "MastClimb", "water_cannon": "WaterCannon", "cave_run": "CaveRun", "tilting_raft": "TiltingRaft", "cargo_haul": "CargoHaul", "beach_dig": "BeachDig",
 }
 

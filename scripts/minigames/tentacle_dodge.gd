@@ -7,6 +7,7 @@ const RAFT_R := 7.0
 const HIT_R := 1.45
 const STRIPE_W := 1.6    ## 촉수가 눕는 직사각형의 폭
 const HEARTS := 3
+const JUMP_CLEAR := 0.4  ## 촉수가 내려칠 때 이만큼 떠 있으면 넘어감
 
 var _hearts := {}       ## slot → 하트
 var _out_at := {}       ## slot → 탈락한 시각
@@ -20,9 +21,9 @@ var _raft: Node3D
 
 func _init() -> void:
 	title = "TENTACLE DODGE"
-	how_to = "The kraken slams the red zones! Move your pawn with WASD or the arrow keys and get out of the way. 3 hearts each - last one on the raft wins!"
+	how_to = "The kraken slams the red zones! Move with WASD or the arrow keys to get out of the way, or press SPACE to jump over the slam. 3 hearts each - last one on the raft wins!"
 	goal = "Last one on the raft wins!"
-	controls = "KEYS"
+	controls = "KEYS_JUMP"
 	duration = 30.0
 
 
@@ -133,6 +134,17 @@ func _tick(delta: float) -> void:
 		if _elapsed >= float(ring["t_hit"]) and not ring.get("done", false):
 			ring["done"] = true
 			_hit_ring(ring)
+
+
+# 스페이스: 점프 (내려치는 촉수를 뛰어넘을 수 있음)
+func _input(e: InputEvent) -> void:
+	if not playing or demo:
+		return
+	var k := e as InputEventKey
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_SPACE:
+		for s in walkers:
+			if is_local(walkers[s]["p"]):
+				walker_jump(walkers[s])
 
 
 func _alive() -> Array:
@@ -254,7 +266,11 @@ func _hit_ring(ring: Dictionary) -> void:
 		if w["out"] or float(_inv[s]) > 0.0:
 			continue
 		var pos: Vector3 = w["pos"]
-		# 붉은 직사각형 안에 (말 몸 반지름만큼 걸쳐도) 있으면 맞음
+		# 붉은 직사각형 안에 (말 몸 반지름만큼 걸쳐도) 있으면 맞음 — 높이 뛰어 있으면 넘어감
+		if walker_air(w) >= JUMP_CLEAR:
+			if in_rect(pos, a, b, STRIPE_W, 0.25):
+				float_at(pos + Vector3(0, 2.2, 0), "JUMP!", Color(0.6, 1.0, 0.8), 34)
+			continue
 		if in_rect(pos, a, b, STRIPE_W, 0.25):
 			var cl := Geometry3D.get_closest_point_to_segment(Vector3(pos.x, 0, pos.z), a, b)
 			var away := Vector3(pos.x, 0, pos.z) - cl
@@ -317,11 +333,20 @@ func _think(delta: float) -> void:
 		if is_human(p):
 			continue
 		var a: Dictionary = _ai[s]
+		var sk := skill(p)
+		# 곧 내려치는데 아직 붉은 띠 안이면 (실력만큼) 타이밍 맞춰 점프 — 매 프레임 확인
+		var wp: Vector3 = w["pos"]
+		for ring in _rings:
+			if ring.get("done", false):
+				continue
+			var left := float(ring["t_hit"]) - _elapsed
+			if left > 0.04 and left < 0.26 and in_rect(wp, ring["a"], ring["b"], STRIPE_W, 0.3) and rng.randf() < lerpf(0.9, 3.5, sk / 2.0) * delta:
+				walker_jump(w)
+				break
 		a["t"] = float(a["t"]) - delta
 		if float(a["t"]) > 0.0:
 			w["target"] = a["goal"]
 			continue
-		var sk := skill(p)
 		a["t"] = lerpf(0.5, 0.18, sk / 2.0) + rng.randf_range(0.0, 0.15)
 		var pos: Vector3 = w["pos"]
 		var danger := _in_danger(pos, 0.45)

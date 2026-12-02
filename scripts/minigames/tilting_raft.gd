@@ -15,10 +15,10 @@ const MAXV := 4.0
 const DASH := 7.2
 const DASH_CD := 1.5
 const BUMP_R := 0.82
-const SLIDE := 27.0             ## 기울기만큼 미끄러지는 힘 (젖은 통나무)
-const W_TILT := 0.0105          ## 한 사람 무게(1m 떨어짐)가 만드는 기울기 (통나무 부력이 커서 크게는 안 기욺)
-const TILT_MAX := 0.145
-const PITCH_MAX := 0.075        ## 앞뒤로는 덜 기욺 (통나무가 길어서 끝이 깊이 잠기지 않게)
+const SLIDE := 30.0             ## 기울기만큼 미끄러지는 힘 (젖은 통나무)
+const W_TILT := 0.024           ## 한 사람 무게(1m 떨어짐)가 만드는 기울기 (작은 뗏목이라 크게 기욺)
+const TILT_MAX := 0.28           ## 약 16° — 한쪽에 몰리면 확 기욺
+const PITCH_MAX := 0.14         ## 앞뒤로는 조금 덜 기욺
 const SPRING := 5.0
 const DAMP := 2.0
 const DETACH_AT := [14.0, 24.0, 34.0, 44.0]
@@ -513,12 +513,14 @@ func _move(delta: float) -> void:
 			inp = Vector3.ZERO
 		var vel: Vector3 = w["vel"]
 		# 가만히 서 있으면 발로 버텨서 덜 미끄러짐 (움직이거나 휘청이면 그대로 미끄러짐)
-		var grip := 0.4 if inp.length() < 0.1 and float(w["stun"]) <= 0.0 and float(w["dash_t"]) <= 0.0 else 1.0
+		var grip := 0.65 if inp.length() < 0.1 and float(w["stun"]) <= 0.0 and float(w["dash_t"]) <= 0.0 else 1.0
 		vel += (inp * ACC + slope * grip) * delta
 		vel *= exp(-FRIC * delta)
 		var sp := vel.length()
-		if sp > MAXV and float(w["dash_t"]) <= 0.0:
-			vel = vel.normalized() * lerpf(sp, MAXV, clampf(delta * 3.0, 0.0, 1.0))
+		# 기울수록 미끄러지는 속도는 걷는 속도보다 빨라질 수 있음 (기운 쪽으로 쭉 미끄러짐)
+		var cap := MAXV + slope.length() * 0.22
+		if sp > cap and float(w["dash_t"]) <= 0.0:
+			vel = vel.normalized() * lerpf(sp, cap, clampf(delta * 3.0, 0.0, 1.0))
 		var pos: Vector3 = (w["pos"] as Vector3) + vel * delta
 		for o in walkers:
 			if o == s or walkers[o]["out"]:
@@ -759,7 +761,7 @@ func _think(delta: float) -> void:
 		var sk := skill(p) / 2.0
 		var pos: Vector3 = w["pos"]
 		var vel: Vector3 = w["vel"]
-		var margin := lerpf(0.7, 1.25, sk)
+		var margin := lerpf(1.0, 1.6, sk)
 		var edge_x := hx - absf(pos.x - cx)
 		var edge_z := hz - absf(pos.z)
 		var edge := minf(edge_x, edge_z)
@@ -798,10 +800,10 @@ func _think(delta: float) -> void:
 			var inward := Vector3(cx - pos.x, 0, -pos.z).normalized()
 			want = want * 0.3 + inward * MAXV
 		var tilt := maxf(absf(_roll), absf(_pitch))
-		if tilt > lerpf(0.12, 0.06, sk):
-			want += uphill.normalized() * MAXV * 0.6 if uphill.length() > 0.01 else Vector3.ZERO
+		if tilt > lerpf(0.1, 0.05, sk):
+			want += uphill.normalized() * MAXV * 0.9 if uphill.length() > 0.01 else Vector3.ZERO
 		# 미끄러지는 힘을 미리 버팀 (실력만큼)
-		var steer := want - vel - Vector3(-sin(_roll), 0, sin(_pitch)) * SLIDE * lerpf(0.0, 0.08, sk)
+		var steer := want - vel - Vector3(-sin(_roll), 0, sin(_pitch)) * SLIDE * lerpf(0.04, 0.12, sk)
 		a["inp"] = steer.normalized() if steer.length() > 0.3 else Vector3.ZERO
 		# 돌진: 상대가 바로 앞(가장자리 쪽 방향으로 일직선)이면
 		var tg := int(a["target"])
@@ -812,7 +814,7 @@ func _think(delta: float) -> void:
 			if d.length() < lerpf(1.9, 2.5, sk) and d.length() > 0.4:
 				var after := tp2 + d.normalized() * 1.5
 				var off_edge := absf(after.x - cx) > hx - 0.2 or absf(after.z) > hz - 0.2
-				if (off_edge or rng.randf() < 0.3) and rng.randf() < lerpf(0.25, 0.7, sk) * delta * 8.0:
+				if (off_edge or rng.randf() < 0.3) and rng.randf() < lerpf(0.12, 0.45, sk) * delta * 8.0:
 					a["inp"] = d.normalized()
 					w["face"] = atan2(d.x, d.z)
 					_dash(s)

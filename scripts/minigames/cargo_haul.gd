@@ -40,9 +40,9 @@ var _zone_mats := {}
 
 func _init() -> void:
 	title = "CARGO HAUL"
-	how_to = "Haul the cargo from the middle of the wharf to your corner! SPACE picks it up and puts it down. With empty hands SPACE shoves - whoever's hit drops their cargo. Treasure chests are worth 3! You can steal from other corners too."
+	how_to = "Haul the cargo from the middle of the wharf to your corner! E (or left click) picks it up and puts it down, SPACE jumps. Treasure chests are worth 3 but heavy! You can steal from other corners too."
 	goal = "Haul the most cargo to your corner!"
-	controls = "KEYS_ACT"
+	controls = "KEYS_ACT_JUMP"
 	duration = 60.0
 
 
@@ -367,9 +367,29 @@ func _start_game() -> void:
 func _input(e: InputEvent) -> void:
 	if not playing or demo:
 		return
+	# 스페이스 = 점프 (들고 있으면 무거운 만큼 낮게), E · 마우스 왼쪽 = 들기 · 내려놓기 · 박치기
 	var k := e as InputEventKey
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_SPACE:
+		for s in walkers:
+			if is_local(walkers[s]["p"]):
+				walker_jump(walkers[s], _jump_power(s))
+	var act := k != null and k.pressed and not k.echo and k.physical_keycode == KEY_E
+	var mb := e as InputEventMouseButton
+	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		act = true
+	if act:
 		net_input("act")
+
+
+## 점프 높이: 빈손 1, 상자 · 술통 · 자루를 들면 낮게, 보물상자는 더 낮게
+func _jump_power(s: int) -> float:
+	var cid := int(_carry.get(s, -1))
+	if cid < 0:
+		return 1.0
+	var it := _item(cid)
+	if it.is_empty():
+		return 1.0
+	return 0.55 if String(it["kind"]) == "chest" else 0.75
 
 
 func _net_input(slot: int, action: String, _args: Array) -> void:
@@ -396,6 +416,7 @@ func _act(s: int) -> void:
 	var w: Dictionary = walkers[s]
 	var pos: Vector3 = w["pos"]
 	var cid := int(_carry.get(s, -1))
+	var airborne := walker_air(w) > 0.15
 	if cid >= 0:
 		var it := _item(cid)
 		if not it.is_empty():
@@ -423,14 +444,15 @@ func _act(s: int) -> void:
 		if score < bd:
 			bd = score
 			best = it
-	if not best.is_empty():
+	if not best.is_empty() and not airborne:
 		best["carrier"] = s
 		best["vel"] = Vector3.ZERO
 		_carry[s] = int(best["id"])
 		w["speed"] = float(KINDS[best["kind"]]["speed"])
 		net_call("_act_fx", [s, 1])
 		return
-	# 박치기
+	# 박치기는 뺐음 (빈손이면 아무 일 없음)
+	return
 	if float(_shove_cd.get(s, 0.0)) > 0.0:
 		return
 	_shove_cd[s] = SHOVE_CD
@@ -443,6 +465,8 @@ func _act(s: int) -> void:
 		var d: Vector3 = (walkers[o]["pos"] as Vector3) - pos
 		d.y = 0.0
 		if d.length() < 1.6 and d.length() > 0.01 and d.normalized().dot(dir) > 0.45:
+			if walker_air(walkers[o]) > 0.3:
+				continue    # 뛰어서 피함
 			hit = o
 			break
 	if hit >= 0:
@@ -542,7 +566,7 @@ func _items_sim(delta: float) -> void:
 		var c := int(it["carrier"])
 		if c >= 0 and walkers.has(c):
 			var wp: Vector3 = walkers[c]["pos"]
-			it["pos"] = Vector3(wp.x, CARRY_Y, wp.z)
+			it["pos"] = Vector3(wp.x, CARRY_Y + walker_air(walkers[c]), wp.z)
 			it["yaw"] = lerp_angle(float(it["yaw"]), float(walkers[c]["face"]), clampf(delta * 8.0, 0.0, 1.0))
 			continue
 		var p: Vector3 = it["pos"]
@@ -725,8 +749,8 @@ func _think(delta: float) -> void:
 		var zc: Vector2 = _zones[s]
 		a["t"] = float(a["t"]) - delta
 		a["shove_t"] = float(a["shove_t"]) - delta
-		# 박치기: 화물 든 상대가 바로 앞에 있으면
-		if int(_carry[s]) < 0 and float(_shove_cd[s]) <= 0.0 and float(a["shove_t"]) <= 0.0:
+		# 박치기는 뺐음
+		if false and int(_carry[s]) < 0 and float(_shove_cd[s]) <= 0.0 and float(a["shove_t"]) <= 0.0:
 			for o in walkers:
 				if o == s or int(_carry.get(o, -1)) < 0:
 					continue
@@ -737,6 +761,16 @@ func _think(delta: float) -> void:
 					if rng.randf() < lerpf(0.35, 0.85, sk):
 						w["face"] = atan2(d.x, d.z)
 						_act(s)
+					break
+		if false and int(_carry[s]) >= 0 and walker_air(w) <= 0.0:
+			for o in walkers:
+				if o == s or int(_carry.get(o, -1)) >= 0:
+					continue
+				var dv: Vector3 = pos - (walkers[o]["pos"] as Vector3)
+				dv.y = 0.0
+				var of := float(walkers[o]["face"])
+				if dv.length() < 1.4 and dv.normalized().dot(Vector3(sin(of), 0, cos(of))) > 0.6 and rng.randf() < lerpf(0.4, 2.2, sk) * delta:
+					walker_jump(w, _jump_power(s))
 					break
 		if int(_carry[s]) >= 0:
 			# 내 구역으로

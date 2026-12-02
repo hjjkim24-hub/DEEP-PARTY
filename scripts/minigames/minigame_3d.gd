@@ -516,6 +516,45 @@ func add_walker(p: Dictionary, pos: Vector3, speed: float = 5.0) -> Dictionary:
 	return w
 
 
+# ── 점프 (걷는 말 공통) ───────────────────────────────────────
+## 살짝 뛰어올랐다가 내려올 때는 더 빨리 떨어지고(묵직하게) 앞으로도 조금 더 나아감
+const JUMP_V := 6.0
+const JUMP_G := 17.0
+const JUMP_FALL_G := 2.0        ## 내려올 때 중력 배수
+const JUMP_FALL_SPEED := 1.22   ## 내려오는 동안 이동 속도 배수
+
+
+## 땅에 있으면 점프 (power: 무거운 걸 들었을 때 낮게). 뛰었으면 true
+func walker_jump(w: Dictionary, power: float = 1.0) -> bool:
+	if w.is_empty() or w["out"] or float(w.get("jy", 0.0)) > 0.02 or power <= 0.0:
+		return false
+	w["jv"] = JUMP_V * power
+	w["jy"] = 0.01
+	sfx("whoosh", 0.05)
+	return true
+
+
+## 공중에 떠 있는 높이 (0 = 땅)
+func walker_air(w: Dictionary) -> float:
+	return float(w.get("jy", 0.0))
+
+
+func _jump_step(w: Dictionary, delta: float) -> void:
+	var jy := float(w.get("jy", 0.0))
+	var jv := float(w.get("jv", 0.0))
+	if jy <= 0.0 and jv <= 0.0:
+		return
+	jv -= JUMP_G * (JUMP_FALL_G if jv < 0.0 else 1.0) * delta
+	jy += jv * delta
+	if jy <= 0.0:
+		jy = 0.0
+		jv = 0.0
+		sfx("step", 0.05)
+		w["land_t"] = 0.14
+	w["jy"] = jy
+	w["jv"] = jv
+
+
 ## 사람: WASD / 방향키로 이동 (카메라가 보는 쪽이 위). 자동 점검 · 미리보기면 ai 가 정한 target
 func human_target(w: Dictionary) -> void:
 	var p: Dictionary = w["p"]
@@ -566,6 +605,9 @@ func step_walkers(delta: float) -> void:
 		if float(w.get("boost", 0.0)) > 0.0:
 			sp *= 1.65
 			w["boost"] = maxf(0.0, float(w["boost"]) - delta)
+		_jump_step(w, delta)
+		if float(w.get("jv", 0.0)) < 0.0:
+			sp *= JUMP_FALL_SPEED
 		var want := Vector3.ZERO
 		if to.length() > 0.15:
 			want = to.normalized() * sp * clampf(to.length() / 0.8, 0.25, 1.0)
@@ -594,9 +636,25 @@ func step_walkers(delta: float) -> void:
 		if spd > 0.3:
 			w["face"] = lerp_angle(float(w["face"]), atan2(vel.x, vel.z), clampf(delta * 12.0, 0.0, 1.0))
 		w["bob"] = float(w["bob"]) + delta * (6.0 + spd * 2.2)
-		var hop := absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
-		n.position = pos + Vector3(0, hop, 0)
-		n.rotation = Vector3(clampf(spd * 0.04, 0.0, 0.25), float(w["face"]), sin(float(w["bob"])) * 0.06 * clampf(spd / 4.0, 0.0, 1.0))
+		var jy := float(w.get("jy", 0.0))
+		var hop := 0.0 if jy > 0.0 else absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
+		n.position = pos + Vector3(0, hop + jy, 0)
+		n.rotation = Vector3(clampf(spd * 0.04, 0.0, 0.25) + clampf(-float(w.get("jv", 0.0)) * 0.03, -0.15, 0.15), float(w["face"]), sin(float(w["bob"])) * 0.06 * clampf(spd / 4.0, 0.0, 1.0))
+		_land_squash(w, n, delta)
+
+
+## 착지할 때 살짝 눌렸다 펴짐
+func _land_squash(w: Dictionary, n: Node3D, delta: float) -> void:
+	var lt := float(w.get("land_t", 0.0))
+	if lt <= 0.0 and not w.has("base_scale"):
+		return
+	if not w.has("base_scale"):
+		w["base_scale"] = n.scale
+	var b: Vector3 = w["base_scale"]
+	lt = maxf(0.0, lt - delta)
+	w["land_t"] = lt
+	var f := sin(lt / 0.14 * PI) * 0.12
+	n.scale = b * Vector3(1.0 + f * 0.6, 1.0 - f, 1.0 + f * 0.6)
 
 
 func _step_puppet(w: Dictionary, delta: float) -> void:
@@ -613,9 +671,11 @@ func _step_puppet(w: Dictionary, delta: float) -> void:
 	w["face"] = lerp_angle(float(w["face"]), float(w.get("net_face", w["face"])), clampf(delta * 12.0, 0.0, 1.0))
 	var spd := vel.length()
 	w["bob"] = float(w["bob"]) + delta * (6.0 + spd * 2.2)
-	var hop := absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
+	var jy := lerpf(float(w.get("jy", 0.0)), float(w.get("net_jy", 0.0)), clampf(delta * 15.0, 0.0, 1.0))
+	w["jy"] = jy
+	var hop := 0.0 if jy > 0.02 else absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
 	var n: Node3D = w["node"]
-	n.position = np + Vector3(0, hop, 0)
+	n.position = np + Vector3(0, hop + jy, 0)
 	n.rotation = Vector3(clampf(spd * 0.04, 0.0, 0.25), float(w["face"]), sin(float(w["bob"])) * 0.06 * clampf(spd / 4.0, 0.0, 1.0))
 
 
@@ -626,7 +686,7 @@ func _net_state_common() -> Dictionary:
 	var ws := {}
 	for s in walkers:
 		var w: Dictionary = walkers[s]
-		ws[s] = [w["pos"], float(w["face"]), bool(w["out"])]
+		ws[s] = [w["pos"], float(w["face"]), bool(w["out"]), float(w.get("jy", 0.0))]
 	return {"w": ws}
 
 
@@ -641,6 +701,8 @@ func _net_apply_common(st: Dictionary) -> void:
 			continue
 		w["net_pos"] = v[0]
 		w["net_face"] = v[1]
+		if v.size() > 3:
+			w["net_jy"] = float(v[3])
 		if bool(v[2]) and not bool(w["out"]):
 			w["out"] = true
 
@@ -659,7 +721,7 @@ func _net_send_me(delta: float) -> void:
 	var w: Dictionary = walkers.get(net_me, {})
 	if w.is_empty() or w["out"]:
 		return
-	Net.to_host({"k": "mg_me", "p": [w["pos"].x, w["pos"].z, float(w["face"])]})
+	Net.to_host({"k": "mg_me", "p": [w["pos"].x, w["pos"].z, float(w["face"]), float(w.get("jy", 0.0))]})
 
 
 ## 방장: 손님 말 자리 받기
@@ -671,6 +733,8 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 		if not w.is_empty() and a.size() >= 3 and not w["out"]:
 			w["net_pos"] = Vector3(float(a[0]), walk_y, float(a[1]))
 			w["net_face"] = float(a[2])
+			if a.size() > 3:
+				w["net_jy"] = float(a[3])
 		return
 	super._on_net_msg(from, d)
 

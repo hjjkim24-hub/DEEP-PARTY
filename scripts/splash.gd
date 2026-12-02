@@ -63,6 +63,12 @@ func _ready() -> void:
 			var qs: Node = load("res://scripts/dev/quick_shot.gd").new()
 			get_tree().root.add_child.call_deferred(qs)
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--spec-test="):
+			var st: Node = load("res://scripts/dev/spec_test.gd").new()
+			get_tree().root.add_child.call_deferred(st)
+		if a == "--cave-survey":
+			var cs: Node = load("res://scripts/dev/cave_survey.gd").new()
+			get_tree().root.add_child.call_deferred(cs)
 		if a == "--intro-layout":
 			var il: Node = load("res://scripts/dev/intro_layout.gd").new()
 			get_tree().root.add_child.call_deferred(il)

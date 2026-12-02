@@ -34,7 +34,6 @@ They were mixed and edited with `tools/build_audio.py` and `tools/make_sfx_v2.py
 | mg_chest_shuffle.ogg | Managing Mischief |
 | mg_tentacle_tug.ogg | Hit n Smash |
 | mg_powder_keg.ogg | Night Attack |
-| mg_anchor_drop.ogg | Windy Old Weather |
 | mg_ink_paint.ogg | Funky Energy Loop |
 | mg_clam_snatch.ogg | Neptunian Princess |
 

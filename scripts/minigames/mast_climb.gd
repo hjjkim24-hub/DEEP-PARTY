@@ -624,7 +624,10 @@ func _place_cam(snap: bool = false, delta: float = 0.0) -> void:
 	var fy := 3.6
 	var fx := 0.0
 	var me := local_slot()
-	if _lanes.has(me) and is_local(player_by_slot(me)):
+	if spec_slot() >= 0 and _lanes.has(spec_slot()):
+		fy = START_Y + float(_lanes[spec_slot()]["shown"])    # 먼저 올라감 → 다른 사람 관전
+		fx = float(_lanes[spec_slot()]["x"]) * 0.22
+	elif _lanes.has(me) and is_local(player_by_slot(me)):
 		fy = START_Y + float(_lanes[me]["shown"])
 		fx = float(_lanes[me]["x"]) * 0.22
 	elif not _lanes.is_empty():
@@ -905,3 +908,15 @@ func _bird_wait(s: int, L: Dictionary, a: Dictionary, sk: float) -> bool:
 		if gap > -BIRD_HIT_Y - 0.1 and gap < BIRD_HIT_Y + 0.25 + rate * maxf(tl, 0.0):
 			return true
 	return false
+
+
+# ── 관전 ────────────────────────────────────────────────────
+func _me_done() -> bool:
+	var me := local_slot()
+	return _lanes.has(me) and is_local(player_by_slot(me)) and bool(_lanes[me]["done"])
+
+
+func _spec_cands() -> Array:
+	var c := _lanes.keys().filter(func(s: int) -> bool: return not bool(_lanes[s]["done"]))
+	c.sort_custom(func(a: int, b: int) -> bool: return float(_lanes[a]["shown"]) > float(_lanes[b]["shown"]))
+	return c

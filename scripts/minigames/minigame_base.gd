@@ -303,12 +303,91 @@ func _process(delta: float) -> void:
 			if _net_acc >= NET_DT:
 				_net_acc = 0.0
 				_net_send_state()
+	_spec_step()
 	if _timer_label:
 		_timer_label.text = str(ceili(time_left)) if show_timer and (playing or time_left > 0.0) else ""
 	for p in players:
 		var l: Label = _chips.get(int(p["slot"]))
 		if l:
 			l.text = _score_text(p)
+
+
+# ── 관전 ─────────────────────────────────────────────────────
+## 화면이 내 말을 따라가는 게임(경주 등)에서 내가 먼저 끝나면(골인 · 탈락) 아직 하는 사람을 따라가며 구경.
+## 마우스 클릭 · Tab · ← → 로 보는 사람을 바꿈. 게임은 _me_done() · _spec_cands() 를 채우고,
+## 카메라를 정할 때 spec_slot() 을 씀 (-1 이면 관전 아님)
+var _spec := -1
+var _spec_label: Label
+var _spec_prev := {}
+
+
+## 이 PC 사람이 끝났는지 (게임마다 채움)
+func _me_done() -> bool:
+	return false
+
+
+## 아직 하는 사람들 (앞선 사람부터) — 게임마다 채움
+func _spec_cands() -> Array:
+	return []
+
+
+## 지금 관전 중인 사람 (-1: 관전 아님)
+func spec_slot() -> int:
+	return _spec
+
+
+func _spec_pressed(key: String, down: bool) -> bool:
+	var was := bool(_spec_prev.get(key, false))
+	_spec_prev[key] = down
+	return down and not was
+
+
+func _spec_step() -> void:
+	var on := playing and not demo and not auto_human and _me_done()
+	var cands: Array = _spec_cands() if on else []
+	if cands.is_empty():
+		_spec = -1
+		if _spec_label:
+			_spec_label.visible = false
+		return
+	var i := cands.find(_spec)
+	if i < 0:
+		_spec = int(cands[0])     # 처음엔 앞선 사람
+		i = 0
+	var step := 0
+	if _spec_pressed("click", Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or _spec_pressed("tab", Input.is_physical_key_pressed(KEY_TAB)) \
+			or _spec_pressed("right", Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D)):
+		step = 1
+	elif _spec_pressed("left", Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A)):
+		step = -1
+	if step != 0:
+		_spec = int(cands[posmod(i + step, cands.size())])
+		Audio.play("tab")
+	if _spec_label == null:
+		_spec_label = Label.new()
+		_spec_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_spec_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_spec_label.add_theme_font_size_override("font_size", 26)
+		_spec_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		_spec_label.add_theme_constant_override("outline_size", 8)
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.015, 0.09, 0.1, 0.82)
+		bg.set_corner_radius_all(14)
+		bg.content_margin_left = 22
+		bg.content_margin_right = 22
+		bg.content_margin_top = 8
+		bg.content_margin_bottom = 10
+		_spec_label.add_theme_stylebox_override("normal", bg)
+		_spec_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_spec_label)
+		_spec_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	var who := player_by_slot(_spec)
+	_spec_label.text = tr("WATCHING: %s") % String(who.get("name", "")) + "   ·   " + tr("Click / Tab to switch")
+	_spec_label.add_theme_color_override("font_color", who.get("color", PEARL))
+	_spec_label.visible = true
+	_spec_label.reset_size()
+	var v := get_viewport().get_visible_rect().size
+	_spec_label.position = Vector2((v.x - _spec_label.size.x) * 0.5, v.y - _spec_label.size.y - 34.0)
 
 
 # ── 상속해서 채울 것 ──────────────────────────────────────────

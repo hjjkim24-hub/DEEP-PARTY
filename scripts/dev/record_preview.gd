@@ -33,9 +33,12 @@ func _ready() -> void:
 	var done := [false]
 	mg.demo_done.connect(func() -> void: done[0] = true)
 	mg.run_demo()
+	if OS.get_environment("PREVIEW_SECS") != "":   # 점검용: 미리보기 12초 제한 없이 끝까지
+		mg.time_left = float(OS.get_environment("PREVIEW_SECS"))
 	# 미리보기는 길어도 12초 (라운드제 미니게임은 데모가 끝까지 가서 녹화가 너무 길어짐)
 	var t := 0.0
-	while t < 12.0:
+	var lim := float(OS.get_environment("PREVIEW_SECS")) if OS.get_environment("PREVIEW_SECS") != "" else 12.0
+	while t < lim:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 		if done[0]:

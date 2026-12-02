@@ -7,7 +7,7 @@ extends "res://scripts/minigames/minigame_3d.gd"
 
 const HALF_W := 4.8             ## 다리 반 너비 (9.6m)
 const START_Z := 6.0            ## 출발선
-const FINISH_Z := -86.0         ## 결승선 (길게 — 화면은 각자 내 말을 따라감)
+const FINISH_Z := -104.0        ## 결승선 (길게 — 화면은 각자 내 말을 따라감)
 const ACC := 8.6                ## 얼음이라 힘을 줘도 천천히 붙음
 const MAXV := 6.6
 const DASH := 8.6
@@ -35,10 +35,10 @@ var _skid_mat: StandardMaterial3D
 
 func _init() -> void:
 	title = "SLIPPERY DECK"
-	how_to = "Race up the long frozen pier to the finish line! It's a sheet of ice - once you slide, it's hard to stop. Barrels keep rolling down the whole pier: dodge them! SPACE dashes forward and bumps others aside. Slip off the edge and you'll climb back on a little behind."
+	how_to = "Race up the long frozen pier to the finish line! It's a sheet of ice - once you slide, it's hard to stop. Barrels keep rolling down the whole pier: dodge them! Slip off the edge and you'll climb back on a little behind."
 	goal = "Reach the finish line first!"
-	controls = "KEYS_DASH"
-	duration = 60.0
+	controls = "KEYS"
+	duration = 70.0
 
 
 func _build_stage() -> void:
@@ -252,9 +252,7 @@ func _input(e: InputEvent) -> void:
 		return
 	var k := e as InputEventKey
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_SPACE:
-		var s := local_slot()
-		if walkers.has(s):
-			_dash(s)
+		pass     # 돌진(박치기)은 뺐음 — 방향키로만 달림
 
 
 func _dash(s: int) -> void:
@@ -334,7 +332,9 @@ func _tick(delta: float) -> void:
 func _follow_cam(delta: float) -> void:
 	var focus := START_Z
 	var me := local_slot()
-	if walkers.has(me) and is_local(walkers[me]["p"]):
+	if spec_slot() >= 0 and walkers.has(spec_slot()):
+		focus = float((walkers[spec_slot()]["pos"] as Vector3).z)     # 먼저 들어옴 → 다른 사람 관전
+	elif walkers.has(me) and is_local(walkers[me]["p"]):
 		focus = float((walkers[me]["pos"] as Vector3).z)
 	else:
 		var best := INF
@@ -669,8 +669,8 @@ func _think(delta: float) -> void:
 			want.x = -signf(pos.x) * 5.0
 		var steer := want - vel
 		a["inp"] = steer.normalized() if steer.length() > 0.35 else Vector3.ZERO
-		# 앞이 비었고 가장자리가 아니면 돌진 (앞으로)
-		if float(w["dash_cd"]) <= 0.0 and absf(pos.x) < HALF_W - 1.2 and float(w["stun"]) <= 0.0:
+		# 돌진은 뺐음
+		if false and float(w["dash_cd"]) <= 0.0 and absf(pos.x) < HALF_W - 1.2 and float(w["stun"]) <= 0.0:
 			var clear := true
 			for br in _barrels:
 				var bz := _barrel_z(br)
@@ -715,3 +715,14 @@ func _score_text(p: Dictionary) -> String:
 	if not walkers.has(s):
 		return ""
 	return "%dm" % maxi(0, int(round(float((walkers[s]["pos"] as Vector3).z) - FINISH_Z)))
+
+
+# ── 관전 ────────────────────────────────────────────────────
+func _me_done() -> bool:
+	return _done.has(local_slot()) and walkers.has(local_slot()) and is_local(walkers[local_slot()]["p"])
+
+
+func _spec_cands() -> Array:
+	var c := _racing()
+	c.sort_custom(func(a: int, b: int) -> bool: return float((walkers[a]["pos"] as Vector3).z) < float((walkers[b]["pos"] as Vector3).z))
+	return c

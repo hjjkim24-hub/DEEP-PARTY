@@ -369,7 +369,7 @@ func _build() -> void:
 		cv.add_child(j2)
 		j2.add_child(_key_row(["SPACE"]))
 		j2.add_child(_ink_wrap("Jump", 28, 200))
-	elif _info.controls == "KEYS_DASH" or _info.controls == "KEYS_MOUSE" or _info.controls == "KEYS_ACT" or _info.controls == "KEYS_DIG":
+	elif _info.controls == "KEYS_DASH" or _info.controls == "KEYS_MOUSE" or _info.controls == "KEYS_ACT" or _info.controls == "KEYS_DIG" or _info.controls == "KEYS_JUMP" or _info.controls == "KEYS_ACT_JUMP":
 		# 이동 + 스페이스 (+ 마우스): 줄마다 한 가지씩, 작게
 		cv.remove_child(ch)
 		ch.queue_free()
@@ -395,11 +395,21 @@ func _build() -> void:
 			mw.add_child(mi)
 			r2.add_child(mw)
 			r2.add_child(_ink_wrap("Aim with the mouse, click to fire a shot", 26, 460))
+		if _info.controls == "KEYS_ACT_JUMP":
+			var re := HBoxContainer.new()
+			re.add_theme_constant_override("separation", 16)
+			cv.add_child(re)
+			re.add_child(_key_row(["E"]))
+			re.add_child(_ink_wrap("Pick up · put down", 28, 420))
 		var r3 := HBoxContainer.new()
 		r3.add_theme_constant_override("separation", 16)
 		cv.add_child(r3)
 		r3.add_child(_key_row(["SPACE"]))
 		var r3_txt := "Dash and bump!" if _info.controls == "KEYS_DASH" else ("Pick up · put down · shove" if _info.controls == "KEYS_ACT" else ("Dig under the detector" if _info.controls == "KEYS_DIG" else "Pump water (every 0.4 s)"))
+		if _info.controls == "KEYS_JUMP":
+			r3_txt = "Jump over a slam!"
+		elif _info.controls == "KEYS_ACT_JUMP":
+			r3_txt = "Jump"
 		r3.add_child(_ink_wrap(r3_txt, 28, 380))
 	else:
 		ch.add_child(_keys_icon(["W", "A", "S", "D"]))

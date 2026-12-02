@@ -297,7 +297,6 @@ def build_music() -> None:
         "mg_chest_shuffle": "Managing Mischief",
         "mg_tentacle_tug": "Hit n Smash",
         "mg_powder_keg": "Night Attack",
-        "mg_anchor_drop": "Windy Old Weather",
         "mg_ink_paint": "Funky Energy Loop",
         "mg_clam_snatch": "Neptunian Princess",
     }

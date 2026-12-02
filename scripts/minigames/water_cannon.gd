@@ -12,8 +12,8 @@ const AMMO_MAX := 6              ## 물통에 담기는 물총알 수
 const AMMO_START := 3
 const PUMP_CD := 0.4             ## 물 한 번 채우고 다음 채우기까지
 const FIRE_CD := 0.32            ## 한 발 쏘고 다음 발까지
-const SHOT_V := 8.5              ## 물총알 빠르기 (보고 피할 수 있게 느리게)
-const SHOT_RANGE := 9.0          ## 날아가는 거리
+const SHOT_V := 13.0             ## 물총알 빠르기 (보고 피할 여지는 남기되 시원하게)
+const SHOT_RANGE := 10.0         ## 날아가는 거리
 const SHOT_R := 0.5              ## 맞는 거리 (물총알 + 말 몸통)
 const HP_MAX := 3
 const INVULN := 1.3              ## 맞은 뒤 무적 (깜빡임)
@@ -635,6 +635,8 @@ func _tick(delta: float) -> void:
 
 func _focus() -> Vector3:
 	var me := local_slot()
+	if spec_slot() >= 0 and walkers.has(spec_slot()):
+		return walkers[spec_slot()]["pos"]      # 탈락 → 남은 사람 관전
 	if walkers.has(me) and is_local(walkers[me]["p"]) and not walkers[me]["out"]:
 		return walkers[me]["pos"]
 	var al := _alive()
@@ -1070,3 +1072,13 @@ func _score_text(p: Dictionary) -> String:
 	if walkers.has(s) and walkers[s]["out"]:
 		return "✕"
 	return tr("HP %d") % int(_hp.get(s, HP_MAX))
+
+
+# ── 관전 ────────────────────────────────────────────────────
+func _me_done() -> bool:
+	var me := local_slot()
+	return walkers.has(me) and is_local(walkers[me]["p"]) and bool(walkers[me]["out"])
+
+
+func _spec_cands() -> Array:
+	return _alive()

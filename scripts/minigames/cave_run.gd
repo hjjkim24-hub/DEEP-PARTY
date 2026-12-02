@@ -17,9 +17,9 @@ const WATER_Y := -1.3           ## 웅덩이 물높이
 const FALL_Y := -0.9            ## 이보다 내려가면 빠짐
 const FINISH_X := 161.0
 const TIDE_START := 5.0         ## 밀물이 들어오기 시작하는 시각
-const TIDE_SPEED := 2.5
+const TIDE_SPEED := 3.0
 ## 땅 (x0, x1, 윗면 y): 사이사이가 물웅덩이
-const GROUND := [[-8.0, 8.0, 0.0], [20.0, 37.0, 0.0], [28.6, 29.5, 0.75], [51.0, 70.0, 0.0], [70.0, 86.0, 0.0], [86.0, 101.0, 0.0], [101.0, 118.0, 0.0],
+const GROUND := [[-8.0, 8.0, 0.0], [20.0, 37.0, 0.0], [51.0, 70.0, 0.0], [70.0, 86.0, 0.0], [86.0, 101.0, 0.0], [101.0, 118.0, 0.0],
 	[119.6, 121.1, 0.0], [122.7, 124.2, 0.0], [125.8, 127.3, 0.0], [128.9, 130.4, 0.0],
 	[132.0, 160.0, 0.0], [160.0, 178.0, 0.0],
 	[136.0, 138.2, 1.3], [141.6, 143.8, 1.3], [147.2, 149.4, 1.3], [152.8, 155.0, 1.3]]
@@ -29,31 +29,31 @@ const PITS := [[8.0, 20.0, 6.6], [37.0, 51.0, 35.6], [118.0, 132.0, 116.6]]
 const BARREL_X0 := 115.2
 const BARREL_X1 := 102.0
 const BARREL_R := 0.4
-const BARREL_T := 1.6
+const BARREL_T := 1.15
 ## 곰치 (징검다리 사이 물속에서 튀어오름): x, 위상
 const EELS := [[121.9, 0.0], [125.0, 0.95], [128.1, 1.8]]
-const EEL_T := 2.7
-const EEL_WARN := 1.25
-const EEL_LEAP := 1.85
+const EEL_T := 2.2
+const EEL_WARN := 1.0
+const EEL_LEAP := 1.5
 ## 밀려드는 파도 (오른쪽 안쪽에서 왼쪽으로 쓸고 감)
 const SURGE_X0 := 158.5
 const SURGE_X1 := 132.0
-const SURGE_V := 12.5
-const SURGE_T := 5.4
-const SURGE_WARN := 1.5
-const ANCHORS := [[25.6, 0.0], [32.4, 1.6]]          ## x, 위상
+const SURGE_V := 14.0
+const SURGE_T := 4.4
+const SURGE_WARN := 1.2
+const ANCHORS := [[24.0, 0.0], [28.6, 1.05], [33.2, 2.1]]   ## x, 위상 (세 개가 엇갈려 흔들림)
 const LOGS := [39.3, 42.6, 45.9, 49.2]
 const GEYSERS := [[54.0, 0.0], [57.8, 0.85], [61.6, 1.7], [65.4, 0.4]]
-const GEY_T := 2.5              ## 물기둥 주기 (쉼 → 1.0 부글 → 1.7 솟구침)
-const GEY_WARN := 1.0
-const GEY_ON := 1.7
-const ROCKS := [[72.6, 0.0], [75.9, 0.7], [79.2, 1.4], [82.5, 0.35]]
-const ROCK_T := 2.0             ## 낙석 주기 (1.15 그림자 → 1.65 떨어짐 → 2.0 쾅)
-const ROCK_WARN := 1.15
-const ROCK_FALL := 1.65
+const GEY_T := 2.0              ## 물기둥 주기 (쉼 → 0.75 부글 → 1.35 솟구침)
+const GEY_WARN := 0.75
+const GEY_ON := 1.35
+const ROCKS := [[72.0, 0.0], [74.8, 0.55], [77.6, 1.1], [80.4, 0.3], [83.2, 0.85]]
+const ROCK_T := 1.55            ## 낙석 주기 (0.8 그림자 → 1.2 떨어짐 → 1.55 쾅)
+const ROCK_WARN := 0.8
+const ROCK_FALL := 1.2
 const CRABS := [[87.6, 90.8, 3.0, 0.0], [90.8, 94.0, 3.4, 1.3], [94.2, 97.4, 3.1, 2.6], [97.4, 100.4, 3.6, 0.7]]
 const LOG_HALF := 0.95         ## 부목 반 길이
-const LOG_SINK := 0.8           ## 이만큼 올라서 있으면 가라앉음
+const LOG_SINK := 0.5           ## 이만큼 올라서 있으면 가라앉음
 const PLAT_HALF := 0.85         ## 움직이는 발판 반 길이
 const ANCHOR_PIVOT_Y := 7.6
 const ANCHOR_L := 6.0
@@ -126,6 +126,15 @@ func _build_stage() -> void:
 	_build_new_hazards()
 	_flush_batches()
 	_build_tide()
+
+
+var _step_top: StandardMaterial3D
+func _step_top_mat() -> StandardMaterial3D:
+	if _step_top == null:
+		_step_top = StandardMaterial3D.new()
+		_step_top.albedo_color = Color(0.36, 0.4, 0.3)    # 이끼 낀 돌 윗면 (벽보다 조금 밝게)
+		_step_top.roughness = 0.85
+	return _step_top
 
 
 func _rock_m(c: Color, moss: float = 0.5) -> ShaderMaterial:
@@ -380,8 +389,12 @@ func _build_cave() -> void:
 	var runs := []   # 맞닿은 평지는 한 덩어리로 (이음매 없이)
 	for g: Array in GROUND:
 		if float(g[2]) > 0.01:
+			# 파도를 피해 올라서는 돌단: 윗면이 평평하고 밝은 이끼 띠 (둥근 바위처럼 보이면 의도가 안 읽힘)
 			var bw := float(g[1]) - float(g[0])
-			_boulder(Vector3((float(g[0]) + float(g[1])) * 0.5, 0.05, 0), Vector3(bw * (0.62 if bw < 1.5 else 0.56), float(g[2]), 1.9), nz, ground_m, 3.0 + float(g[0]))
+			var cxg := (float(g[0]) + float(g[1])) * 0.5
+			var hg := float(g[2])
+			box(Vector3(bw, hg + 0.4, 2.0), ground_m, Vector3(cxg, (hg - 0.4) * 0.5, 0), Basis(), world3)
+			box(Vector3(bw + 0.1, 0.1, 2.06), _step_top_mat(), Vector3(cxg, hg - 0.04, 0), Basis(), world3)
 			continue
 		if not runs.is_empty() and absf(float(runs[runs.size() - 1][1]) - float(g[0])) < 0.01:
 			runs[runs.size() - 1][1] = float(g[1])
@@ -486,7 +499,7 @@ func _build_cave() -> void:
 	add_mesh(mastp, wood_mat(Color(0.38, 0.27, 0.17), Vector3(0, 1, 0), 0.5), Vector3(47.5, WATER_Y + 1.3, -2.5), Basis(Vector3.BACK, 0.75), world3)
 	# 잡동사니: 낡은 통 · 상자 (뒤쪽)
 	var crate_m := wood_mat(Color(0.45, 0.34, 0.22), Vector3(1, 0, 0), 0.4)
-	for cx: float in [-4.5, 22.0, 54.0, 71.5, 106.5, 133.5, 158.5]:
+	for cx: float in [-4.5]:      # 길 위 잡동사니는 장애물처럼 보여서 출발점 뒤에만
 		barrel(world3, Vector3(cx, 0.0, -1.85), 0.34, 0.85, Color(0.36, 0.25, 0.15))
 		box(Vector3(0.7, 0.6, 0.7), crate_m, Vector3(cx + 0.8, 0.3, -2.0), Basis(Vector3.UP, 0.3), world3)
 	# 출구: 밝은 바다와 하늘
@@ -852,11 +865,11 @@ func _tide_x() -> float:
 func _plat_pos(i: int, t: float) -> Vector2:
 	match i:
 		0:
-			return Vector2(10.6 + sin(t * 1.75) * 1.3, -0.05)
+			return Vector2(10.6 + sin(t * 2.1) * 1.3, -0.05)
 		1:
-			return Vector2(14.0, 0.25 + sin(t * 2.0 + 1.0) * 1.0)
+			return Vector2(14.0, 0.25 + sin(t * 2.4 + 1.0) * 1.0)
 		_:
-			return Vector2(17.6 + sin(t * 1.6 + 2.0) * 1.2, -0.05)
+			return Vector2(17.6 + sin(t * 2.0 + 2.0) * 1.2, -0.05)
 
 
 func _log_y(i: int, t: float) -> float:
@@ -875,7 +888,7 @@ func _log_y(i: int, t: float) -> float:
 
 
 func _anchor_a(i: int, t: float) -> float:
-	return 1.15 * sin(t * 2.1 + float(ANCHORS[i][1]))
+	return 1.2 * sin(t * 2.5 + float(ANCHORS[i][1]))
 
 
 func _anchor_head(i: int, t: float) -> Vector2:
@@ -900,7 +913,7 @@ func _rock_ph(i: int, t: float) -> float:
 
 func _crab_x(i: int, t: float) -> float:
 	var c: Array = CRABS[i]
-	return lerpf(float(c[0]), float(c[1]), 0.5 + 0.5 * sin(t * float(c[2]) * 0.9 + float(c[3])))
+	return lerpf(float(c[0]), float(c[1]), 0.5 + 0.5 * sin(t * float(c[2]) * 1.25 + float(c[3])))
 
 
 ## 발판 하나만 (id), 지금 없으면 []
@@ -1067,8 +1080,13 @@ func _phys(s: int, P: Dictionary, delta: float, dir: float, jump: bool) -> void:
 	P["stun"] = maxf(0.0, float(P["stun"]) - delta)
 	P["hitcd"] = maxf(0.0, float(P["hitcd"]) - delta)
 	if P["done"]:
-		dir = 1.0 if float(P["x"]) < FINISH_X + 3.0 else 0.0
-		jump = false
+		# 결승선을 지나면 미끄러지지 않고 그 자리에 딱 섬
+		P["vx"] = 0.0
+		P["vy"] = 0.0
+		P["x"] = float(P.get("stop_x", P["x"]))
+		P["y"] = 0.0
+		P["ground"] = true
+		return
 	if float(P["fall"]) > 0.0:
 		# 빠짐: 조작 불가 → 시간이 다 되면 그 구간 시작 땅으로
 		P["fall"] = float(P["fall"]) - delta
@@ -1190,7 +1208,7 @@ func _hazards(s: int, P: Dictionary) -> void:
 		var h := _anchor_head(i, _el)
 		if h.distance_to(mid) < 0.85:
 			var hv := _anchor_head(i, _el + 0.05) - h
-			_hit(s, P, (signf(hv.x) if absf(hv.x) > 0.001 else -1.0) * 6.0, 5.0, 0.45)
+			_hit(s, P, (signf(hv.x) if absf(hv.x) > 0.001 else -1.0) * 9.0, 7.0, 0.9)
 			return
 	# 물기둥
 	for i in GEYSERS.size():
@@ -1201,14 +1219,14 @@ func _hazards(s: int, P: Dictionary) -> void:
 	for i in ROCKS.size():
 		var ph := _rock_ph(i, _el)
 		if ph > ROCK_T - 0.18 and absf(float(ROCKS[i][0]) - x) < 0.75 and y < 1.2:
-			_hit(s, P, -3.0, 3.0, 0.9)
+			_hit(s, P, -5.0, 2.5, 1.3)
 			return
 	if _new_hazards(s, P):
 		return
 	# 게 (땅에서만, 위로 뛰어넘으면 안전)
 	for i in CRABS.size():
 		if absf(_crab_x(i, _el) - x) < 0.55 and y < 0.45:
-			_hit(s, P, -3.5, 3.5, 0.7)
+			_hit(s, P, -6.0, 5.0, 0.9)
 			return
 
 
@@ -1281,6 +1299,7 @@ func _finish(s: int, t: float) -> void:
 		return
 	P["done"] = true
 	P["time"] = t
+	P["stop_x"] = float(P["x"])    # 지난 그 자리에서 바로 멈춤
 	_done_n += 1
 	if OS.get_environment("MG_DEBUG") != "":
 		print("CR finish s=%d t=%.1f" % [s, t])
@@ -1392,7 +1411,10 @@ func _place_cam(snap: bool = false, delta: float = 0.0) -> void:
 	var fx := 0.0
 	var fy := 0.0
 	var me := local_slot()
-	if _P.has(me) and is_local(_P[me]["p"]):
+	if spec_slot() >= 0 and _P.has(spec_slot()):
+		fx = float(_P[spec_slot()]["x"])      # 먼저 들어옴 → 다른 사람 관전
+		fy = float(_P[spec_slot()]["y"])
+	elif _P.has(me) and is_local(_P[me]["p"]):
 		fx = float(_P[me]["x"])
 		fy = float(_P[me]["y"])
 	elif not _P.is_empty():
@@ -1404,6 +1426,11 @@ func _place_cam(snap: bool = false, delta: float = 0.0) -> void:
 				fy = float(P["y"])
 		fx = best if best > -INF else FINISH_X
 	fy = clampf(fy, 0.0, 3.0)
+	fx = minf(fx, FINISH_X - 1.0)
+	if has_meta("survey_x"):     # 개발용: 코스 점검 촬영
+		fx = float(get_meta("survey_x"))
+		fy = 0.0
+		snap = true
 	if snap:
 		_cam_x = fx
 		_cam_y = fy
@@ -2017,7 +2044,7 @@ func _new_hazards(s: int, P: Dictionary) -> bool:
 		for b: Array in _barrels_at(_el):
 			if absf(float(b[1]) - x) < 0.6 and y < 0.7:
 				if OS.get_environment("MG_DEBUG") != "": print("CRH barrel s=%d x=%.1f t=%.1f" % [s, x, _el])
-				_hit(s, P, -4.0, 4.5, 0.6)
+				_hit(s, P, -7.0, 5.5, 1.0)
 				return true
 	# 곰치: 머리에 물리면 웅덩이로 떨어짐
 	for i in EELS.size():
@@ -2033,7 +2060,7 @@ func _new_hazards(s: int, P: Dictionary) -> bool:
 	var sx := _surge_x(_el)
 	if sx != INF and absf(sx - x) < 0.7 and y < 0.95 and x > SURGE_X1 - 1.0:
 		if OS.get_environment("MG_DEBUG") != "": print("CRH surge s=%d x=%.1f y=%.1f t=%.1f" % [s, x, y, _el])
-		_hit(s, P, -6.0, 3.5, 0.9)
+		_hit(s, P, -9.0, 4.0, 1.2)
 		return true
 	return false
 
@@ -2084,3 +2111,15 @@ func _fade_ramp() -> Gradient:
 	g.set_color(0, Color(1, 1, 1, 0.9))
 	g.set_color(1, Color(1, 1, 1, 0.0))
 	return g
+
+
+# ── 관전 ────────────────────────────────────────────────────
+func _me_done() -> bool:
+	var me := local_slot()
+	return _P.has(me) and is_local(_P[me]["p"]) and bool(_P[me]["done"])
+
+
+func _spec_cands() -> Array:
+	var c := _P.keys().filter(func(s: int) -> bool: return not bool(_P[s]["done"]))
+	c.sort_custom(func(a: int, b: int) -> bool: return float(_P[a]["x"]) > float(_P[b]["x"]))
+	return c
