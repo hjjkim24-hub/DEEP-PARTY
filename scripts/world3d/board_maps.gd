@@ -113,33 +113,36 @@ static func _sunken_island() -> Dictionary:
 			{"at": Vector2(-8, -13.6), "kind": "eel"},
 			{"at": Vector2(8, 13.6), "kind": "eel"},
 		],
-		"plateaus": [{"c": Vector2(9.0, -6.6), "r": Vector2(4.6, 3.6), "h": 1.6}],
-		"chasms": [{"c": Vector2(0, -19.6), "r": Vector2(7.0, 1.4), "depth": 8.0}],     # 크라켄 굴
+		"plateaus": [],
+		"chasms": [{"c": Vector2(0, -18.4), "r": Vector2(6.0, 1.2), "depth": 8.0}],     # 크라켄 굴 (테두리 밑까지 파이면 테두리가 떠 보여서 조금 안쪽)
 		"volcanoes": [],
 		"arches": [],
+		# 큰 볼거리는 모두 고리 바깥 여백으로: 북쪽(카메라에서 보면 말 뒤) · 양옆. 고리 안쪽은 낮은 것만
 		"landmarks": [
-			{"type": "village", "at": Vector2(-9.0, -6.6)},
-			{"type": "temple", "at": Vector2(9.0, -6.6), "r": 3.2},
-			{"type": "clam", "at": Vector2(-8.5, 6.8)},
-			{"type": "kraken_lair", "at": Vector2(0, -19.4)},
+			{"type": "village", "at": Vector2(-13.5, -18.2)},
+			{"type": "temple", "at": Vector2(13.5, -18.0), "r": 2.4},
+			{"type": "clam", "at": Vector2(22.2, 1.5)},
+			{"type": "kraken_lair", "at": Vector2(0, -18.3)},
 		],
+		"inner_garden": true,             ## 고리 안쪽: 짧은 해초 · 작은 산호 · 조개 · 돌 · 기둥 토막 (말보다 낮게)
 		# 산호는 오른쪽 아래 정원 한 곳 + 좌우 가장자리 한 무리씩만 (모서리는 크라켄 촉수 자리)
-		"decor_zones": [[Vector2(9.0, 6.8), 2.0, 11], [Vector2(-21.5, -1.0), 1.4, 3], [Vector2(21.5, 2.0), 1.4, 3]],
+		"decor_zones": [[Vector2(-22.0, -2.0), 1.3, 6], [Vector2(22.3, 9.0), 1.1, 4], [Vector2(-22.3, 15.5), 1.0, 3]],
 		"kelp_forests": [[Vector2(-22.0, 9.0), Vector2(1.3, 2.5), 10], [Vector2(22.0, -9.0), Vector2(1.3, 2.5), 10]],
-		"kelp_edge": 12,
+		"kelp_edge": 8,
 		"seagrass": 4,
 		"tidy": true,                     ## 길 옆 잔소품 · 칸 모서리 자갈 · 길가 풀 없이 깔끔하게
 		"scatter": {"pebble": 50},
 		"rocks": 4,
+		"rock_moss": 0.25,                ## 바위 위 이끼를 옅게 (반쯤 묻힌 바위가 초록 원판처럼 보이지 않게)
 		"fish": [
 			[Vector3(0, 8.0, 0), 14.0, 26, -0.08, 0.55, Color(0.98, 0.5, 0.7), Color(0.6, 0.5, 0.98)],
 			[Vector3(-12, 4.5, 8), 4.0, 14, 0.24, 0.42, Color(1.0, 0.82, 0.25), Color(0.3, 0.62, 1.0)],
 			[Vector3(12, 4.5, -8), 4.0, 14, -0.26, 0.42, Color(1.0, 0.55, 0.2), Color(0.98, 0.96, 0.92)],
 		],
-		"jellies": [Vector3(-22, 6.5, -8), Vector3(22, 7.0, 6)],
-		"treasures": [Vector2(12.0, 9.0)],
+		"jellies": [],
+		"treasures": [Vector2(21.5, 15.5)],
 		"amphoras": [Vector2(-21.5, 13.0)],
-		"rays": 3, "ray_strength": 0.3,
+		"rays": 0,                        ## 빛줄기 판은 바닥에 날카로운 삼각형으로 찍혀서 뺌
 		"kraken_scale": 3.8, "kraken_awake_y": 3.2,
 		"kraken_back": 34.0,              ## 크라켄 몸통을 굴에서 이만큼 북쪽 심연에 (판을 덜 가리게)
 		"zoom_max": 4.2,

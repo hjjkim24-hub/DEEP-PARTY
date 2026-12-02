@@ -126,6 +126,8 @@ var cfg: Dictionary = {}
 var surface := false          ## 물 위 섬 (하늘 · 바다) — 아니면 물속 판
 var island := Vector2.ZERO    ## 물 위 섬: 땅 반 크기
 var kraken_scale := 10.0
+## 깔끔한 판의 산호 색: 바랜 산호 · 주황 · 청록 · 모래 네 가지로만 (원색이 섞이면 어지러움)
+const CORAL_TIDY := [Color(0.88, 0.5, 0.44), Color(0.9, 0.64, 0.42), Color(0.45, 0.7, 0.66), Color(0.84, 0.77, 0.62)]
 var tile_size := TILE           ## 칸 한 변 길이 (맵마다 다를 수 있음)
 var tidy := false               ## 깔끔한 판: 잔소품 · 받침 장식 줄임
 var kraken_awake_y := 15.0     ## 깨어났을 때 몸 높이 (맵마다 크기에 맞춤)
@@ -870,8 +872,12 @@ func _path_mask() -> ImageTexture:
 
 
 func _board_rim() -> void:
-	var lacquer := _mat(Color(0.04, 0.2, 0.26), 0.22)
+	var lacquer: Material = _mat(Color(0.04, 0.2, 0.26), 0.22)
 	var gold := _mat(Color(0.95, 0.76, 0.34), 0.25, 0.85)
+	if tidy:
+		# 가라앉은 유적 판: 물에 젖은 낡은 나무 테 + 빛바랜 놋쇠 (반짝이는 칠기 · 금 대신)
+		lacquer = _smat(Color(0.3, 0.22, 0.16), "wood", 0.0, 0.2)
+		gold = _mat(Color(0.6, 0.5, 0.32), 0.45, 0.6)
 	var t := 1.2
 	for side in [[Vector3(0, 0.2, -half_d - t / 2), Vector3(half_w * 2 + t * 2, 1.6, t)],
 			[Vector3(0, 0.2, half_d + t / 2), Vector3(half_w * 2 + t * 2, 1.6, t)],
@@ -1203,15 +1209,16 @@ func _landmarks() -> void:
 	var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
 	for k in corners.size():
 		var c: Vector2 = corners[k] * (PLAZA * 0.5 + 1.0)
-		var hgt: float = [3.2, 2.1, 1.4, 2.7][k]
+		var hgt: float = ([0.9, 0.6, 0.45, 0.75] if tidy else [3.2, 2.1, 1.4, 2.7])[k]
 		var p := sp0 + Vector3(c.x, 0, c.y)
 		_mi(_box(Vector3(1.3, 0.35, 1.3)), stone, p + Vector3(0, 0.17, 0))
 		_mi(_cyl(0.45, 0.5, hgt, 16), stone, p + Vector3(0, 0.35 + hgt * 0.5, 0))
-		_mi(_cyl(0.47, 0.47, 0.08, 16), moss, p + Vector3(0, 0.35 + hgt, 0), Basis(Vector3(1, 0, 0), 0.15))
+		if not tidy:
+			_mi(_cyl(0.47, 0.47, 0.08, 16), moss, p + Vector3(0, 0.35 + hgt, 0), Basis(Vector3(1, 0, 0), 0.15))
 		_block(Vector2(p.x, p.z), 1.0)
 	# 쓰러진 기둥
 	var fallen := sp0 + Vector3(-PLAZA * 0.5 - 2.6, 0.4, PLAZA * 0.5 - 0.6)
-	if _free_spot(fallen.x, fallen.z, 1.2):
+	if not tidy and _free_spot(fallen.x, fallen.z, 1.2):
 		_mi(_cyl(0.45, 0.45, 3.2, 16), stone, fallen, Basis(Vector3(0, 0, 1), PI / 2).rotated(Vector3.UP, 0.4))
 		_block(Vector2(fallen.x, fallen.z), 1.8)
 
@@ -1569,6 +1576,9 @@ func _giant_clam(at: Vector2) -> void:
 		return
 	var shell_m := _mat(Color(0.98, 0.78, 0.82), 0.35)
 	var inner := _mat(Color(0.75, 0.55, 0.95), 0.3)
+	if tidy:
+		shell_m = _mat(Color(0.84, 0.76, 0.68), 0.5)      # 바랜 크림색 껍데기
+		inner = _mat(Color(0.7, 0.56, 0.58), 0.4)
 	var yaw := _rng.randf() * TAU
 	var b := Basis(Vector3.UP, yaw)
 	shell_m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -2324,12 +2334,14 @@ func _village(at: Vector2) -> void:
 	var stone_r := _smat(Color(0.72, 0.68, 0.6), "masonry", 1.5)
 	var wood := _smat(Color(0.42, 0.28, 0.17), "wood")
 	var stone2 := _smat(Color(0.6, 0.58, 0.52), "stone")
-	var roof := _smat(Color(0.74, 0.36, 0.25), "roof", 0.0, 0.5)
-	var roof_r := _smat(Color(0.74, 0.36, 0.25), "roof", 1.2, 0.5)
+	# 깔끔한 판: 물에 오래 잠겨 바랜 기와 (쨍한 주황 대신)
+	var roof_c := Color(0.56, 0.38, 0.31) if tidy else Color(0.74, 0.36, 0.25)
+	var roof := _smat(roof_c, "roof", 0.0, 0.5)
+	var roof_r := _smat(roof_c, "roof", 1.2, 0.5)
 	var dark := _mat(Color(0.05, 0.07, 0.08), 1.0)
 	var moss := _mat(Color(0.32, 0.56, 0.38), 0.9)
-	# 우물
-	var wp := _find_free(at.x, at.y, 1.4, 1.0)
+	# 우물 (깔끔한 판은 집들 앞 · 판 쪽)
+	var wp := _find_free(at.x, at.y + (2.8 if tidy else 0.0), 1.4, 1.0)
 	if wp.x != INF:
 		var ring := _cyl(1.0, 1.05, 0.9, 20)
 		ring.cap_top = false
@@ -2342,12 +2354,21 @@ func _village(at: Vector2) -> void:
 		_mi(_box(Vector3(2.4, 0.12, 1.2)), roof, wp + Vector3(0, 2.05, 0), Basis(Vector3(1, 0, 0), 0.15))
 		_block(Vector2(wp.x, wp.z), 1.6)
 	# 돌집
-	for k in 6:
-		var a := TAU * k / 6.0 + 0.4
-		var hp := _find_free(at.x + cos(a) * 5.5, at.y + sin(a) * 5.5, 1.9, 1.5)
+	var house_at := []
+	if tidy:
+		for o: Vector2 in [Vector2(-3.4, 0.5), Vector2(0.2, -0.7), Vector2(3.6, 0.4)]:
+			house_at.append(Vector2(at.x + o.x, at.y + o.y))
+	else:
+		for k in 6:
+			var a := TAU * k / 6.0 + 0.4
+			house_at.append(Vector2(at.x + cos(a) * 5.5, at.y + sin(a) * 5.5))
+	for k in house_at.size():
+		var hp := _find_free(house_at[k].x, house_at[k].y, 1.9, 1.5)
 		if hp.x == INF:
 			continue
 		var face := atan2(at.x - hp.x, at.y - hp.z)   # 문이 마을 가운데를 보게
+		if tidy:
+			face = _rng.randf_range(-0.25, 0.25)        # 문이 남쪽(판 · 카메라 쪽)을 보게
 		var b := Basis(Vector3.UP, face)
 		var round_ := k % 2 == 0
 		var wall_h := _rng.randf_range(1.8, 2.6)
@@ -2395,10 +2416,11 @@ func _village(at: Vector2) -> void:
 			_mi(_box(Vector3(0.6, 0.9, 0.6)), stone2, hp + b * Vector3(0.8, wall_h + 0.8, -0.5), b)   # 굴뚝
 		_block(Vector2(hp.x, hp.z), 2.3)
 	# 마을을 두른 낮은 돌담 (군데군데 무너짐)
-	for k in 26:
-		var a := TAU * k / 26.0
-		var x := at.x + cos(a) * 9.0
-		var z := at.y + sin(a) * 8.0
+	var wall_n := 12 if tidy else 26
+	for k in wall_n:
+		var a := TAU * k / wall_n
+		var x := at.x + cos(a) * (5.6 if tidy else 9.0)
+		var z := at.y + sin(a) * (3.2 if tidy else 8.0)
 		if _rng.randf() < 0.3 or not _free_spot(x, z, 0.5):
 			continue
 		var hgt := _rng.randf_range(0.35, 1.1)
@@ -2910,6 +2932,7 @@ func _rock_mat(k: int) -> ShaderMaterial:
 		m.shader = RockShader
 		m.set_shader_parameter("rock_color", [Color(0.52, 0.52, 0.48), Color(0.47, 0.5, 0.47), Color(0.56, 0.52, 0.47)][k % 3])
 		m.set_shader_parameter("rock_tex", _mip_tex(RockAlbedo))
+		m.set_shader_parameter("moss", float(cfg.get("rock_moss", 1.0)))
 		m.set_shader_parameter("rock_nrm", _mip_tex(RockNormal))
 		_mats[key] = m
 	return _mats[key]
@@ -3120,6 +3143,89 @@ func _seagrass() -> void:
 			_multi(meshes[i], m, lists[i])
 
 
+## 고리 안쪽 정원: 말을 가리지 않게 낮고 작은 것만 촘촘히 — 짧은 해초 다발 · 작은 산호 · 뇌산호 · 말미잘 ·
+## 작은 돌 · 부서진 기둥 토막 · 반쯤 묻힌 돌판 (바랜 유적 + 산호 정원 느낌으로 통일)
+func _inner_garden() -> void:
+	# 흩뿌리면 위에서 볼 때 먼지처럼 자글자글함 → 안쪽 네 구역마다 '산호 화단' 하나 + '유적 조각' 하나로 모으고
+	# 나머지는 깨끗한 모래로 둠
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for sp in spaces:
+		if sp.get("ship", false) or sp.get("deck", false):
+			continue
+		var b: Vector3 = sp["base"]
+		lo = Vector2(minf(lo.x, b.x), minf(lo.y, b.z))
+		hi = Vector2(maxf(hi.x, b.x), maxf(hi.y, b.z))
+	var mid := (lo + hi) * 0.5
+	var quarter := (hi - lo) * 0.25
+	var stone := _smat(Color(0.7, 0.68, 0.6), "stone")
+	var col_m := _smat(Color(0.74, 0.72, 0.64), "column")
+	var grass_meshes := [ReefKit.grass_clump_mesh(_rng, 6, 0.55), ReefKit.grass_clump_mesh(_rng, 8, 0.42)]
+	var gm := ShaderMaterial.new()
+	gm.shader = SeagrassShader
+	var grass := [[], []]
+	var add_grass := func(c: Vector2, rad: float, n: int) -> void:
+		for q in n:
+			var x: float = c.x + _rng.randfn(0.0, rad)
+			var z: float = c.y + _rng.randfn(0.0, rad)
+			if _path_dist(x, z) < 2.0:
+				continue
+			var sc := _rng.randf_range(0.6, 1.0)
+			grass[_rng.randi() % 2].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, ground_height(x, z) - 0.02, z)))
+	var spot := func(c: Vector2, rad: float, r: float) -> Vector3:
+		for t in 30:
+			var x: float = c.x + _rng.randfn(0.0, rad)
+			var z: float = c.y + _rng.randfn(0.0, rad)
+			if _path_dist(x, z) >= 2.3 and _free_spot(x, z, r):
+				return Vector3(x, ground_height(x, z), z)
+		return Vector3(INF, 0, INF)
+	for qi in 4:
+		var sx := -1.0 if qi % 2 == 0 else 1.0
+		var sz := -1.0 if qi < 2 else 1.0
+		var qc := Vector2(mid.x + sx * quarter.x, mid.y + sz * quarter.y)
+		# 산호 화단: 작은 산호 · 뇌산호 · 말미잘이 한데 모이고 둘레에 짧은 해초
+		var bed := qc + Vector2(-sx * 2.0 + _rng.randf_range(-0.8, 0.8), -1.0 + _rng.randf_range(-0.6, 0.6))
+		add_grass.call(bed, 0.8, 28)
+		for k in 6:
+			var p: Vector3 = spot.call(bed, 0.75, 0.35)
+			if p.x == INF:
+				continue
+			var col: Color = CORAL_TIDY[_rng.randi() % CORAL_TIDY.size()]
+			match k % 3:
+				0:
+					_coral(p, col, _rng.randf_range(0.26, 0.36))
+				1:
+					_brain(p, col.lerp(Color(0.9, 0.84, 0.68), 0.4), _rng.randf_range(0.6, 0.85))
+				_:
+					_anemone(p, col)
+			_block(Vector2(p.x, p.z), 0.45)
+		# 유적 조각: 기둥 토막 · 누운 기둥 · 반쯤 묻힌 돌판 · 작은 돌
+		var ruin := qc + Vector2(sx * 2.2 + _rng.randf_range(-0.8, 0.8), 1.2 + _rng.randf_range(-0.6, 0.6))
+		add_grass.call(ruin, 0.6, 12)
+		var pieces := ["stub", "slab", "lying", "rock", "stub"]
+		for k in pieces.size():
+			var p: Vector3 = spot.call(ruin, 0.8, 0.45)
+			if p.x == INF:
+				continue
+			match String(pieces[k]):
+				"stub":
+					var h := _rng.randf_range(0.25, 0.55)
+					_mi(_cyl(0.3, 0.34, h, 12), col_m, p + Vector3(0, h * 0.5, 0), Basis(Vector3.UP, _rng.randf() * TAU))
+				"lying":
+					_mi(_cyl(0.26, 0.26, _rng.randf_range(0.9, 1.2), 12), col_m, p + Vector3(0, 0.2, 0),
+						Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3(0, 0, 1), PI / 2))
+				"slab":
+					_mi(_rbox(Vector3(_rng.randf_range(0.9, 1.3), 0.12, _rng.randf_range(0.6, 0.9)), 0.04), stone,
+						p + Vector3(0, 0.03, 0), Basis(Vector3.UP, _rng.randf() * TAU) * Basis(Vector3(1, 0, 0), _rng.randf_range(-0.12, 0.12)))
+				_:
+					var rr := _rng.randf_range(0.3, 0.5)
+					_rock(Vector3(p.x, p.y - rr * 0.25, p.z), rr)
+			_block(Vector2(p.x, p.z), 0.7)
+	for i in 2:
+		if grass[i].size() > 0:
+			_multi(grass_meshes[i], gm, grass[i])
+
+
 ## 바닥에 흩어진 불가사리·조개·자갈
 func _scatter() -> void:
 	var star_cols := [Color(1.0, 0.5, 0.25), Color(1.0, 0.42, 0.55), Color(0.62, 0.42, 0.95), Color(1.0, 0.78, 0.3)]
@@ -3259,6 +3365,8 @@ func _decor() -> void:
 		if ap.x != INF:
 			_amphora(ap, _rng.randf() < 0.5)
 			_block(Vector2(ap.x, ap.z), 0.9)
+	if bool(cfg.get("inner_garden", false)):
+		_inner_garden()
 	# 산호 무리
 	for z in cfg.get("decor_zones", []):
 		var c: Vector2 = z[0]
@@ -3268,8 +3376,10 @@ func _decor() -> void:
 				var zz: float = c.y + _rng.randfn(0.0, z[1])
 				if _free_spot(x, zz, 0.8):
 					var p := Vector3(x, ground_height(x, zz), zz)
-					var col: Color = coral_cols[_rng.randi() % coral_cols.size()]
+					var col: Color = (CORAL_TIDY if tidy else coral_cols)[_rng.randi() % (CORAL_TIDY if tidy else coral_cols).size()]
 					var roll := _rng.randf()
+					if tidy and roll >= 0.87:
+						roll = 0.5          # 깔끔한 판: 긴 원통 해면은 빼고 판 산호로
 					if roll < 0.32:
 						_coral(p, col, _rng.randf_range(0.8, 1.4))
 					elif roll < 0.47:
@@ -3313,6 +3423,8 @@ func _decor() -> void:
 			var zz := _rng.randf_range(-half_d + 1.5, half_d - 1.5)
 			if absf(x) < half_w - 5.0 and absf(zz) < half_d - 4.0:
 				continue
+			if tidy and zz > half_d - 8.0:
+				continue      # 남쪽 가장자리 다시마는 카메라 바로 앞을 가로질러 판을 가림
 			if _free_spot(x, zz, 0.4):
 				_kelp(Vector3(x, ground_height(x, zz), zz), _rng.randf_range(3.5, 6.5))
 				break
@@ -3919,6 +4031,9 @@ func _shop_stall(i: int) -> void:
 	var light_wood := _smat(Color(0.78, 0.6, 0.4), "wood", 0.0, 0.1)
 	var pink := _mat(Color(0.94, 0.43, 0.56), 0.55)
 	var cream := _mat(Color(0.99, 0.95, 0.88), 0.55)
+	if tidy:
+		pink = _mat(Color(0.66, 0.26, 0.24), 0.8)      # 물에 바랜 빨간 천
+		cream = _mat(Color(0.84, 0.78, 0.64), 0.8)
 	# 받침 + 계산대
 	_mi(_box(Vector3(2.3, 0.9, 1.7)), _mat(Color(0.6, 0.6, 0.56), 0.9), Vector3(0, -0.37, 0), Basis(), root)
 	_mi(_box(Vector3(1.9, 0.9, 0.7)), wood, Vector3(0, 0.53, 0.35), Basis(), root)
@@ -4160,7 +4275,8 @@ func _outer_seabed() -> void:
 				var kz := z + _rng.randf_range(-r, r) * 1.3
 				_kelp(Vector3(kx, hf.call(kx, kz), kz), _rng.randf_range(6.0, 12.0))
 		elif _rng.randf() < 0.5:
-			_coral(Vector3(x, y + r * 0.45, z), [Color(1.0, 0.45, 0.4), Color(0.8, 0.45, 1.0), Color(1.0, 0.75, 0.35)][_rng.randi() % 3], _rng.randf_range(1.2, 2.0))
+			var oc: Array = CORAL_TIDY if tidy else [Color(1.0, 0.45, 0.4), Color(0.8, 0.45, 1.0), Color(1.0, 0.75, 0.35)]
+			_coral(Vector3(x, y + r * 0.45, z), oc[_rng.randi() % oc.size()], _rng.randf_range(1.2, 2.0))
 
 
 # ── 바다 생물: 바다거북 · 쥐가오리 (판 위를 크게 돌며 헤엄) ─────

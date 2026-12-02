@@ -1476,12 +1476,20 @@ func _run() -> void:
 				await _shot("k_" + kind)
 		get_tree().quit(0)
 		return
-	if w.on_ship and ("top" in _want or "game" in _want):
+	if w.on_ship and ("top" in _want or "game" in _want or "s_mid" in _want):
 		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
 			"map":
 				g._cinematic(Vector3(0, 0.95 * w.half_d + 40.0, w.half_d + 52.0), Vector3(0, 2.0, -w.half_d * 0.22), 1.0, 0.01)
+			"s_nw", "s_ne", "s_sw", "s_se", "s_start", "s_lair", "s_west", "s_east", "s_mid", "s_nwc", "s_nec":
+				# 판 구석구석 점검용 근접 촬영 (게임 카메라와 비슷한 각도)
+				w.clear_all_dangers()
+				var tg: Vector3 = {"s_nw": Vector3(-10, 0, -7), "s_ne": Vector3(10, 0, -7), "s_sw": Vector3(-10, 0, 7),
+					"s_se": Vector3(10, 0, 7), "s_start": Vector3(0, 0, 12), "s_lair": Vector3(0, 0, -17),
+					"s_west": Vector3(-19, 0, 0), "s_east": Vector3(19, 0, 0), "s_mid": Vector3(0, 0, 0),
+					"s_nwc": Vector3(-16, 0, -13), "s_nec": Vector3(16, 0, -13)}[s]
+				g._cinematic(tg + Vector3(0, 9.0, 9.5), tg + Vector3(0, 0, -0.5), 1.0, 0.01)
 			"top":
 				w.clear_all_dangers()   # 판 자체 비교용: 독가시 경고 원 없이
 				g._cinematic(Vector3(0, w.half_d * 2.3, w.half_d * 0.9), Vector3(0, 0, 0.5), 1.0, 0.01)
