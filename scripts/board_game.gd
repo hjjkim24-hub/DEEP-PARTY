@@ -860,9 +860,12 @@ func _quadrant_reveal(picks: Array, apply: Callable) -> void:
 		var sx := 1.0 if qi == 1 or qi == 2 else -1.0
 		var sz := 1.0 if qi >= 2 else -1.0
 		var qc := Vector3(mid.x + sx * quarter.x, 0, mid.y + sz * quarter.y)
+		# 카메라가 구역에 도착한 뒤에 이름을 바꿈 (이동 중엔 글자를 지워 둠)
 		_move_camera(qc, world.overview_zoom * 0.8, 0.75)
+		_cine_caption(bars, "", "")
+		await get_tree().create_timer(0.7, false).timeout
 		_cine_caption(bars, tr(QUAD_NAMES[qi]), tr("1 space") if g.size() == 1 else tr("%d spaces") % g.size())
-		await get_tree().create_timer(0.8, false).timeout
+		await get_tree().create_timer(0.35, false).timeout
 		# 그 구역 칸을 가까운 순서(왼쪽 → 오른쪽)로
 		g.sort_custom(func(a: int, b: int) -> bool: return (world.spaces[a]["pos"] as Vector3).x < (world.spaces[b]["pos"] as Vector3).x)
 		for t in g:
@@ -993,19 +996,50 @@ func _spread_picks(n: int) -> Array:
 			var t: int = choose.call(near, Rules.KRAKEN_SPREAD_GAP, near.size())
 			if t >= 0:
 				add.call(t)
-	# 2) 나머지는 판 전체에 고르게
+	# 2) 나머지는 네 구역에 고르게: 지금 칸이 가장 적은 구역부터 채움 (컷씬에서 구역마다 비슷하게 보이게)
 	var all := _aimable()
+	var by_q := [[], [], [], []]
+	for i in all:
+		by_q[_quad_of(i)].append(i)
 	var gap := Rules.KRAKEN_SPREAD_GAP
 	while picks.size() < n and gap > 0.5:
-		var t: int = choose.call(all, gap, 14)
+		var cnt := [0, 0, 0, 0]
+		for i in picks:
+			cnt[_quad_of(i)] += 1
+		var order := [0, 1, 2, 3]
+		_shuffle(order)
+		order.sort_custom(func(a: int, b: int) -> bool: return cnt[a] < cnt[b])
+		var t := -1
+		for qi in order:
+			t = choose.call(by_q[qi], gap, (by_q[qi] as Array).size())
+			if t >= 0:
+				break
 		if t < 0:
-			# 14 개를 뽑아 봤는데 자리가 없으면 전부 훑어 보고, 그래도 없으면 간격을 줄임
-			t = choose.call(all, gap, all.size())
-			if t < 0:
-				gap *= 0.8
-				continue
+			gap *= 0.8
+			continue
 		add.call(t)
 	return picks
+
+
+## 판 네 구역 (0 북서 · 1 북동 · 2 남동 · 3 남서) — 공격 칸 공개 컷씬과 같은 나눔
+func _board_mid() -> Vector2:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for i in world.spaces.size():
+		if not world.in_play(i) or world.spaces[i].get("ship", false):
+			continue
+		var p: Vector3 = world.spaces[i]["pos"]
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.z))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.z))
+	return (lo + hi) * 0.5
+
+
+func _quad_of(i: int) -> int:
+	var mid := _board_mid()
+	var p: Vector3 = world.spaces[i]["pos"]
+	var east := p.x >= mid.x
+	var south := p.z >= mid.y
+	return (2 if east else 3) if south else (1 if east else 0)
 
 
 ## 탈락한 사람: 크라켄의 부하가 되어 칸 하나를 노림

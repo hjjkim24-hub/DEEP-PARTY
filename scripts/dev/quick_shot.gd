@@ -1379,9 +1379,9 @@ func _run() -> void:
 		while int(gq._attacks) < 1:
 			await get_tree().process_frame
 		await get_tree().create_timer(3.0).timeout
-		for k in 10:
-			await _shot("quad_%d" % k)
-			await get_tree().create_timer(1.2).timeout
+		for k in 30:
+			await _shot("quad_%02d" % k)
+			await get_tree().create_timer(0.8).timeout
 		get_tree().quit(0)
 		return
 	# 크라켄이 다 솟아오를 때까지
