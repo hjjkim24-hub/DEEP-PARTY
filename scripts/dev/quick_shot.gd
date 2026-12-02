@@ -571,6 +571,27 @@ func _run() -> void:
 			await _mg_shot(wv.split(":")[1], wv.begins_with("mgintro:"))
 			get_tree().quit(0)
 			return
+	# tutmap: 튜토리얼 보드 전체 모습 (안내창 · UI 없이 위에서 · 비스듬히)
+	if "tutmap" in _want:
+		GameState.tutorial_active = true
+		GameState.players[0] = {"kind": "human", "color": 0}
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		get_tree().change_scene_to_file("res://scenes/tutorial_board.tscn")
+		var tg: Node = null
+		while tg == null or not ("_overlay" in tg) or tg._overlay == null:
+			await get_tree().process_frame
+			tg = get_tree().current_scene
+		await get_tree().create_timer(1.0).timeout
+		tg._ui.visible = false
+		var tw = tg.world
+		tg._cinematic(Vector3(0, 0.95 * tw.half_d + 40.0, tw.half_d + 52.0), Vector3(0, 2.0, -tw.half_d * 0.22), 1.0, 0.01)
+		await get_tree().create_timer(2.0).timeout
+		await _shot("tutmap_angle")
+		tg._cinematic(Vector3(0, tw.half_d * 2.3, tw.half_d * 0.9), Vector3(0, 0, 0.5), 1.0, 0.01)
+		await get_tree().create_timer(2.0).timeout
+		await _shot("tutmap_top")
+		get_tree().quit(0)
+		return
 	# tutboard: 튜토리얼 보드만 처음부터 끝까지 자동으로 (단계마다 한 장)
 	if "tutboard" in _want:
 		GameState.tutorial_active = true
@@ -1480,6 +1501,8 @@ func _run() -> void:
 		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
+			"outer":   # 판 바깥 볼거리까지 다 보이게 높이서
+				g._cinematic(Vector3(0, 78.0, 48.0), Vector3(0, -2.0, -6.0), 1.0, 0.01)
 			"map":
 				g._cinematic(Vector3(0, 0.95 * w.half_d + 40.0, w.half_d + 52.0), Vector3(0, 2.0, -w.half_d * 0.22), 1.0, 0.01)
 			"s_nw", "s_ne", "s_sw", "s_se", "s_start", "s_lair", "s_west", "s_east", "s_mid", "s_nwc", "s_nec":

@@ -14,9 +14,8 @@ const TUT_SO := Vector3(0, 0, 12)
 
 
 static func get_map(id: String) -> Dictionary:
-	if id == "sunken_island":
-		return _sunken_island()
-	return _tutorial()
+	# 튜토리얼도 본 게임과 같은 판 (예전 튜토리얼 판: _tutorial)
+	return _sunken_island()
 
 
 # ── 튜토리얼 보드 (작음) ─────────────────────────────────────
@@ -79,75 +78,86 @@ static func _tutorial() -> Dictionary:
 	}
 
 
-# ── 가라앉은 섬 (2026-11-30 새로 만듦: 작고 단순하게) ─────────────
-## 판 가장자리를 도는 큰 고리 하나 + 가운데를 가로지르는 지름길 두 개 (갈림길 4곳: 서 · 동 · 북 · 가운데).
-## 남쪽 가운데가 START. 고리 사이 네 구역에 볼거리 하나씩 (가라앉은 마을 · 언덕 위 신전 · 거대 조개 · 산호 정원),
-## 크라켄은 북쪽 끝 골짜기 너머 심연에서 솟아오름. 장식은 길에서 떨어진 곳에만 조금.
+# ── 가라앉은 섬 (2026-12-02: 튜토리얼 판 구성으로 바꿈 · 튜토리얼도 같은 판) ──────────
+## 가운데 START 광장에서 북 · 서 · 동 세 갈래 길, 바깥을 도는 큰 고리. 북서쪽은 언덕 위로 올라가는 계단길,
+## 남동 · 북동은 협곡을 건너는 다리 (칸이 위로 올라감). 칸 크기 · 깔끔한 꾸밈 · 크라켄 굴은 본 게임 그대로.
 static func _sunken_island() -> Dictionary:
-	var S := Vector3(0, 0, 13)          # 남쪽 START
-	var L := Vector3(-17, 0, 0)         # 서쪽 갈림길
-	var R := Vector3(17, 0, 0)          # 동쪽 갈림길
-	var Tm := Vector3(0, 0, -13)        # 북쪽 갈림길
-	var C := Vector3(0, 0, 0)           # 가운데 갈림길
+	var S := TUT_S
+	var N := TUT_N
+	var W := TUT_W
+	var E := TUT_E
+	var SO := TUT_SO
 	return {
-		"half": Vector2(25, 21),
-		"spacing": 3.85, "tile": 2.8,   ## 칸을 크게 (2.2 → 2.8), 사이 돌길이 보이게 간격도 조금
+		"half": Vector2(27, 23),
+		"spacing": 3.85, "tile": 2.8,   ## 칸을 크게, 사이 돌길이 보이게 간격도 조금
 		"start": S,
 		"routes": [
-			{"pts": [S, Vector3(-8, 0, 13.6), Vector3(-14.5, 0, 12.4), Vector3(-17.4, 0, 7), L]},
-			{"pts": [L, Vector3(-17.4, 0, -7), Vector3(-14.5, 0, -12.4), Vector3(-8, 0, -13.6), Tm]},
-			{"pts": [Tm, Vector3(8, 0, -13.6), Vector3(14.5, 0, -12.4), Vector3(17.4, 0, -7), R]},
-			{"pts": [R, Vector3(17.4, 0, 7), Vector3(14.5, 0, 12.4), Vector3(8, 0, 13.6), S]},
-			{"pts": [L, Vector3(-8.5, 0, 0.5), C]},
-			{"pts": [C, Vector3(8.5, 0, -0.5), R]},
-			{"pts": [Tm, Vector3(0, 0, -6.5), C], "style": "simple"},
+			{"pts": [S, N], "tiles": ["minigame"]},
+			{"pts": [S, W], "tiles": ["minigame", "chance"]},
+			{"pts": [S, E], "tiles": ["minigame", "plain"]},     # 튜토리얼: 동쪽 둘째 칸이 일반 칸
+			{"pts": [N, Vector3(-4, 0, -14), Vector3(-8, 2.0, -16.5), Vector3(-12.5, 4.0, -16), Vector3(-16.5, 4.0, -12),
+					Vector3(-18, 4.0, -7.5), Vector3(-17.5, 2.0, -3.5), W]},
+			{"pts": [W, Vector3(-16.5, 0, 5), Vector3(-12.5, 0, 9.5), Vector3(-6.5, 0, 12.5), SO], "end": "minigame"},
+			{"pts": [SO, Vector3(5, 0, 13.5), Vector3(8.8, 1.3, 11.2), Vector3(12, 1.3, 8.2), Vector3(15, 0, 5), E], "bridge": true},
+			{"pts": [E, Vector3(16.5, 0, -4), Vector3(14.2, 0.9, -8), Vector3(10.2, 0.9, -11.2), Vector3(5, 0, -13.5), N], "spacing": 4.4},
 		],
 		"fill": ["minigame", "plain", "minigame", "chance", "minigame", "plain", "chance", "minigame"],
 		"extra_shops": 0,
 		"specials": [
-			{"at": Vector2(-14.5, -12.4), "kind": "portal", "pair": 0},
-			{"at": Vector2(14.5, 12.4), "kind": "portal", "pair": 0},
-			{"at": Vector2(-17.4, 7), "kind": "shop"},
-			{"at": Vector2(17.4, -7), "kind": "shop"},
-			{"at": Vector2(0, -6.5), "kind": "shop"},
-			{"at": Vector2(-8, -13.6), "kind": "eel"},
-			{"at": Vector2(8, 13.6), "kind": "eel"},
+			{"at": Vector2(-16.5, 5), "kind": "portal", "pair": 0},
+			{"at": Vector2(14.2, -8), "kind": "portal", "pair": 0},
+			{"at": Vector2(-12.5, -16), "kind": "shop"},          # 언덕 꼭대기
+			{"at": Vector2(8.8, 11.2), "kind": "shop"},           # 남동 다리 위
+			{"at": Vector2(-6.5, 12.5), "kind": "shop"},
+			{"at": Vector2(5, -13.5), "kind": "eel"},
+			{"at": Vector2(-17.8, -2.5), "kind": "eel"},
 		],
-		"plateaus": [],
-		"chasms": [{"c": Vector2(0, -18.4), "r": Vector2(6.0, 1.2), "depth": 8.0}],     # 크라켄 굴 (테두리 밑까지 파이면 테두리가 떠 보여서 조금 안쪽)
-		"volcanoes": [],
-		"arches": [],
-		# 큰 볼거리는 모두 고리 바깥 여백으로: 북쪽(카메라에서 보면 말 뒤) · 양옆. 고리 안쪽은 낮은 것만
+		"plateaus": [{"c": Vector2(-15.5, -12.0), "r": Vector2(5.8, 6.2), "h": 4.0}],
+		"chasms": [
+			{"c": Vector2(12.2, -9.6), "r": Vector2(3.4, 3.9), "depth": 6.5},
+			{"c": Vector2(10.4, 9.7), "r": Vector2(3.6, 3.2), "depth": 6.5},
+			{"c": Vector2(0, -20.6), "r": Vector2(6.0, 1.2), "depth": 8.0},     # 크라켄 굴
+		],
+		"volcanoes": [{"at": Vector2(21.5, -16.5), "r": 7.0, "h": 4.5}],
+		"arches": [],                     ## 길을 덮는 바위 아치는 뺌 (말이 가려져서)
+		# 큰 볼거리는 고리 바깥에만: 판 안 여백 (마을 · 조개 · 짐 · 오벨리스크) + 테두리 너머 해저 (등대 · 석상 · 신전 · 난파선 · 고래 뼈 · 닻)
 		"landmarks": [
-			{"type": "village", "at": Vector2(-13.5, -18.2)},
-			{"type": "temple", "at": Vector2(13.5, -18.0), "r": 2.4},
-			{"type": "clam", "at": Vector2(22.2, 1.5)},
-			{"type": "kraken_lair", "at": Vector2(0, -18.3)},
+			{"type": "village", "at": Vector2(-23.6, 1.0)},
+			{"type": "clam", "at": Vector2(23.4, 3.0)},
+			{"type": "kraken_lair", "at": Vector2(0, -20.5)},
+			{"type": "cargo", "at": Vector2(23.2, 14.0)},
+			{"type": "obelisk", "at": Vector2(-23.4, -14.5)},
+			{"type": "lighthouse", "at": Vector2(-36.0, -6.0)},
+			{"type": "colossus", "at": Vector2(37.0, -4.0)},
+			{"type": "temple", "at": Vector2(-22.0, -33.0), "r": 4.0},
+			{"type": "shipwreck", "at": Vector2(24.0, -33.0), "len": 15.0, "deck": 1.6},
+			{"type": "whale", "at": Vector2(-24.0, 31.0), "dir": Vector2(1.0, 0.25).normalized()},
+			{"type": "anchor", "at": Vector2(20.0, 30.0)},
 		],
-		"inner_garden": true,             ## 고리 안쪽: 짧은 해초 · 작은 산호 · 조개 · 돌 · 기둥 토막 (말보다 낮게)
-		# 산호는 오른쪽 아래 정원 한 곳 + 좌우 가장자리 한 무리씩만 (모서리는 크라켄 촉수 자리)
-		"decor_zones": [[Vector2(-22.0, -2.0), 1.3, 6], [Vector2(22.3, 9.0), 1.1, 4], [Vector2(-22.3, 15.5), 1.0, 3]],
-		"kelp_forests": [[Vector2(-22.0, 9.0), Vector2(1.3, 2.5), 10], [Vector2(22.0, -9.0), Vector2(1.3, 2.5), 10]],
-		"kelp_edge": 8,
-		"seagrass": 4,
-		"tidy": true,                     ## 길 옆 잔소품 · 칸 모서리 자갈 · 길가 풀 없이 깔끔하게
-		"scatter": {"pebble": 50},
-		"rocks": 4,
-		"rock_moss": 0.25,                ## 바위 위 이끼를 옅게 (반쯤 묻힌 바위가 초록 원판처럼 보이지 않게)
+		"inner_garden": true,             ## 고리 안쪽: 짧은 해초 · 작은 산호 · 조개 · 돌 (말보다 낮게)
+		"decor_zones": [[Vector2(-15.5, -11.0), 1.4, 6], [Vector2(-24.0, 14.0), 1.2, 4], [Vector2(23.8, 13.5), 1.1, 4],
+			[Vector2(-23.5, -15.0), 1.2, 4]],
+		"kelp_forests": [[Vector2(-24.0, 9.0), Vector2(1.3, 2.4), 10], [Vector2(24.0, -6.5), Vector2(1.3, 2.4), 10]],
+		"kelp_edge": 10,
+		"seagrass": 6,
+		"tidy": true,
+		"scatter": {"pebble": 70, "shell": 10},
+		"rocks": 6,
+		"rock_moss": 0.25,
 		"fish": [
-			[Vector3(0, 8.0, 0), 14.0, 26, -0.08, 0.55, Color(0.98, 0.5, 0.7), Color(0.6, 0.5, 0.98)],
-			[Vector3(-12, 4.5, 8), 4.0, 14, 0.24, 0.42, Color(1.0, 0.82, 0.25), Color(0.3, 0.62, 1.0)],
-			[Vector3(12, 4.5, -8), 4.0, 14, -0.26, 0.42, Color(1.0, 0.55, 0.2), Color(0.98, 0.96, 0.92)],
+			[Vector3(0, 8.0, 0), 15.0, 26, -0.08, 0.55, Color(0.98, 0.5, 0.7), Color(0.6, 0.5, 0.98)],
+			[Vector3(-15.5, 7.5, -12.0), 5.0, 16, 0.22, 0.45, Color(1.0, 0.82, 0.25), Color(0.3, 0.62, 1.0)],
+			[Vector3(19.0, 3.5, 13.0), 4.0, 12, -0.3, 0.42, Color(1.0, 0.55, 0.2), Color(0.98, 0.96, 0.92)],
 		],
-		"jellies": [],
-		"treasures": [Vector2(21.5, 15.5)],
-		"amphoras": [Vector2(-21.5, 13.0)],
+		"jellies": [Vector3(-25, 6.5, -10), Vector3(25, 7.5, 10), Vector3(-12, 8.5, 21)],
+		"treasures": [Vector2(23.5, 17.0)],
+		"amphoras": [Vector2(-23.0, 17.5), Vector2(6.0, -5.0)],
 		"rays": 0,                        ## 빛줄기 판은 바닥에 날카로운 삼각형으로 찍혀서 뺌
 		"kraken_scale": 3.8, "kraken_awake_y": 3.2,
-		"kraken_back": 34.0,              ## 크라켄 몸통을 굴에서 이만큼 북쪽 심연에 (판을 덜 가리게)
-		"zoom_max": 4.2,
-		"overview": Vector3(0, 0, 1.0),
-		"overview_zoom": 2.9,
+		"kraken_back": 34.0,
+		"zoom_max": 4.4,
+		"overview": Vector3(0, 0, 0.5),
+		"overview_zoom": 3.0,
 		"fog": 0.008,
 	}
 

@@ -401,6 +401,8 @@ func _noise2(x: float, z: float) -> float:
 func natural_height(x: float, z: float) -> float:
 	if surface:
 		return _island_height(x, z)
+	if absf(x) > half_w + 1.4 or absf(z) > half_d + 1.4:
+		return outer_height(x, z)    # 판 테두리 바깥 해저 (바깥 볼거리가 뜨지 않게)
 	var h := _noise2(x, z) * 0.35 + sin(x * 0.9 + z * 0.4) * 0.05
 	# 언덕 · 섬
 	for pl in plateaus:
@@ -2767,6 +2769,9 @@ func _obelisk(at: Vector2) -> void:
 
 
 func _free_spot(x: float, z: float, r: float) -> bool:
+	# 판 테두리 너머 바깥 해저 (볼거리 자리): 다른 볼거리와만 안 겹치면 됨
+	if not surface and (absf(x) > half_w + 1.6 + r or absf(z) > half_d + 1.6 + r):
+		return not _is_blocked(x, z, r)
 	if absf(x) > half_w - 1.5 or absf(z) > half_d - 1.5:
 		return false
 	if _in_chasm(x, z):
@@ -4218,11 +4223,23 @@ func _process(delta: float) -> void:
 
 
 # ── 판 바깥 바다 밑 (판이 허공에 떠 있지 않고 바다 속 세상 한가운데에 놓이게) ──
+var _outer_noise: FastNoiseLite
+const OUTER_EXT := 75.0
+
+
+## 판 바깥 해저 높이 (테두리에서 멀어질수록 깊어짐)
+func outer_height(x: float, z: float) -> float:
+	if _outer_noise == null:
+		_outer_noise = FastNoiseLite.new()
+		_outer_noise.seed = 11
+		_outer_noise.frequency = 0.035
+	var out := maxf(absf(x) - (half_w + 1.4), absf(z) - (half_d + 1.4))
+	var k := clampf(out / OUTER_EXT, 0.0, 1.0)
+	return -0.4 - pow(k, 1.1) * 16.0 + _outer_noise.get_noise_2d(x, z) * (0.2 + k * 7.0)
+
+
 func _outer_seabed() -> void:
-	var noise := FastNoiseLite.new()
-	noise.seed = 11
-	noise.frequency = 0.035
-	var ext := 75.0
+	var ext := OUTER_EXT
 	var st2 := 2.5
 	var inner_w := half_w + 1.4
 	var inner_d := half_d + 1.4
@@ -4231,9 +4248,7 @@ func _outer_seabed() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var hf := func(x: float, z: float) -> float:
-		var out := maxf(absf(x) - inner_w, absf(z) - inner_d)
-		var k := clampf(out / ext, 0.0, 1.0)
-		return -0.4 - pow(k, 1.1) * 16.0 + noise.get_noise_2d(x, z) * (0.2 + k * 7.0)
+		return outer_height(x, z)
 	for j in nz:
 		for i in nx:
 			var x0 := -half_w - ext + i * st2
