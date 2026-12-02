@@ -407,7 +407,7 @@ func _build() -> void:
 		r3.add_child(_key_row(["SPACE"]))
 		var r3_txt := "Dash and bump!" if _info.controls == "KEYS_DASH" else ("Pick up · put down · shove" if _info.controls == "KEYS_ACT" else ("Dig under the detector" if _info.controls == "KEYS_DIG" else "Pump water (every 0.4 s)"))
 		if _info.controls == "KEYS_JUMP":
-			r3_txt = "Jump over a slam!"
+			r3_txt = "Jump onto low crates"
 		elif _info.controls == "KEYS_ACT_JUMP":
 			r3_txt = "Jump"
 		r3.add_child(_ink_wrap(r3_txt, 28, 380))

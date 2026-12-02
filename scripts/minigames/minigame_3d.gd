@@ -526,10 +526,12 @@ const JUMP_FALL_SPEED := 1.22   ## 내려오는 동안 이동 속도 배수
 
 ## 땅에 있으면 점프 (power: 무거운 걸 들었을 때 낮게). 뛰었으면 true
 func walker_jump(w: Dictionary, power: float = 1.0) -> bool:
-	if w.is_empty() or w["out"] or float(w.get("jy", 0.0)) > 0.02 or power <= 0.0:
+	if w.is_empty() or w["out"] or power <= 0.0:
+		return false
+	if float(w.get("jy", 0.0)) > walker_floor(w, w["pos"]) + 0.02 or float(w.get("jv", 0.0)) != 0.0:
 		return false
 	w["jv"] = JUMP_V * power
-	w["jy"] = 0.01
+	w["jy"] = float(w.get("jy", 0.0)) + 0.01
 	sfx("whoosh", 0.05)
 	return true
 
@@ -539,15 +541,30 @@ func walker_air(w: Dictionary) -> float:
 	return float(w.get("jy", 0.0))
 
 
+## 이 자리에서 발 디딜 높이 (상자 위 등). 게임마다 덮어씀
+func walker_floor(_w: Dictionary, _pos: Vector3) -> float:
+	return 0.0
+
+
+## 구조물에 막히기 (게임마다 덮어씀): 새 자리를 돌려줌
+func walker_collide(_w: Dictionary, pos: Vector3) -> Vector3:
+	return pos
+
+
 func _jump_step(w: Dictionary, delta: float) -> void:
 	var jy := float(w.get("jy", 0.0))
 	var jv := float(w.get("jv", 0.0))
-	if jy <= 0.0 and jv <= 0.0:
+	var fl := walker_floor(w, w["pos"])
+	if jv == 0.0 and jy > fl + 0.02:
+		jv = -0.01     # 상자 끝에서 걸어 나감 → 떨어지기 시작
+	if jy <= fl and jv <= 0.0:
+		if jy < fl:
+			w["jy"] = fl
 		return
 	jv -= JUMP_G * (JUMP_FALL_G if jv < 0.0 else 1.0) * delta
 	jy += jv * delta
-	if jy <= 0.0:
-		jy = 0.0
+	if jy <= fl:
+		jy = fl
 		jv = 0.0
 		sfx("step", 0.05)
 		w["land_t"] = 0.14
@@ -614,6 +631,7 @@ func step_walkers(delta: float) -> void:
 		var vel: Vector3 = (w["vel"] as Vector3).lerp(want, clampf(delta * 10.0, 0.0, 1.0))
 		var push: Vector3 = w["push"]
 		pos += (vel + push) * delta
+		pos = walker_collide(w, pos)
 		w["push"] = push.lerp(Vector3.ZERO, clampf(delta * 4.0, 0.0, 1.0))
 		# 서로 밀어내기
 		for o in list:
@@ -623,6 +641,7 @@ func step_walkers(delta: float) -> void:
 			d.y = 0.0
 			if d.length() < 0.7 and d.length() > 0.001:
 				pos += d.normalized() * (0.7 - d.length()) * 0.5
+		pos = walker_collide(w, pos)
 		var flat := Vector2(pos.x, pos.z)
 		if flat.length() > walk_radius:
 			flat = flat.normalized() * walk_radius
@@ -637,7 +656,7 @@ func step_walkers(delta: float) -> void:
 			w["face"] = lerp_angle(float(w["face"]), atan2(vel.x, vel.z), clampf(delta * 12.0, 0.0, 1.0))
 		w["bob"] = float(w["bob"]) + delta * (6.0 + spd * 2.2)
 		var jy := float(w.get("jy", 0.0))
-		var hop := 0.0 if jy > 0.0 else absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
+		var hop := 0.0 if float(w.get("jv", 0.0)) != 0.0 else absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
 		n.position = pos + Vector3(0, hop + jy, 0)
 		n.rotation = Vector3(clampf(spd * 0.04, 0.0, 0.25) + clampf(-float(w.get("jv", 0.0)) * 0.03, -0.15, 0.15), float(w["face"]), sin(float(w["bob"])) * 0.06 * clampf(spd / 4.0, 0.0, 1.0))
 		_land_squash(w, n, delta)
