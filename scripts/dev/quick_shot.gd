@@ -941,6 +941,52 @@ func _run() -> void:
 		await get_tree().create_timer(4.0).timeout
 		get_tree().quit(0)
 		return
+	# shipnew: 크라켄의 배 화물칸(H1) · 조타륜(P2)
+	if "shipnew" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gz: Node = null
+		while gz == null or not ("hold_loop" in gz):
+			await get_tree().process_frame
+			gz = get_tree().current_scene
+		gz.hold_loop = true
+		while not gz._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(2.0).timeout
+		await gz._kraken_ship(1)
+		var wz: Node = gz.world
+		var mz: Dictionary = gz._my_pawn()
+		for nm in ["H1", "P2"]:
+			var tz: int = wz.ship.ids[nm]
+			mz["tile"] = tz
+			(mz["node"] as Node3D).position = gz._spot_on(tz, mz)
+			var pz: Vector3 = wz.spaces[tz]["pos"]
+			gz._cinematic(pz + Vector3(-6.5, 5.5, 5.0), pz + Vector3(1.0, 0.8, -0.5), 1.0, 0.01)
+			await get_tree().create_timer(4.0).timeout
+			await _shot("sn_tile_" + nm)
+		gz._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+		var hz: int = wz.ship.ids["H1"]
+		mz["tile"] = hz
+		(mz["node"] as Node3D).position = gz._spot_on(hz, mz)
+		gz._cargo(mz)
+		await _catch(gz, ["65a_cargo_pick", "65b_cargo_open", "65c_cargo_all"], "sn_")
+		await get_tree().create_timer(6.0).timeout
+		var pz2: int = wz.ship.ids["P2"]
+		mz["tile"] = pz2
+		(mz["node"] as Node3D).position = gz._spot_on(pz2, mz)
+		Engine.time_scale = 0.3
+		gz._helm(mz)
+		await _catch(gz, ["66a_helm_spin", "66_helm_course"], "sn_")
+		await get_tree().create_timer(0.3).timeout
+		await _shot("sn_helm_late")
+		Engine.time_scale = 1.0
+		await get_tree().create_timer(4.0).timeout
+		get_tree().quit(0)
+		return
 	# shipharpoon: 크라켄의 배 작살 칸
 	if "shipharpoon" in _want:
 		GameState.debug_autoplay = true

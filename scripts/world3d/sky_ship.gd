@@ -57,7 +57,8 @@ const BRANCHES := [["S7", "H1", "H2", "M3"]]
 const STAIRS := [["Q3", "S1"], ["S9", "F1"], ["F5", "M1"], ["M9", "Q6"], ["Q4", "P3"], ["P1", "Q1"]]
 const DROPS := ["S3", "M6", "F2", "P2"]
 ## 특별한 칸 (나머지는 일반 칸)
-const SPECIAL := {"F3": "kraken_chest", "S5": "cannon", "M4": "cannon", "S2": "harpoon", "M7": "harpoon"}
+const SPECIAL := {"F3": "kraken_chest", "S5": "cannon", "M4": "cannon", "S2": "harpoon", "M7": "harpoon",
+	"H1": "cargo", "H2": "cargo", "P2": "helm"}
 const CHEST_AT := Vector3(53.6, FC_Y, 0.0)   ## 크라켄의 보물상자 (보물상자 칸 바로 앞, 뱃머리 쪽)
 const WHEEL_AT := Vector3(55.6, FC_Y, -5.8)  ## 크라켄의 행운 바퀴 (상자 옆에 세워 둔 커다란 나무 바퀴, 앞이 +z)
 const WHEEL_R := 1.8
@@ -73,6 +74,8 @@ var ids := {}                        ## 칸 이름 → 칸 번호
 var _puffs: Array = []
 var _lamps: Array = []
 var _swing: Array = []
+var helm_wheel: Node3D          ## 조타륜 (조타륜 칸에서 돌림)
+var helm_turn := 0.0            ## 조타륜이 돌아간 만큼 (흔들림에 더함)
 var _t := 0.0
 var _mats := {}
 var _ropes: Array = []
@@ -148,6 +151,38 @@ func top_y(mi: int) -> float:
 ## 칸 자리 (망대 · 흔들다리 칸은 높이를 돛대에서 계산)
 func tile_pos(n: String) -> Vector3:
 	return TILES[n]
+
+
+## 조타륜: 모두가 fwd(한 바퀴 길 순서) 또는 그 반대로 가게 → 그 칸에서 '지나온 칸'으로 삼을 칸 번호
+func course_prev(i: int, fwd: bool) -> int:
+	var n := ""
+	for k in ids:
+		if int(ids[k]) == i:
+			n = String(k)
+			break
+	if n == "":
+		return -1
+	var j := LOOP.find(n)
+	if j >= 0:
+		return int(ids[LOOP[(j - 1 + LOOP.size()) % LOOP.size()]]) if fwd else int(ids[LOOP[(j + 1) % LOOP.size()]])
+	for br in BRANCHES:
+		var b: int = (br as Array).find(n)
+		if b > 0 and b < (br as Array).size() - 1:
+			return int(ids[br[b - 1]]) if fwd else int(ids[br[b + 1]])
+	return -1
+
+
+## 조타륜을 앞(뱃머리 쪽) 비스듬히에서 보는 카메라 [위치, 볼 곳] (전역 좌표)
+func helm_view() -> Array:
+	var c := helm_wheel.global_transform.origin if helm_wheel else global_transform.origin
+	return [c + Vector3(4.6, 2.4, 3.2), c + Vector3(-0.6, -0.4, 0.0)]
+
+
+## 조타륜을 힘껏 돌림 (fwd 쪽이면 한 방향, 아니면 반대 방향)
+func helm_spin(fwd: bool) -> void:
+	var t := create_tween()
+	t.tween_property(self, "helm_turn", helm_turn + (TAU * 1.25 if fwd else -TAU * 1.25), 1.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await t.finished
 
 
 func near_tile(p: Vector3, r: float) -> bool:
@@ -966,10 +1001,11 @@ func _stern() -> void:
 	_lantern(Vector3(STERN - 0.5, gy + 1.1, 0), 2.0)
 	for s: float in [-1.0, 1.0]:
 		_lantern(Vector3(STERN + 0.8, gy + 0.85, s * (hw(STERN + 0.8) - 0.3)), 1.5)
-	# 조타륜 (선장실 지붕 가운데)
-	var wheel_x := -53.8
+	# 조타륜 (선장실 지붕 가운데). 조타륜 칸(P2)에 선 말이 바퀴 뒤에서 뱃머리 쪽을 보며 잡음
+	var wheel_x := -55.2
 	var wood := smat(Color(0.4, 0.26, 0.15), "wood", 0.0, Vector3(0, 1, 0))
-	_box(Vector3(0.6, 1.2, 0.6), wood, Vector3(wheel_x - 0.5, PP_Y + 0.6, 0))
+	_box(Vector3(0.6, 1.2, 0.6), wood, Vector3(wheel_x + 0.5, PP_Y + 0.6, 0))
+	_mi(w._cyl(0.4, 0.46, 0.18, 16), gold(), Vector3(wheel_x + 0.5, PP_Y + 1.25, 0))
 	var wheel := Node3D.new()
 	wheel.position = Vector3(wheel_x, PP_Y + 1.4, 0)
 	add_child(wheel)
@@ -985,6 +1021,7 @@ func _stern() -> void:
 		_rod(d * 0.1, d * 1.2, 0.04, wood, 0.06, 6, wheel)
 	_mi(w._cyl(0.14, 0.14, 0.34, 10), gold(), Vector3.ZERO, Basis(Vector3(0, 0, 1), PI * 0.5), wheel)
 	_swing.append([wheel, 0.12, 0.0])
+	helm_wheel = wheel
 	_rod(Vector3(STERN + 0.4, gy - 0.5, 0), Vector3(STERN - 1.6, gy + 6.0, 0), 0.08, dark, 0.12, 8)
 
 
@@ -1211,7 +1248,7 @@ func _process(delta: float) -> void:
 	for l in _lamps:
 		(l[0] as OmniLight3D).light_energy = float(l[1]) * (0.85 + 0.1 * sin(_t * 9.0 + float(l[2])) + 0.05 * sin(_t * 23.0 + float(l[2]) * 2.0))
 	for s in _swing:
-		(s[0] as Node3D).rotation.x = sin(_t * 1.1 + float(s[2])) * float(s[1])
+		(s[0] as Node3D).rotation.x = sin(_t * 1.1 + float(s[2])) * float(s[1]) + (helm_turn if s[0] == helm_wheel else 0.0)
 	_wheel_process(delta)
 
 

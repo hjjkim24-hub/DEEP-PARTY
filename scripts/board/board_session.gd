@@ -13,6 +13,7 @@ const Pawn3D := preload("res://scripts/world3d/pawn3d.gd")
 const Dice3D := preload("res://scripts/world3d/dice3d.gd")
 const TutorialOverlay := preload("res://scripts/ui/tutorial_overlay.gd")
 const PathArrow := preload("res://scripts/ui/path_arrow.gd")
+const CargoCrate := preload("res://scripts/ui/cargo_crate.gd")
 const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 const MinigameIntro := preload("res://scripts/minigames/minigame_intro.gd")
 const PirateFonts := preload("res://scripts/ui/pirate_fonts.gd")
@@ -107,6 +108,7 @@ var _choosing := false
 var _choice := -1
 var _forced_next := -1
 var _arrows: Array = []
+var _course_arrows: Array = []   ## 조타륜: 모두가 갈 방향을 잠깐 보여 주는 화살표 (누를 수 없음)
 var _landed := false
 var _shop_open := false
 var _shop_panel: Control
@@ -1170,9 +1172,12 @@ func _update_play_ui() -> void:
 		if not _camera.is_position_behind(wp):
 			var sp := _camera.unproject_position(wp)
 			_steps_label.position = sp - _steps_label.size * 0.5
-	for btn in _arrows:
+	for btn in _arrows + _course_arrows:
 		var t: int = btn.tile
-		var from: Vector3 = world.spaces[int(_turn_pawn["tile"])]["pos"]
+		var from_t: int = int(btn.get_meta("from")) if btn.has_meta("from") else int(_turn_pawn.get("tile", -1))
+		if from_t < 0:
+			continue
+		var from: Vector3 = world.spaces[from_t]["pos"]
 		var to: Vector3 = world.spaces[t]["pos"]
 		var dir := Vector3(to.x - from.x, 0, to.z - from.z).normalized()
 		var at := from + dir * 1.9 + Vector3(0, 0.35, 0)
@@ -2063,6 +2068,10 @@ func _tile_effect(p: Dictionary) -> void:
 			await _open_shop(p)
 		"kraken_chest":
 			await _kraken_chest(p)
+		"cargo":
+			await _cargo(p)
+		"helm":
+			await _helm(p)
 		"cannon":
 			await _cannon(p)
 		"harpoon":
@@ -2617,6 +2626,229 @@ func _kraken_chest(p: Dictionary) -> void:
 		shot_hint = "62d_chest_kraken"
 		await _banner(tr("THE KRAKEN!"), "", 1.0)
 		await _damage(p, 1)
+
+
+# ── 크라켄의 배: 화물칸 · 조타륜 ─────────────────────────────
+## 화물칸 칸: 나무상자 6개 중 하나를 고름 (아이템 1 · 동전 많이 1 · 동전 조금 1 · 꽝 3). 고른 뒤 나머지도 다 열어 보여 줌
+func _cargo(p: Dictionary) -> void:
+	_follow = null
+	var cp: Vector3 = world.spaces[int(p["tile"])]["pos"]
+	_move_camera(cp + Vector3(0, -1.5, 0), 1.6, 0.7)
+	await get_tree().create_timer(0.75, false).timeout
+	# 상자 안: 모두의 _rng 로 섞어서 온라인에서도 같게
+	var loot := ["item", "big", "small", "empty", "empty", "empty"]
+	for i in range(loot.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var tmp = loot[i]
+		loot[i] = loot[j]
+		loot[j] = tmp
+	var item_id := String(Rules.ITEM_ORDER[_rng.randi() % Rules.ITEM_ORDER.size()])
+	var dim := _modal_dim()
+	var panel := _modal_panel(dim, Color(0.86, 0.62, 0.32, 0.85))
+	var hold_st := _glass(Color(0.1, 0.06, 0.03, 0.97), Color(0.86, 0.62, 0.32, 0.85), 3, 26)
+	hold_st.set_content_margin_all(30)
+	panel.add_theme_stylebox_override("panel", hold_st)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	panel.add_child(v)
+	var t := _outlined_label(tr("CARGO HOLD"), 46)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_color", GOLD)
+	v.add_child(t)
+	var sub := Label.new()
+	sub.text = tr("%s, pick one of the six crates!") % p["name"]
+	sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_color_override("font_color", Color(PEARL, 0.85))
+	v.add_child(sub)
+	var odds := Label.new()
+	odds.text = tr("1 item · 1 big coin pouch · 1 small coin pouch · 3 empty")
+	odds.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	odds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	odds.add_theme_font_size_override("font_size", 18)
+	odds.add_theme_color_override("font_color", Color(0.86, 0.7, 0.5, 0.8))
+	v.add_child(odds)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 26)
+	v.add_child(grid)
+	var crates: Array = []
+	_dialog_choice = -1
+	for k in 6:
+		var c := CargoCrate.new()
+		c.number = k + 1
+		var idx := k
+		c.pressed.connect(func() -> void: _dialog_choice = idx)
+		grid.add_child(c)
+		crates.append(c)
+	_dialog_open = true
+	await _show_modal(panel)
+	shot_hint = "65a_cargo_pick"
+	if _is_remote(p):
+		_block(panel)
+		_dialog_choice = int(await _get_dec(p))
+		await get_tree().create_timer(0.4, false).timeout
+	elif _is_auto(p):
+		await get_tree().create_timer(1.4, false).timeout
+		var keep := _use_aux(p)
+		_dialog_choice = _rng.randi_range(0, 5)
+		_rng = keep
+	while _dialog_choice < 0:
+		await get_tree().process_frame
+	var pick := _dialog_choice
+	if not _is_remote(p):
+		_put_dec(p, pick)
+	for c in crates:
+		(c as BaseButton).disabled = true
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 고른 상자: 덜컹덜컹 → 뚜껑이 튀어 열림 → 안에 든 것이 떠오름
+	var me: Control = crates[pick]
+	me.set("picked", true)
+	Audio.play("creak")
+	var sh := create_tween()
+	sh.tween_property(me, "shake", 1.0, 0.25)
+	sh.tween_interval(0.5)
+	sh.tween_property(me, "shake", 0.0, 0.1)
+	await sh.finished
+	_cargo_fill(me, String(loot[pick]), item_id, p)
+	await _cargo_open(me, String(loot[pick]))
+	shot_hint = "65b_cargo_open"
+	await get_tree().create_timer(0.9, false).timeout
+	# 나머지 상자도 차례로 열어 무엇이 들어 있었는지 보여 줌
+	for k in 6:
+		if k == pick:
+			continue
+		var c: Control = crates[k]
+		c.set("dim", 0.45)
+		_cargo_fill(c, String(loot[k]), item_id, p)
+		Audio.play("tick")
+		_cargo_open(c, String(loot[k]), 0.35)
+		await get_tree().create_timer(0.16, false).timeout
+	shot_hint = "65c_cargo_all"
+	await get_tree().create_timer(1.4, false).timeout
+	_dialog_open = false
+	dim.queue_free()
+	# 상품 받기
+	match String(loot[pick]):
+		"item":
+			if (p["items"] as Array).size() < Rules.BAG_SIZE:
+				(p["items"] as Array).append(item_id)
+				_refresh_chip(p)
+				_pop(p["chip"])
+				Audio.play("trophy")
+				await _banner(tr("FOUND AN ITEM!"), tr(String(Rules.ITEMS[item_id]["title"])), 1.1)
+			else:
+				var cash := int(Rules.ITEMS[item_id]["price"]) / 2
+				_add_coins(p, cash)
+				Audio.play("coins")
+				await _banner(tr("BAG FULL"), tr("Sold it for %d coins") % cash, 1.1)
+		"big":
+			Audio.play("coins")
+			_add_coins(p, Rules.CARGO_COINS_BIG)
+			await _banner(tr("TREASURE!"), "+%d" % Rules.CARGO_COINS_BIG, 0.9)
+		"small":
+			Audio.play("coins")
+			_add_coins(p, Rules.CARGO_COINS_SMALL)
+			await _banner(tr("A FEW COINS"), "+%d" % Rules.CARGO_COINS_SMALL, 0.8)
+		_:
+			Audio.play("toggle_off")
+			await _banner(tr("EMPTY..."), tr("Only cobwebs and an old boot."), 0.9)
+
+
+## 상자에 든 것 그림 · 글씨 채우기
+func _cargo_fill(c: Control, kind: String, item_id: String, p: Dictionary) -> void:
+	match kind:
+		"item":
+			var full := (p["items"] as Array).size() >= Rules.BAG_SIZE
+			c.set("content_tex", ITEM_TEX.get(item_id, COIN_TEX))
+			c.set("content_text", tr(String(Rules.ITEMS[item_id]["title"])) if not full else tr("Item (bag full)"))
+			c.set("content_col", Color("9ff5e6"))
+		"big":
+			c.set("content_tex", COIN_TEX)
+			c.set("content_text", "+%d" % Rules.CARGO_COINS_BIG)
+			c.set("content_col", GOLD)
+		"small":
+			c.set("content_tex", COIN_TEX)
+			c.set("content_tint", Color(0.85, 0.85, 0.85))
+			c.set("content_text", "+%d" % Rules.CARGO_COINS_SMALL)
+			c.set("content_col", Color(1.0, 0.9, 0.6))
+		_:
+			c.set("content_text", tr("Empty"))
+			c.set("content_col", Color(0.7, 0.68, 0.64))
+
+
+func _cargo_open(c: Control, kind: String, speed := 1.0) -> void:
+	if speed >= 1.0:
+		Audio.play("snap")
+		if kind != "empty":
+			Audio.play("coins" if kind != "item" else "trophy")
+	var tw := create_tween()
+	tw.tween_property(c, "lid", 1.0, 0.35 * speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "rise", 1.0, 0.45 * speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await tw.finished
+
+
+## 조타륜 칸: 배의 방향을 정함 → 모두가(나 포함) 그쪽으로만 감 (다리를 건너 돌아서기 전까지)
+func _helm(p: Dictionary) -> void:
+	var ship = world.ship
+	if ship == null:
+		return
+	var tile := int(p["tile"])
+	var opts: Array = (world.spaces[tile]["links"] as Array).duplicate()
+	if opts.size() < 2:
+		return
+	await _banner(tr("SHIP'S WHEEL"), tr("Steer the ship! Everyone sails the way you choose."), 1.1)
+	var nxt: int = opts[0]
+	if _is_remote(p):
+		nxt = int(await _get_dec(p))
+	elif _is_auto(p):
+		_move_camera((p["node"] as Node3D).position, 1.25, 0.5)
+		await get_tree().create_timer(0.9, false).timeout
+		var keep := _use_aux(p)
+		nxt = int(opts[_rng.randi() % opts.size()])
+		_rng = keep
+		_put_dec(p, nxt)
+	else:
+		nxt = await _choose(p, opts, -1)
+		_put_dec(p, nxt)
+	# 앞으로(한 바퀴 길 순서) 갈 때 '지나온 칸'을 골랐으면 거꾸로 가는 것
+	var fwd: bool = int(ship.course_prev(tile, true)) != nxt
+	# 조타륜을 앞에서 보며 힘껏 돌림 → 배 전체를 보며 모두의 방향 화살표
+	_follow = null
+	var hv: Array = ship.helm_view()
+	_cinematic(hv[0], hv[1], 1.0, 0.7)
+	await get_tree().create_timer(0.7, false).timeout
+	Audio.play("creak")
+	shot_hint = "66a_helm_spin"
+	_shake_camera(0.25, 0.8)
+	await ship.helm_spin(fwd)
+	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.6)
+	_move_camera(world.overview, world.overview_zoom * 0.9, 0.8)
+	await get_tree().create_timer(0.8, false).timeout
+	var shown := {}
+	for q in _alive_pawns():
+		var cp := int(ship.course_prev(int(q["tile"]), fwd))
+		if cp < 0:
+			continue
+		q["prev"] = cp
+		var nx := _next_options(q)
+		for t in nx:
+			var key := "%d>%d" % [int(q["tile"]), int(t)]
+			if shown.has(key):
+				continue
+			shown[key] = true
+			var a := PathArrow.new()
+			a.tile = int(t)
+			a.set_meta("from", int(q["tile"]))
+			a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_root.add_child(a)
+			_course_arrows.append(a)
+	get_tree().create_timer(0.5, false).timeout.connect(func() -> void: shot_hint = "66_helm_course")
+	await _banner(tr("COURSE SET!"), tr("Everyone now sails this way."), 1.8)
+	for a in _course_arrows:
+		(a as Node).queue_free()
+	_course_arrows.clear()
 
 
 ## 걸 동전 고르기 (−5 −1 [금액] +1 +5 · 최소 · 절반 · 전부 → 돌리기). 자동이면 가진 돈의 25~70%
