@@ -142,6 +142,7 @@ const KO := {
 	"GUIDE": "안내",
 	"NEXT": "다음",
 	"SKIP TUTORIAL": "튜토리얼 건너뛰기",
+	"Use it to secretly hide a trap on any space. Whoever stops on it loses 1 heart and misses a turn.": "쓰면 원하는 칸에 덫 1개를 몰래 숨겨요. 그 칸에 멈춘 사람은 하트 1개를 잃고 한 차례 쉬어요.",
 	"SOLD!": "낙찰!",
 	"NO SALE": "유찰",
 	"SEALED": "입찰 완료",

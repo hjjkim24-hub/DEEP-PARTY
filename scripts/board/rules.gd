@@ -73,14 +73,15 @@ const SHIELD_PRICE := 5             ## 상점: 다음 피해 한 번 막기
 
 ## 상점 아이템: 사서 가방(최대 BAG_SIZE 개)에 넣어 두고, 내 차례에 주사위 굴리기 전 [아이템 사용] 으로 씀
 const BAG_SIZE := 3
-const ITEM_ORDER := ["potion", "shield", "dice", "scroll", "conch", "oxygen", "net"]
+const ITEM_ORDER := ["potion", "shield", "dice", "bear_trap", "conch", "oxygen", "net"]   ## 순간이동 두루마리는 뺌 (2026-12-03)
 const ITEMS := {
 	"potion": {"price": 10, "title": "POTION", "text": "Use it to get back 1 heart."},
 	"shield": {"price": 5, "title": "BARNACLE SHIELD", "text": "Use it to raise a shield that blocks the next hit. Breaks after one block."},
 	"dice": {"price": 7, "title": "EXTRA DIE", "text": "Use it to roll an extra 1-3 die this turn."},
 	"scroll": {"price": 20, "title": "TELEPORT SCROLL", "text": "Use it to jump to any space right away. You can't roll the dice that turn."},
 	"conch": {"price": 3, "title": "TRAP-FINDER CONCH", "text": "Use it to find hidden bear traps and disarm one of them."},
-	"oxygen": {"price": 20, "title": "OXYGEN TANK", "text": "Just keep it in your bag. When you'd lose your last heart, you stay at 1 heart instead."},
+	"oxygen": {"price": 15, "title": "OXYGEN TANK", "text": "Just keep it in your bag. When you'd lose your last heart, you stay at 1 heart instead."},
+	"bear_trap": {"price": 8, "title": "BEAR TRAP", "text": "Use it to secretly hide a trap on any space. Whoever stops on it loses 1 heart and misses a turn."},
 	"net": {"price": 8, "title": "FISHING NET", "text": "Use it to throw a net over a player. Their next roll is only 1-3."},
 	# ── 경매에서만 나오는 특수 아이템 (price = CPU 가 매기는 값어치) ──
 	"golden_dice": {"price": 12, "auction": true, "title": "GOLDEN DIE", "text": "Use it to pick your own roll (1-6) this turn."},

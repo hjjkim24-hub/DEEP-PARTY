@@ -37,6 +37,7 @@ const ITEM_TEX := {
 	"kraken_horn": preload("res://textures/ui/items/kraken_horn.png"),
 	"mermaid_tear": preload("res://textures/ui/items/mermaid_tear.png"),
 	"pirate_hook": preload("res://textures/ui/items/pirate_hook.png"),
+	"bear_trap": preload("res://textures/ui/items/bear_trap.png"),
 }
 const GOLD := Color("ffcf4a")
 const DICE_ATLAS := preload("res://textures/dice/dice_atlas.png")
@@ -1132,8 +1133,10 @@ void fragment() {
 	_popup_root.add_child(cr)
 	cr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var t := create_tween()
-	t.tween_property(m, "shader_parameter/a", 0.75, 0.08)
-	t.tween_property(m, "shader_parameter/a", 0.0, 0.6)
+	# (헤드리스에선 셰이더 속성 목록이 비어 tween_property 가 안 됨 → 직접 값을 넣음)
+	var set_a := func(v: float) -> void: m.set_shader_parameter("a", v)
+	t.tween_method(set_a, 0.0, 0.75, 0.08)
+	t.tween_method(set_a, 0.75, 0.0, 0.6)
 	t.tween_callback(cr.queue_free)
 
 
@@ -1347,7 +1350,7 @@ func _item_usable(p: Dictionary, id: String) -> bool:
 			return not bool(p.get("extra_die", false))
 		"oxygen":
 			return false
-		"net", "kraken_horn", "pirate_hook":
+		"net", "kraken_horn", "pirate_hook", "bear_trap":
 			return not _others(p).is_empty()
 		"mermaid_tear":
 			return int(p["hearts"]) < Rules.HEARTS_MAX
@@ -1389,6 +1392,8 @@ func _cpu_pick_item(p: Dictionary) -> int:
 					return k
 			"kraken_horn":
 				return k
+			"bear_trap":
+				return k
 			"pirate_hook":
 				for q in _others(p):
 					if not (q.get("items", []) as Array).is_empty() or int(q["coins"]) >= Rules.HOOK_COINS:
@@ -1407,12 +1412,14 @@ func _cpu_shop_wants(p: Dictionary) -> Array:
 		out.append("potion")
 	if int(p.get("shield", 0)) <= 0 and not "shield" in items:
 		out.append("shield")
-	if int(p["coins"]) >= 28 and not "oxygen" in items:
+	if int(p["coins"]) >= 23 and not "oxygen" in items:
 		out.append("oxygen")
 	if _rng.randf() < 0.4:
 		out.append("net")
 	if _rng.randf() < 0.3:
 		out.append("dice")
+	if _rng.randf() < 0.3:
+		out.append("bear_trap")
 	if _rng.randf() < 0.15:
 		out.append("conch")
 	return out
@@ -1452,6 +1459,8 @@ func _use_item(p: Dictionary, k: int) -> bool:
 			await _conch(p)
 		"net":
 			await _throw_net(p)
+		"bear_trap":
+			await _set_trap(p, 1)
 		"mermaid_tear":
 			Audio.play("bubbles")
 			await _heal(p, 2)
@@ -1893,6 +1902,14 @@ func _banner(text: String, sub: String, hold: float) -> void:
 
 # ── 동전 · 트로피 ───────────────────────────────────────────
 func _add_coins(p: Dictionary, n: int) -> void:
+	if OS.is_debug_build() and n != 0 and OS.get_environment("COIN_STATS") != "":
+		var st := get_stack()
+		var why := "?"
+		for k in range(1, mini(st.size(), 4)):
+			why = String(st[k]["function"])
+			if not why.begins_with("_add_coins"):
+				break
+		print("COINLOG slot=%d n=%d why=%s round=%d" % [int(p["slot"]), n, why, int(get("_round") if get("_round") != null else 0)])
 	var before: int = p["coins"]
 	p["coins"] = maxi(0, before + n)
 	var d: int = int(p["coins"]) - before
@@ -2179,12 +2196,12 @@ var _traps := {}        ## 칸 → 놓은 사람 slot (놓은 사람은 걸리�
 var _trap_marks := {}   ## 칸 → 표시 (덫을 놓은 사람의 화면에만)
 
 
-func _set_trap(p: Dictionary) -> void:
-	# 덫 3개를 하나씩 골라 숨김 (이미 덫이 있는 칸은 못 고름)
+func _set_trap(p: Dictionary, count := -1) -> void:
+	# 덫을 하나씩 골라 숨김 (카드 = TRAP_COUNT 개 · 상점 곰덫 = 1 개, 이미 덫이 있는 칸은 못 고름)
 	# CPU: 하트가 많은 상대부터 돌아가며, 그 상대가 지나갈 앞길 3~5 칸째
 	var foes := _others(p)
 	foes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["hearts"]) > int(b["hearts"]))
-	var n := Rules.TRAP_COUNT
+	var n := Rules.TRAP_COUNT if count < 0 else count
 	for k in n:
 		var auto_t := -1
 		if not foes.is_empty():
@@ -2750,6 +2767,8 @@ func _damage(p: Dictionary, n: int) -> void:
 		world.bubbles_at(node.position + Vector3(0, 1.0, 0), 18, 0.6, true)
 		await get_tree().create_timer(0.7, false).timeout
 		return
+	if OS.is_debug_build() and OS.get_environment("COIN_STATS") != "":
+		print("HPLOG slot=%d dmg=%d hp=%d round=%d" % [int(p["slot"]), n, int(p["hearts"]), int(get("_round") if get("_round") != null else 0)])
 	var oxygen := int(p["hearts"]) - n <= 0 and "oxygen" in (p.get("items", []) as Array)
 	var hp_before := int(p["hearts"])
 	p["hearts"] = maxi(1 if oxygen else 0, int(p["hearts"]) - n)
@@ -2778,6 +2797,8 @@ func _damage(p: Dictionary, n: int) -> void:
 
 
 func _heal(p: Dictionary, n: int) -> void:
+	if OS.is_debug_build() and OS.get_environment("COIN_STATS") != "":
+		print("HPLOG slot=%d heal=%d hp=%d round=%d" % [int(p["slot"]), n, int(p["hearts"]), int(get("_round") if get("_round") != null else 0)])
 	var before: int = p["hearts"]
 	p["hearts"] = mini(Rules.HEARTS_MAX, before + n)
 	_refresh_chip(p)
@@ -2792,6 +2813,8 @@ func _heal(p: Dictionary, n: int) -> void:
 
 ## 하트 0: 촉수가 휘감아 바닷속으로 끌고 감 (게임이 덮어써서 승패 판정)
 func _eliminate(p: Dictionary) -> void:
+	if OS.is_debug_build() and OS.get_environment("COIN_STATS") != "":
+		print("HPLOG slot=%d OUT round=%d" % [int(p["slot"]), int(get("_round") if get("_round") != null else 0)])
 	p["alive"] = false
 	var node: Node3D = p["node"]
 	_follow = null

@@ -4,7 +4,7 @@ class_name ItemModels
 ## 크기: 대략 높이 1 m 안팎, 원점 = 바닥 가운데
 
 const ORDER := ["potion", "shield", "dice", "scroll", "conch", "oxygen", "net",
-	"golden_dice", "diving_bell", "kraken_horn", "mermaid_tear", "pirate_hook"]   ## 뒤 다섯 = 경매 특수 아이템
+	"bear_trap", "golden_dice", "diving_bell", "kraken_horn", "mermaid_tear", "pirate_hook"]   ## 뒤 다섯 = 경매 특수 아이템
 
 
 static func make(id: String) -> Node3D:
@@ -23,6 +23,8 @@ static func make(id: String) -> Node3D:
 			return _oxygen()
 		"net":
 			return _net_bundle()
+		"bear_trap":
+			return CardModels.bear_trap()
 		"golden_dice":
 			return _golden_dice()
 		"diving_bell":
