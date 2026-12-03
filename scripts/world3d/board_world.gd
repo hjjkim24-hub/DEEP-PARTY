@@ -64,7 +64,7 @@ const ICONS := {
 	"whirlpool": preload("res://textures/tiles/icon_whirlpool.png"),
 	"heal": preload("res://textures/tiles/icon_heal.png"),
 	"boss": preload("res://textures/tiles/icon_boss.png"),
-	"kraken_chest": preload("res://textures/tiles/icon_treasure.png"),
+	"kraken_chest": preload("res://textures/tiles/icon_kraken_chest.png"),
 	"cannon": preload("res://textures/tiles/icon_cannon.png"),
 	"harpoon": preload("res://textures/tiles/icon_harpoon.png"),
 	"eel": preload("res://textures/tiles/icon_eel.png"),
@@ -75,27 +75,27 @@ const BORDER_TEX := preload("res://textures/tiles/icon_border.png")
 const CHANCE_CARD_TEX := preload("res://textures/tiles/card_chance.png")
 const TILE_COLORS := {
 	"plain": Color(0.6, 0.6, 0.54), "chance": Color(0.98, 0.72, 0.2), "minigame": Color(0.26, 0.58, 0.9),
-	"portal": Color(0.58, 0.38, 0.92), "shop": Color(0.94, 0.43, 0.56),
+	"portal": Color(0.58, 0.38, 0.92), "shop": Color(0.1, 0.6, 0.52),   ## 상점: 바다 유리 청록
 	"junction": Color(0.8, 0.82, 0.77), "start": Color(0.5, 0.64, 0.62),
-	"coin_plus": Color(0.3, 0.76, 0.4), "coin_minus": Color(0.86, 0.3, 0.32),
+	"coin_plus": Color(0.16, 0.38, 0.86), "coin_minus": Color(0.86, 0.3, 0.32),
 	"treasure": Color(0.96, 0.74, 0.22), "supply": Color(0.62, 0.44, 0.26), "urchin": Color(0.48, 0.2, 0.52),
 	"whirlpool": Color(0.16, 0.48, 0.78), "heal": Color(0.36, 0.8, 0.74), "boss": Color(0.3, 0.06, 0.12),
-	"kraken_chest": Color(0.96, 0.72, 0.2),
+	"kraken_chest": Color(0.07, 0.32, 0.26),   ## 깊은 바다 초록 + 금빛 그림
 	"cannon": Color(0.3, 0.33, 0.4),
 	"harpoon": Color(0.6, 0.17, 0.15),
-	"eel": Color(0.5, 0.8, 0.12),
+	"eel": Color(0.16, 0.2, 0.42),   ## 짙은 남색 + 노란 번개
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
-	"portal": Color(1, 1, 1), "shop": Color(1.0, 0.96, 0.97),
+	"portal": Color(1, 1, 1), "shop": Color(0.96, 1.0, 0.97),
 	"junction": Color(0.84, 0.63, 0.2), "start": Color(0.84, 0.63, 0.2),
-	"coin_plus": Color(1, 1, 1), "coin_minus": Color(1, 1, 1),
+	"coin_plus": Color(1.0, 0.86, 0.4), "coin_minus": Color(1, 1, 1),
 	"treasure": Color(1.0, 0.98, 0.9), "supply": Color(1.0, 0.93, 0.8), "urchin": Color(1.0, 0.9, 1.0),
 	"whirlpool": Color(0.9, 0.98, 1.0), "heal": Color(1, 1, 1), "boss": Color(1.0, 0.82, 0.3),
-	"kraken_chest": Color(1.0, 0.97, 0.86),
+	"kraken_chest": Color(1.0, 0.8, 0.32),
 	"cannon": Color(1.0, 0.76, 0.42),
 	"harpoon": Color(1.0, 0.93, 0.86),
-	"eel": Color(0.16, 0.12, 0.05),
+	"eel": Color(1.0, 0.88, 0.25),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -929,12 +929,6 @@ func _tile_top_mat(kind: String, on_ship_: bool = false) -> ShaderMaterial:
 		m.set_shader_parameter("paint_amt", 0.0)    # 일반 · 갈림길: 칠 안 된 돌판 (색 칸이 도드라지게)
 	m.set_shader_parameter("det_tex", _mip_tex(StoneAlbedo))
 	m.set_shader_parameter("det_nrm", _mip_tex(StoneNormal))
-	if kind == "kraken_chest":
-		# 대각선 반반: 보물상자(금빛) / 크라켄(검푸른 초록)
-		m.set_shader_parameter("split", true)
-		m.set_shader_parameter("icon_tex2", _mip_tex(ICONS["boss"]))
-		m.set_shader_parameter("tile_color2", Color(0.08, 0.3, 0.2))
-		m.set_shader_parameter("ink_color2", Color(0.62, 1.0, 0.5))
 	_mats[key] = m
 	return m
 
@@ -4407,9 +4401,10 @@ func set_coin_badge(i: int, kind: String) -> void:
 	if kind != "coin_plus" and kind != "coin_minus":
 		return
 	var pivot := Node3D.new()
-	pivot.position = (spaces[i]["pos"] as Vector3) + Vector3(0, 1.25, 0)
+	# 칸 뒤쪽(북쪽) 위에 떠 있음 — 카메라(남쪽 위)에서 봐도 칸 숫자를 가리지 않게
+	pivot.position = (spaces[i]["pos"] as Vector3) + Vector3(0, 1.7, -tile_size * 0.62)
 	add_child(pivot)
-	var c := ItemModels.coin(0.42, kind == "coin_minus")
+	var c := ItemModels.coin(0.34, kind == "coin_minus")
 	c.rotation.x = PI * 0.5
 	pivot.add_child(c)
 	var gl := OmniLight3D.new()

@@ -1497,10 +1497,25 @@ func _run() -> void:
 				await _shot("k_" + kind)
 		get_tree().quit(0)
 		return
-	if w.on_ship and ("top" in _want or "game" in _want or "s_mid" in _want):
+	if w.on_ship and ("top" in _want or "game" in _want or "s_mid" in _want or "tilesheet" in _want or "tiles" in _want):
 		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
+			"tilesheet":   # 칸 종류마다 한 장 (동쪽 갈래 일반 칸을 바꿔 가며 바로 위에서)
+				var ti := -1
+				var bd := INF
+				for i in w.spaces.size():
+					var pp: Vector3 = w.spaces[i]["pos"]
+					var dd := Vector2(pp.x - 11.25, pp.z).length()
+					if dd < bd and not w.spaces[i].get("ship", false):
+						bd = dd
+						ti = i
+				var tpos: Vector3 = w.spaces[ti]["pos"]
+				for kind in ["plain", "junction", "minigame", "chance", "shop", "portal", "eel", "urchin", "coin_plus", "coin_minus", "cannon", "kraken_chest"]:
+					w.set_tile_look(ti, kind)
+					g._cinematic(tpos + Vector3(0, 6.2, 1.4), tpos, 1.0, 0.01)
+					await get_tree().create_timer(1.3).timeout
+					await _shot("tile_" + kind)
 			"tiles":   # 칸 가까이 (칸 종류가 잘 읽히는지)
 				g._cinematic(Vector3(2.0, 17.0, 22.0), Vector3(2.0, 0.0, 5.0), 1.0, 0.01)
 			"outer":   # 판 바깥 볼거리까지 다 보이게 높이서
