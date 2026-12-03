@@ -38,7 +38,7 @@ func _run_tutorial() -> void:
 	_overlay._skip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var me := _my_pawn()
 
-	await _say({"text": "Survive the kraken! Everyone has 5 hearts - lose them all and you're out. The last one standing wins!",
+	await _say({"text": "Survive the kraken! Everyone has 3 hearts - lose them all and you're out. The last one standing wins!",
 		"target": func() -> Control: return _pawns[0]["chip"], "pad": 10.0, "shot": "17b_hud"})
 
 	# 1) 주사위

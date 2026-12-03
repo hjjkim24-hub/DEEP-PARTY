@@ -57,7 +57,7 @@ const BRANCHES := [["S7", "H1", "H2", "M3"]]
 const STAIRS := [["Q3", "S1"], ["S9", "F1"], ["F5", "M1"], ["M9", "Q6"], ["Q4", "P3"], ["P1", "Q1"]]
 const DROPS := ["S3", "M6", "F2", "P2"]
 ## 특별한 칸 (나머지는 일반 칸)
-const SPECIAL := {"F3": "kraken_chest", "S5": "cannon", "M4": "cannon"}
+const SPECIAL := {"F3": "kraken_chest", "S5": "cannon", "M4": "cannon", "S2": "harpoon", "M7": "harpoon"}
 const CHEST_AT := Vector3(53.6, FC_Y, 0.0)   ## 크라켄의 보물상자 (보물상자 칸 바로 앞, 뱃머리 쪽)
 const WHEEL_AT := Vector3(55.6, FC_Y, -5.8)  ## 크라켄의 행운 바퀴 (상자 옆에 세워 둔 커다란 나무 바퀴, 앞이 +z)
 const WHEEL_R := 1.8
@@ -252,6 +252,7 @@ func build() -> void:
 	_kraken_chest()
 	_fortune_wheel()
 	_swivel_cannons()
+	_harpoon_mounts()
 	_lights_decor()
 	_flush_ropes()
 	_sky_clouds()
@@ -2059,6 +2060,16 @@ func _wheel_process(delta: float) -> void:
 # ── 대포 칸 옆 회전 대포: 원하는 상대를 겨눠 포탄을 쏨 ───────────────
 var cannons := {}            ## 칸 번호 → {"yaw": Node3D, "pitch": Node3D, "barrel": Node3D, "muzzle": Node3D, "flash": ..., "light": ...}
 
+## 작살 칸: 뱃전 쪽에 작살포 (섬의 작살포와 같은 모양 · 칸 바깥 뱃전 가까이)
+func _harpoon_mounts() -> void:
+	for n in SPECIAL:
+		if SPECIAL[n] != "harpoon":
+			continue
+		var t: Vector3 = TILES[n]
+		var at := Vector3(t.x, deck_y(t.x), signf(t.z) * (absf(t.z) + 3.4))
+		w.build_harpoon_gun(int(ids[n]), at, self)   # 배에 붙임 (섬 쪽은 배에 있는 동안 숨겨짐)
+
+
 func _swivel_at(n: String) -> Vector3:
 	var t: Vector3 = TILES[n]
 	return Vector3(t.x, deck_y(t.x), signf(t.z) * (absf(t.z) + 3.6))
@@ -2066,7 +2077,7 @@ func _swivel_at(n: String) -> Vector3:
 
 func _near_swivel(p: Vector3) -> bool:
 	for n in SPECIAL:
-		if SPECIAL[n] == "cannon" and Vector2(p.x - _swivel_at(n).x, p.z - _swivel_at(n).z).length() < 3.2:
+		if SPECIAL[n] in ["cannon", "harpoon"] and Vector2(p.x - _swivel_at(n).x, p.z - _swivel_at(n).z).length() < 3.2:
 			return true
 	return false
 

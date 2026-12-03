@@ -941,6 +941,40 @@ func _run() -> void:
 		await get_tree().create_timer(4.0).timeout
 		get_tree().quit(0)
 		return
+	# shipharpoon: 크라켄의 배 작살 칸
+	if "shipharpoon" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gx: Node = null
+		while gx == null or not ("hold_loop" in gx):
+			await get_tree().process_frame
+			gx = get_tree().current_scene
+		gx.hold_loop = true
+		while not gx._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(2.0).timeout
+		await gx._kraken_ship(1)
+		var wx: Node = gx.world
+		var mx: Dictionary = gx._my_pawn()
+		for nm in ["S2", "M7"]:
+			var ht: int = wx.ship.ids[nm]
+			mx["tile"] = ht
+			(mx["node"] as Node3D).position = gx._spot_on(ht, mx)
+			var hp_: Vector3 = wx.spaces[ht]["pos"]
+			var sgn := signf(hp_.z - wx.ship.AT.z)
+			gx._cinematic(hp_ + Vector3(-5.5, 4.5, -4.0 * sgn), hp_ + Vector3(0.0, 0.9, 2.2 * sgn), 1.0, 0.01)
+			await get_tree().create_timer(4.0).timeout
+			await _shot("sh_tile_" + nm)
+		gx._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+		gx._harpoon(mx)
+		await _catch(gx, ["46_pick_player", "64a_harpoon_aim", "64b_harpoon_hit"], "sh_")
+		await get_tree().create_timer(4.0).timeout
+		get_tree().quit(0)
+		return
 	# cannon: 크라켄의 배 대포 칸
 	if "cannon" in _want:
 		GameState.debug_autoplay = true

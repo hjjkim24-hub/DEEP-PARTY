@@ -176,7 +176,7 @@ func _kraken_phase(r: int) -> void:
 			return
 		await _kraken_wakes()
 		_kraken_awake = true
-		_attack_cd = Rules.KRAKEN_ATTACK_EVERY
+		_attack_cd = Rules.kraken_every(r)
 		_update_round_label()
 		await _kraken_turn(r)
 		# 첫 차례가 끝나면 등장 음악을 서서히 내리고 원래 음악으로 (배로 끌려갔으면 배 음악이 이미 나옴)
@@ -188,7 +188,7 @@ func _kraken_phase(r: int) -> void:
 	if world.on_ship:
 		if r >= _ship_until:
 			await _ship_return()
-			_attack_cd = Rules.KRAKEN_ATTACK_EVERY
+			_attack_cd = Rules.kraken_every(r)
 			_update_round_label()
 			await _expire_effects(r)
 		return
@@ -200,8 +200,12 @@ func _kraken_phase(r: int) -> void:
 		if not bool(q["alive"]):
 			await _minion_mark(q)
 	_attack_cd -= 1
+	# 크라켄이 더 사나워지는 라운드: 남은 간격도 새 간격에 맞춰 줄임 + 알림
+	if r + 1 in Rules.KRAKEN_RAGE_ROUNDS:
+		_attack_cd = mini(_attack_cd, Rules.kraken_every(r + 1))
+		await _kraken_rage(r + 1)
 	if _attack_cd <= 0:
-		_attack_cd = Rules.KRAKEN_ATTACK_EVERY
+		_attack_cd = Rules.kraken_every(r + 1)
 		await _kraken_turn(r)
 
 
@@ -306,6 +310,18 @@ func _expire_effects(r: int) -> void:
 		shop_price_mult = 1
 
 
+## 크라켄이 사나워짐 (10 · 20 라운드): 으르렁 + 화면 흔들림 + 알림
+func _kraken_rage(r: int) -> void:
+	_follow = null
+	_move_camera(world.overview, world.overview_zoom * 0.85, 0.8)
+	await get_tree().create_timer(0.6, false).timeout
+	Audio.play("kraken_rumble")
+	Audio.play("roar")
+	_shake_camera(0.55, 1.2)
+	var every := Rules.kraken_every(r)
+	await _banner(tr("THE KRAKEN IS ENRAGED!"), tr("It now attacks every round!") if every == 1 else tr("It now attacks every %d rounds!") % every, 1.8)
+
+
 ## 크라켄 차례: 행동 하나를 무작위로
 func _kraken_turn(r: int) -> void:
 	_attacks += 1
@@ -315,6 +331,8 @@ func _kraken_turn(r: int) -> void:
 		if x == _last_act:
 			continue
 		if x == "surge" and _surge_until >= 0:
+			continue
+		if x == "ship" and r > Rules.KRAKEN_SHIP_LAST_ROUND:
 			continue
 		acts.append(x)
 	if acts.is_empty():

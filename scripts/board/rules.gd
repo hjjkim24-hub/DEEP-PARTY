@@ -38,8 +38,8 @@ const STEAL_COINS := 5
 ##   2) 탈락한 사람(크라켄의 부하)이 노릴 칸을 하나씩 고름
 ##   3) 크라켄이 다음에 내려칠 칸을 새로 노림 (붉게 빛남 → 한 라운드 안에 피해야 함). 라운드가 갈수록 많아짐
 ## 마지막까지 살아남은 사람(팀)이 승리. ROUND_LIMIT 까지 가면 하트 → 동전 순.
-const HEARTS_START := 5
-const HEARTS_MAX := 5               ## 최대 체력은 5 로 고정 (물약으로도 5 를 넘지 않음)
+const HEARTS_START := 3
+const HEARTS_MAX := 3               ## 최대 체력 3 (물약으로도 3 을 넘지 않음) · 2026-12-03: 5 → 3 (30 라운드 동안 아무도 안 떨어져서)
 ## 크라켄 차례: KRAKEN_ATTACK_EVERY 라운드마다 라운드 끝에 아래 행동 중 하나를 무작위로
 ##   barrage: 많은 칸을 붉게 표시 → 다음 라운드 끝에 내려침
 ##   spines : 적은 칸을 2 라운드 동안 독가시 칸으로 (멈추면 하트 -1, 상점 · 포털 등도 바뀔 수 있음)
@@ -49,7 +49,10 @@ const HEARTS_MAX := 5               ## 최대 체력은 5 로 고정 (물약으�
 const EEL_RANGE := 2                ## 전기뱀장어 칸: 앞뒤로 이만큼(내 칸 포함 모두 5칸) 감전
 const TRAP_SKIP := 1                ## 곰덫에 걸리면 쉬는 차례 수
 const TRAP_COUNT := 3               ## 곰덫 카드 한 장으로 숨기는 덫 개수
-const KRAKEN_ATTACK_EVERY := 3     ## 3 라운드마다 크라켄 차례
+const KRAKEN_ATTACK_EVERY := 3     ## 3 라운드마다 크라켄 차례 (초반)
+## 크라켄이 점점 사나워짐: 이 라운드부터 차례 간격이 [2, 1] 라운드로 줄어듦
+const KRAKEN_RAGE_ROUNDS := [10, 20]
+const KRAKEN_SHIP_LAST_ROUND := 18  ## 이 라운드 뒤로는 '크라켄의 배' 가 안 나옴 (후반엔 섬에서 버텨야)
 ## 처음 몇 라운드는 크라켄이 잠들어 있음: 모두 주사위를 이만큼 굴린 뒤(그 라운드 끝) 깨어나 바로 첫 차례
 const KRAKEN_WAKE_ROUND := 2
 const KRAKEN_ACTIONS := ["barrage", "spines", "surge", "ship"]
@@ -143,3 +146,12 @@ static func random_card(rng: RandomNumberGenerator, survival: bool = false) -> D
 		if r <= 0:
 			return c
 	return deck[0]
+
+
+## r 라운드 기준 크라켄 차례 간격 (10 라운드부터 2, 20 라운드부터 1)
+static func kraken_every(r: int) -> int:
+	if r >= int(KRAKEN_RAGE_ROUNDS[1]):
+		return 1
+	if r >= int(KRAKEN_RAGE_ROUNDS[0]):
+		return 2
+	return KRAKEN_ATTACK_EVERY

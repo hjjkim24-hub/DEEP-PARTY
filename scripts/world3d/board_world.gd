@@ -3878,9 +3878,15 @@ func _harpoon_gun(i: int) -> void:
 			at = c
 			break
 	at.y = base.y
+	build_harpoon_gun(i, at)
+
+
+## 작살포 세우기 (at = 받침 자리 · 처음엔 칸 쪽을 겨눔). 배 위 작살 칸도 이걸 씀
+func build_harpoon_gun(i: int, at: Vector3, parent: Node = null) -> void:
+	var base: Vector3 = spaces[i]["base"]
 	var root := Node3D.new()
 	root.position = at
-	add_child(root)
+	(parent if parent else self).add_child(root)
 	var stone := _mat(Color(0.5, 0.49, 0.46), 0.92)
 	var wood := _smat(Color(0.4, 0.28, 0.18), "wood", 0.0, 0.2)
 	var iron := _mat(Color(0.2, 0.21, 0.23), 0.42, 0.85)
@@ -3902,7 +3908,8 @@ func _harpoon_gun(i: int) -> void:
 	# 돌아가는 부분: 처음엔 칸 쪽을 겨눔
 	var yaw := Node3D.new()
 	yaw.position = Vector3(0, 1.45, 0)
-	var to_tile := base - at
+	var world_at := at + ((parent as Node3D).position if parent is Node3D else Vector3.ZERO)
+	var to_tile := base - world_at
 	yaw.rotation.y = atan2(to_tile.x, to_tile.z)
 	root.add_child(yaw)
 	_mi(_box(Vector3(0.42, 0.1, 0.34)), iron, Vector3(0, 0.0, 0), Basis(), yaw)
