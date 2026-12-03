@@ -1036,9 +1036,9 @@ func _portrait(p: Dictionary) -> Control:
 	vp.add_child(pawn)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
-	cam.position = Vector3(0, 0.9, 1.05)
+	var eye := Vector3(0, 0.9, 1.05)
+	cam.transform = Transform3D(Basis.looking_at(Vector3(0, 0.83, 0) - eye, Vector3.UP), eye)   # 아직 트리 밖이라 look_at 대신
 	vp.add_child(cam)
-	cam.look_at(Vector3(0, 0.83, 0))
 	var tr_ := TextureRect.new()
 	tr_.texture = vp.get_texture()
 	tr_.mouse_filter = Control.MOUSE_FILTER_IGNORE
