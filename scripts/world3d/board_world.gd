@@ -375,6 +375,7 @@ func _build_spaces() -> void:
 					pairs[sp_def["pair"]] = []
 				pairs[sp_def["pair"]].append(best)
 	_extra_shops(int(cfg.get("extra_shops", 0)))
+	_fix_eels()
 	for k in pairs:
 		var pr: Array = pairs[k]
 		if pr.size() == 2:
@@ -3794,6 +3795,49 @@ func _extra_shops(n: int) -> void:
 		shops.append(i)
 		placed += 1
 		f += step
+
+
+## 전기뱀장어 감전 범위(앞뒤 EEL_RANGE 칸) 안에 갈림길 · START 가 있으면 판정이 애매함 →
+## 범위에 갈림길이 없는 가장 가까운 평범한 칸과 자리를 바꿈 (다른 뱀장어와도 떨어지게 · 항상 같은 결과)
+const EelRules := preload("res://scripts/board/rules.gd")
+func _fix_eels() -> void:
+	var r := int(EelRules.EEL_RANGE)
+	var hubs := []
+	for i in spaces.size():
+		if spaces[i]["kind"] == "start" or spaces[i]["links"].size() > 2:
+			hubs.append(i)
+	var eels: Array = spaces_of_kind("eel")
+	for e in eels.duplicate():
+		if not _graph_near(e, hubs, r):
+			continue
+		var others := eels.filter(func(x: int) -> bool: return x != e)
+		var ep: Vector3 = spaces[e]["base"]
+		var best := -1
+		# 다른 뱀장어와 되도록 멀리 (안 되면 조금 가까워도)
+		for gap in [r + 4, r + 2, r + 1]:
+			var bd := INF
+			for j in spaces.size():
+				var kd: String = spaces[j]["kind"]
+				if not (kd in ["plain", "minigame", "chance"]) or spaces[j].has("special") \
+						or bool(spaces[j].get("ship", false)) or bool(spaces[j].get("deck", false)) \
+						or bool(spaces[j].get("bridge", false)) or _in_chasm((spaces[j]["base"] as Vector3).x, (spaces[j]["base"] as Vector3).z):
+					continue
+				if _graph_near(j, hubs, r) or _graph_near(j, others, gap):
+					continue
+				var d := (spaces[j]["base"] as Vector3).distance_to(ep)
+				if d < bd:
+					bd = d
+					best = j
+			if best >= 0:
+				break
+		if best < 0:
+			continue
+		spaces[e]["kind"] = spaces[best]["kind"]
+		spaces[e].erase("special")
+		spaces[best]["kind"] = "eel"
+		spaces[best]["special"] = true
+		eels.erase(e)
+		eels.append(best)
 
 
 ## i 에서 길(links)을 따라 max_d 칸 안에 targets 중 하나가 있나
