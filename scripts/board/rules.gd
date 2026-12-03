@@ -82,7 +82,20 @@ const ITEMS := {
 	"conch": {"price": 3, "title": "TRAP-FINDER CONCH", "text": "Use it to find hidden bear traps and disarm one of them."},
 	"oxygen": {"price": 20, "title": "OXYGEN TANK", "text": "Just keep it in your bag. When you'd lose your last heart, you stay at 1 heart instead."},
 	"net": {"price": 8, "title": "FISHING NET", "text": "Use it to throw a net over a player. Their next roll is only 1-3."},
+	# ── 경매에서만 나오는 특수 아이템 (price = CPU 가 매기는 값어치) ──
+	"golden_dice": {"price": 12, "auction": true, "title": "GOLDEN DIE", "text": "Use it to pick your own roll (1-6) this turn."},
+	"diving_bell": {"price": 18, "auction": true, "title": "DIVING BELL", "text": "Use it to hide in a diving bell. Nothing can hurt you until your next turn."},
+	"kraken_horn": {"price": 15, "auction": true, "title": "KRAKEN HORN", "text": "Use it to call a tentacle down on a player's space right now. Everyone standing there loses 1 heart."},
+	"mermaid_tear": {"price": 16, "auction": true, "title": "MERMAID'S TEAR", "text": "Use it to get back 2 hearts."},
+	"pirate_hook": {"price": 10, "auction": true, "title": "PIRATE HOOK", "text": "Use it to steal a random item from a player's bag. If their bag is empty, steal 8 coins instead."},
 }
+## 경매 칸: 올라오는 특수 아이템 (무작위 하나)
+const AUCTION_ITEMS := ["golden_dice", "diving_bell", "kraken_horn", "mermaid_tear", "pirate_hook"]
+## 진주 조개 칸: 처음 · 열린 뒤 다시 쌓이는 진주 값, 라운드마다 늘어나는 값, 최대
+const PEARL_START := 4
+const PEARL_GROW := 2
+const PEARL_MAX := 40
+const HOOK_COINS := 8
 const MINIGAME_WIN_HEAL := 0        ## 미니게임 1등 하트 회복 없음
 
 ## 찬스 카드 (weight 가 클수록 자주 나옴)

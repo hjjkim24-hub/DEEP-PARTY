@@ -807,6 +807,77 @@ func _run() -> void:
 		await get_tree().create_timer(5.0).timeout
 		get_tree().quit(0)
 		return
+	# auction: 경매 (내가 직접 걸기) → 진주 조개 → 경매 특수 아이템 5 가지 쓰기
+	if "auction" in _want:
+		GameState.debug_autoplay = false
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[0] = {"kind": "human", "color": 0, "hat": "top_hat", "nick": "해적선장"}
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2, "hat": "crown"}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 7}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var ga2: Node = null
+		while ga2 == null or not ("hold_loop" in ga2):
+			await get_tree().process_frame
+			ga2 = get_tree().current_scene
+		ga2.hold_loop = true
+		while not ga2._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(2.0).timeout
+		var me2: Dictionary = ga2._my_pawn()
+		me2["coins"] = 30
+		for q in ga2._pawns:
+			if q != me2:
+				q["coins"] = 18 + 6 * int(q["slot"])
+			ga2._refresh_chip(q)
+		ga2.force_auction_item = "diving_bell"
+		var done := [false]
+		var run := func() -> void:
+			await ga2._auction(me2)
+			done[0] = true
+		run.call()
+		await get_tree().create_timer(2.6).timeout
+		ga2._auc_amount = 14
+		await _shot("au_01_bid")
+		ga2._auc_bid = 14
+		await get_tree().create_timer(2.6).timeout
+		await _shot("au_02_reveal")
+		await get_tree().create_timer(1.0).timeout
+		await _shot("au_03_sold")
+		while not done[0]:
+			await get_tree().process_frame
+		# 진주 조개: 몇 라운드 자란 뒤 열기
+		var w2: Node = ga2.world
+		var pts: Array = w2.spaces_of_kind("pearl")
+		for k in 5:
+			ga2._pearls_grow()
+		var pt := int(pts[0])
+		ga2._move_camera((w2.spaces[pt]["pos"] as Vector3), 1.2, 0.01)
+		await get_tree().create_timer(1.2).timeout
+		await _shot("au_04_pearl_tile")
+		me2["tile"] = pt
+		(me2["node"] as Node3D).position = ga2._spot_on(pt, me2)
+		var pr := func() -> void:
+			await ga2._pearl(me2)
+		pr.call()
+		await get_tree().create_timer(1.4).timeout
+		await _shot("au_05_pearl_open")
+		await get_tree().create_timer(2.0).timeout
+		# 특수 아이템 5 가지 (자동으로 고르게)
+		GameState.debug_autoplay = true
+		me2["hearts"] = 2
+		for id in ["mermaid_tear", "diving_bell", "golden_dice", "kraken_horn", "pirate_hook"]:
+			me2["items"] = [id]
+			ga2._pawns[1]["items"] = ["potion", "net"]
+			ga2._refresh_chip(me2)
+			print("USE ", id)
+			await ga2._use_item(me2, 0)
+			await _shot("au_use_" + id)
+			await get_tree().create_timer(0.5).timeout
+		print("AUCTION TEST DONE hearts=%d fixed=%s bell=%s items=%s" % [me2["hearts"], str(me2.get("fixed_roll")), str(me2.has("bell")), str(me2["items"])])
+		get_tree().quit(0)
+		return
 	# harpoon: 섬의 작살 칸 (작살포) + 작살 카드(직접 던지기)
 	if "harpoon" in _want:
 		GameState.debug_autoplay = true

@@ -116,6 +116,10 @@ static func _sunken_island() -> Dictionary:
 			{"at": Vector2(8.8, 11.2), "kind": "shop"},           # 남동 다리 위
 			{"at": Vector2(-6.5, 12.5), "kind": "shop"},
 			{"at": Vector2(5, -13.5), "kind": "eel"},
+			{"at": Vector2(-4.0, -14.0), "kind": "pearl"},      # 진주 조개: 북쪽 고리
+			{"at": Vector2(11.0, 20.0), "kind": "pearl"},       # 진주 조개: 우하단 새 길
+			{"at": Vector2(16.5, -4.0), "kind": "auction"},     # 경매: 동쪽
+			{"at": Vector2(-8.0, -16.5), "kind": "auction"},    # 경매: 북서 언덕 계단
 			{"at": Vector2(-17.8, -2.5), "kind": "eel"},
 		],
 		"plateaus": [{"c": Vector2(-15.5, -12.0), "r": Vector2(5.8, 6.2), "h": 4.0}],

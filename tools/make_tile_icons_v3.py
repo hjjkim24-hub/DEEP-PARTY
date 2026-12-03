@@ -96,7 +96,57 @@ def kraken_chest(d, w):
     d.rectangle([126 * u, 178 * u, 130 * u, 189 * u], fill=0)
 
 
+def pearl_clam(d, w):
+    # 진주 조개: 뒤로 활짝 열린 가리비 윗껍데기(물결 테두리 · 골) + 앞 아랫껍데기 그릇 + 그 위 큰 진주
+    u = w / 256.0
+    cx, py = 128, 168            # 껍데기 경첩(아래 가운데)
+    R = 104
+    # 윗껍데기: 부채 + 테두리에 작은 원을 이어 물결 모양
+    d.pieslice([(cx - R) * u, (py - R) * u, (cx + R) * u, (py + R) * u], 195, 345, fill=255)
+    for k in range(9):
+        a = math.radians(195 + (k + 0.5) * 150 / 9)
+        ex, ey = cx + math.cos(a) * R, py + math.sin(a) * R
+        rr = 15
+        d.ellipse([(ex - rr) * u, (ey - rr) * u, (ex + rr) * u, (ey + rr) * u], fill=255)
+    for k in range(1, 9):
+        a = math.radians(195 + k * 150 / 9)
+        d.line([(cx * u, py * u), ((cx + math.cos(a) * (R + 4)) * u, (py + math.sin(a) * (R + 4)) * u)], fill=0, width=int(6 * u))
+    # 아랫껍데기 그릇 (틈 → 그릇)
+    d.chord([(cx - 98) * u, (py - 40) * u, (cx + 98) * u, (py + 70) * u], 0, 180, fill=0)
+    d.chord([(cx - 88) * u, (py - 30) * u, (cx + 88) * u, (py + 60) * u], 0, 180, fill=255)
+    for k in (-50, 0, 50):
+        d.line([((cx + k * 0.6) * u, (py + 20) * u), ((cx + k) * u, (py + 52) * u)], fill=0, width=int(5 * u))
+    # 진주 (틈 → 진주 → 반짝임)
+    pr, pcy = 40, py - 18
+    d.ellipse([(cx - pr - 9) * u, (pcy - pr - 9) * u, (cx + pr + 9) * u, (pcy + pr + 9) * u], fill=0)
+    d.ellipse([(cx - pr) * u, (pcy - pr) * u, (cx + pr) * u, (pcy + pr) * u], fill=255)
+    d.ellipse([(cx - 22) * u, (pcy - 24) * u, (cx - 6) * u, (pcy - 8) * u], fill=0)
+
+
+def gavel(d, w):
+    # 경매 망치: 비스듬한 망치 머리 + 손잡이 + 아래 받침판
+    u = w / 256.0
+    import math as m
+    ang = -0.62
+    def rot(x, y, cx=118, cy=104):
+        dx, dy = x - cx, y - cy
+        return ((cx + dx * m.cos(ang) - dy * m.sin(ang)) * u, (cy + dx * m.sin(ang) + dy * m.cos(ang)) * u)
+    head = [rot(60, 70), rot(176, 70), rot(176, 138), rot(60, 138)]
+    d.polygon(head, fill=255)
+    for x in (82, 154):
+        d.line([rot(x, 66), rot(x, 142)], fill=0, width=int(8 * u))
+    hx, hy = 118, 138
+    handle = [rot(108, 136), rot(128, 136), rot(128, 236), rot(108, 236)]
+    d.polygon(handle, fill=255)
+    # 받침판
+    d.rounded_rectangle([118 * u, 212 * u, 236 * u, 240 * u], 8 * u, fill=255)
+    d.rounded_rectangle([132 * u, 196 * u, 222 * u, 214 * u], 6 * u, fill=255)
+    d.line([(132 * u, 212 * u), (222 * u, 212 * u)], fill=0, width=int(5 * u))
+
+
 make("shop", shop)
 make("eel", bolt)
 make("kraken_chest", kraken_chest)
+make("pearl_clam", pearl_clam)
+make("auction", gavel)
 print("ok")

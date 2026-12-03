@@ -61,6 +61,8 @@ func _game_loop() -> void:
 			break
 		_round = r
 		_update_round_label()
+		if r > 1:
+			_pearls_grow()
 		shot_hint = "39_round_%d" % r
 		await _banner(tr("FINAL ROUND!") if r == limit else tr("ROUND %d") % r, "", 0.8)
 		for p in _pawns:

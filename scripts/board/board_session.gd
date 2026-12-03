@@ -32,6 +32,11 @@ const ITEM_TEX := {
 	"conch": preload("res://textures/ui/items/conch.png"),
 	"oxygen": preload("res://textures/ui/items/oxygen.png"),
 	"net": preload("res://textures/ui/items/net.png"),
+	"golden_dice": preload("res://textures/ui/items/golden_dice.png"),
+	"diving_bell": preload("res://textures/ui/items/diving_bell.png"),
+	"kraken_horn": preload("res://textures/ui/items/kraken_horn.png"),
+	"mermaid_tear": preload("res://textures/ui/items/mermaid_tear.png"),
+	"pirate_hook": preload("res://textures/ui/items/pirate_hook.png"),
 }
 const GOLD := Color("ffcf4a")
 const DICE_ATLAS := preload("res://textures/dice/dice_atlas.png")
@@ -167,6 +172,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.make_current()
 	_build_ui()
+	_pearl_setup()
 	_intro()
 
 
@@ -1180,6 +1186,7 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	_turn_pawn = p
 	_landed = false
 	_dice_hit = false
+	_bell_off(p)
 	_highlight_chip(p)
 	await _turn_banner(p)
 	var node: Node3D = p["node"]
@@ -1237,7 +1244,9 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_put_dec(p, "roll")
 	# 그물에 걸렸으면 이번 주사위는 1~3 만
 	var netted := bool(p.get("netted", false))
-	var n: int = rig if rig > 0 else (_rng.randi_range(1, 3) if netted else _rng.randi_range(1, 6))
+	var fixed := int(p.get("fixed_roll", 0))     # 황금 주사위: 고른 숫자 그대로
+	p.erase("fixed_roll")
+	var n: int = rig if rig > 0 else (fixed if fixed > 0 else (_rng.randi_range(1, 3) if netted else _rng.randi_range(1, 6)))
 	Audio.play("dice_shake")
 	_pawn_bump(node)
 	await _dice.roll_to(n)
@@ -1336,8 +1345,14 @@ func _item_usable(p: Dictionary, id: String) -> bool:
 			return not bool(p.get("extra_die", false))
 		"oxygen":
 			return false
-		"net":
+		"net", "kraken_horn", "pirate_hook":
 			return not _others(p).is_empty()
+		"mermaid_tear":
+			return int(p["hearts"]) < Rules.HEARTS_MAX
+		"diving_bell":
+			return not p.has("bell")
+		"golden_dice":
+			return not p.has("fixed_roll")
 	return true
 
 
@@ -1362,6 +1377,21 @@ func _cpu_pick_item(p: Dictionary) -> int:
 					if int(_traps[t]) != int(p["slot"]):
 						return k
 			"dice":
+				if _rng.randf() < 0.5:
+					return k
+			"mermaid_tear":
+				if int(p["hearts"]) <= Rules.HEARTS_MAX - 2:
+					return k
+			"diving_bell":
+				if int(p["hearts"]) <= 2 or _rng.randf() < 0.3:
+					return k
+			"kraken_horn":
+				return k
+			"pirate_hook":
+				for q in _others(p):
+					if not (q.get("items", []) as Array).is_empty() or int(q["coins"]) >= Rules.HOOK_COINS:
+						return k
+			"golden_dice":
 				if _rng.randf() < 0.5:
 					return k
 	return -1
@@ -1420,6 +1450,20 @@ func _use_item(p: Dictionary, k: int) -> bool:
 			await _conch(p)
 		"net":
 			await _throw_net(p)
+		"mermaid_tear":
+			Audio.play("bubbles")
+			await _heal(p, 2)
+		"diving_bell":
+			_bell_on(p)
+			await get_tree().create_timer(0.8, false).timeout
+		"golden_dice":
+			p["fixed_roll"] = await _pick_number(p, tr("Pick your roll!"))
+			_float_text(p, str(int(p["fixed_roll"])), GOLD, ITEM_TEX["golden_dice"])
+			await get_tree().create_timer(0.6, false).timeout
+		"kraken_horn":
+			await _kraken_horn(p)
+		"pirate_hook":
+			await _pirate_hook(p)
 	return false
 
 
@@ -2006,6 +2050,10 @@ func _tile_effect(p: Dictionary) -> void:
 			await _harpoon(p)
 		"eel":
 			await _eel(p)
+		"pearl":
+			await _pearl(p)
+		"auction":
+			await _auction(p)
 		_:
 			await get_tree().create_timer(0.3, false).timeout
 
@@ -2685,6 +2733,13 @@ func _damage(p: Dictionary, n: int) -> void:
 	if not bool(p.get("alive", true)):
 		return
 	var node: Node3D = p["node"]
+	if p.has("bell"):
+		# 잠수종 안: 아무것도 못 건드림
+		Audio.play("toggle_off")
+		_float_text(p, tr("SAFE!"), Color("ffe08a"), ITEM_TEX["diving_bell"])
+		world.bubbles_at(node.position + Vector3(0, 1.0, 0), 18, 0.6, true)
+		await get_tree().create_timer(0.7, false).timeout
+		return
 	if int(p.get("shield", 0)) > 0:
 		p["shield"] = int(p["shield"]) - 1
 		_refresh_chip(p)
@@ -4335,3 +4390,506 @@ func _exit_to_menu(from_host: bool = false) -> void:
 	t.tween_property(_fade, "color:a", 1.0, 0.4)
 	await t.finished
 	get_tree().change_scene_to_file(MAIN_MENU)
+
+
+
+# ══ 진주 조개 칸 ═══════════════════════════════════════════════
+## 아무도 안 열면 라운드마다 진주가 자라 코인이 쌓이고, 처음 멈춘 사람이 다 가져감 (가져가면 다시 0 부터)
+var _pearl_pot := {}        ## 칸 → 쌓인 코인
+var _pearl_marks := {}      ## 칸 → [뿌리, 진주, 숫자]
+
+
+func _pearl_setup() -> void:
+	for t in world.spaces_of_kind("pearl"):
+		_pearl_pot[t] = Rules.PEARL_START
+		var root := Node3D.new()
+		root.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 1.45, 0)
+		add_child(root)
+		var pearl := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.2
+		sm.height = 0.4
+		pearl.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1.0, 0.95, 0.97)
+		m.roughness = 0.12
+		m.metallic = 0.3
+		m.rim_enabled = true
+		m.rim = 0.7
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.72, 0.86)
+		m.emission_energy_multiplier = 0.4
+		pearl.material_override = m
+		root.add_child(pearl)
+		var lbl := Label3D.new()
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.font_size = 72
+		lbl.pixel_size = 0.0055
+		lbl.outline_size = 16
+		lbl.modulate = GOLD
+		lbl.outline_modulate = Color(0.2, 0.04, 0.1)
+		lbl.position = Vector3(0, 0.62, 0)
+		root.add_child(lbl)
+		_pearl_marks[t] = [root, pearl, lbl]
+		var bob := root.create_tween().set_loops()
+		bob.tween_property(root, "position:y", root.position.y + 0.18, 1.3).set_trans(Tween.TRANS_SINE)
+		bob.tween_property(root, "position:y", root.position.y, 1.3).set_trans(Tween.TRANS_SINE)
+		var spin := pearl.create_tween().set_loops()
+		spin.tween_property(pearl, "rotation:y", TAU, 6.0).from(0.0)
+		_pearl_refresh(t)
+
+
+func _pearl_refresh(t: int) -> void:
+	if not _pearl_marks.has(t):
+		return
+	var pot := int(_pearl_pot.get(t, 0))
+	var mk: Array = _pearl_marks[t]
+	(mk[2] as Label3D).text = "+%d" % pot
+	(mk[0] as Node3D).visible = pot > 0
+	(mk[1] as Node3D).scale = Vector3.ONE * (0.75 + 1.1 * float(pot) / Rules.PEARL_MAX)
+
+
+## 라운드가 시작될 때마다 (게임이 부름)
+func _pearls_grow() -> void:
+	for t in _pearl_pot:
+		var before := int(_pearl_pot[t])
+		_pearl_pot[t] = mini(Rules.PEARL_MAX, before + Rules.PEARL_GROW)
+		_pearl_refresh(t)
+		if int(_pearl_pot[t]) > before and _pearl_marks.has(t):
+			var pearl: Node3D = _pearl_marks[t][1]
+			var s0 := pearl.scale
+			var tw := create_tween()
+			tw.tween_property(pearl, "scale", s0 * 1.25, 0.15)
+			tw.tween_property(pearl, "scale", s0, 0.3).set_trans(Tween.TRANS_BACK)
+
+
+func _pearl(p: Dictionary) -> void:
+	var t := int(p["tile"])
+	var pot := int(_pearl_pot.get(t, 0))
+	var node: Node3D = p["node"]
+	_follow = null
+	_move_camera(node.position + Vector3(0, 1.2, 0), 1.1, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
+	if pot <= 0:
+		await _banner(tr("EMPTY CLAM"), tr("The pearl is still growing…"), 0.9)
+		return
+	shot_hint = "72_pearl"
+	# 진주가 말에게 날아와 반짝 터짐
+	if _pearl_marks.has(t):
+		var pearl: Node3D = _pearl_marks[t][1]
+		var from := pearl.global_position
+		var fly := MeshInstance3D.new()
+		fly.mesh = (pearl as MeshInstance3D).mesh
+		fly.material_override = (pearl as MeshInstance3D).material_override
+		fly.scale = pearl.scale
+		add_child(fly)
+		fly.global_position = from
+		_pearl_pot[t] = 0
+		_pearl_refresh(t)
+		var to := node.position + Vector3(0, 1.4, 0)
+		var tw := create_tween()
+		tw.tween_property(fly, "global_position", to, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(fly, "scale", fly.scale * 0.5, 0.5)
+		await tw.finished
+		fly.queue_free()
+	_pearl_pot[t] = 0
+	_pearl_refresh(t)
+	Audio.play("coins")
+	world.bubbles_at(node.position + Vector3(0, 1.2, 0), 30, 0.8, true)
+	_add_coins(p, pot)
+	await _banner(tr("PEARL!"), tr("+%d coins") % pot, 1.0)
+
+
+# ══ 경매 칸 ═══════════════════════════════════════════════════
+## 아무나 멈추면 경매가 열림: 특수 아이템 하나 공개 → 모두 몰래 코인을 걸고 → 한꺼번에 공개 → 제일 많이 건 사람이 그만큼 내고 가져감
+## (같으면 경매를 연 사람부터 차례 순서가 빠른 쪽 · 못 사도 손해 없음 · 가방이 꽉 차면 못 걺)
+var force_auction_item := ""   ## 점검 · 촬영용
+var _auc_bid := -1
+var _auc_amount := 0
+
+
+func _auction(p: Dictionary) -> void:
+	var item: String = Rules.AUCTION_ITEMS[_rng.randi() % Rules.AUCTION_ITEMS.size()]
+	if force_auction_item != "":
+		item = force_auction_item
+		force_auction_item = ""
+	var info: Dictionary = Rules.ITEMS[item]
+	# 경매를 연 사람부터 차례 순서
+	var bidders := []
+	var st := _pawns.find(p)
+	for k in _pawns.size():
+		var q: Dictionary = _pawns[(st + k) % _pawns.size()]
+		if bool(q.get("alive", true)):
+			bidders.append(q)
+	# CPU 는 먼저 정해 둠 (모든 PC 가 같은 _rng 순서)
+	var bids := {}
+	for q in bidders:
+		if bool(q["cpu"]):
+			bids[int(q["slot"])] = _cpu_bid(q, item)
+	Audio.play("toast")
+	var dim := _modal_dim()
+	var panel := _modal_panel(dim, Color(1.0, 0.8, 0.36, 0.9))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	panel.add_child(v)
+	var title := Label.new()
+	title.text = "AUCTION"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 46)
+	title.add_theme_color_override("font_color", GOLD)
+	v.add_child(title)
+	var sub := Label.new()
+	sub.text = "Everyone bids in secret. Highest bid wins!"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 20)
+	sub.add_theme_color_override("font_color", Color(PEARL, 0.75))
+	v.add_child(sub)
+	# 물품
+	var card := HBoxContainer.new()
+	card.add_theme_constant_override("separation", 18)
+	card.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(card)
+	var ic := _icon(ITEM_TEX[item], 150)
+	ic.pivot_offset = Vector2(75, 75)
+	card.add_child(ic)
+	var cv := VBoxContainer.new()
+	cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cv.custom_minimum_size = Vector2(380, 0)
+	card.add_child(cv)
+	var nm := Label.new()
+	nm.text = String(info["title"])
+	nm.add_theme_font_size_override("font_size", 30)
+	nm.add_theme_color_override("font_color", Color(1.0, 0.9, 0.6))
+	cv.add_child(nm)
+	var ds := Label.new()
+	ds.text = _keep_words(tr(String(info["text"])))
+	ds.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	ds.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ds.add_theme_font_size_override("font_size", 20)
+	cv.add_child(ds)
+	ic.scale = Vector2.ZERO
+	var pop := create_tween()
+	pop.tween_property(ic, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 입찰자 줄: 이름 + 걸었는지(✓) → 나중에 금액 공개
+	var rows := {}
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	v.add_child(list)
+	for q in bidders:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(_dot(q["color"], 22))
+		var qn := Label.new()
+		qn.text = q["name"]
+		qn.custom_minimum_size = Vector2(200, 0)
+		qn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if bool(q.get("custom_name", false)) else Node.AUTO_TRANSLATE_MODE_INHERIT
+		row.add_child(qn)
+		row.add_child(_icon(COIN_TEX, 24))
+		var amt := Label.new()
+		amt.text = "…"
+		amt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		amt.custom_minimum_size = Vector2(90, 0)
+		amt.add_theme_font_size_override("font_size", 26)
+		amt.add_theme_color_override("font_color", Color(PEARL, 0.6))
+		row.add_child(amt)
+		list.add_child(row)
+		rows[int(q["slot"])] = [row, amt]
+		if bids.has(int(q["slot"])):
+			amt.text = "✓"
+	# 내 입찰 칸
+	var me_box := VBoxContainer.new()
+	me_box.add_theme_constant_override("separation", 8)
+	v.add_child(me_box)
+	var status := _outlined_label("", 22)
+	v.add_child(status)
+	await _show_modal(panel)
+	shot_hint = "70_auction"
+	var mark_ready := func(q: Dictionary) -> void:
+		var r: Array = rows[int(q["slot"])]
+		(r[1] as Label).text = "✓"
+		Audio.play("tick")
+	# 내 것 먼저 (다른 사람 입찰은 오는 대로 쌓여 있음)
+	var order := bidders.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _ctl(a) == "me" and _ctl(b) != "me")
+	for q in order:
+		if bool(q["cpu"]):
+			continue
+		var slot := int(q["slot"])
+		var full := (q.get("items", []) as Array).size() >= Rules.BAG_SIZE
+		var b := 0
+		match _ctl(q):
+			"me":
+				if full:
+					status.text = tr("Bag full - can't bid")
+					await get_tree().create_timer(1.0, false).timeout
+				elif _is_auto(q):
+					await get_tree().create_timer(1.2, false).timeout
+					var keep := _use_aux(q)
+					b = _cpu_bid(q, item)
+					_rng = keep
+				else:
+					b = await _bid_input(me_box, q)
+				_put_dec(q, b)
+			"proxy":
+				var keep2 := _use_aux(q)
+				b = 0 if full else _cpu_bid(q, item)
+				_rng = keep2
+				_put_dec(q, b)
+			_:
+				status.text = tr("Waiting for the others…")
+				b = int(await _get_dec(q))
+		bids[slot] = clampi(b, 0, int(q["coins"])) if not full else 0
+		mark_ready.call(q)
+	status.text = ""
+	for c in me_box.get_children():
+		c.queue_free()
+	await get_tree().create_timer(0.6, false).timeout
+	# 공개: 한 명씩 금액 뒤집기
+	shot_hint = "71_auction_reveal"
+	Audio.play("dice_shake")
+	await get_tree().create_timer(0.5, false).timeout
+	for q in bidders:
+		var r: Array = rows[int(q["slot"])]
+		var amt: Label = r[1]
+		amt.text = str(int(bids.get(int(q["slot"]), 0)))
+		amt.add_theme_color_override("font_color", GOLD if int(bids.get(int(q["slot"]), 0)) > 0 else Color(PEARL, 0.45))
+		amt.pivot_offset = Vector2(20, 16)
+		var t := create_tween()
+		t.tween_property(amt, "scale", Vector2(1.4, 1.4), 0.08)
+		t.tween_property(amt, "scale", Vector2.ONE, 0.2)
+		Audio.play("place")
+		await get_tree().create_timer(0.45, false).timeout
+	# 제일 많이 건 사람 (같으면 앞 순서)
+	var win: Dictionary = {}
+	var top := 0
+	for q in bidders:
+		var b2 := int(bids.get(int(q["slot"]), 0))
+		if b2 > top:
+			top = b2
+			win = q
+	await get_tree().create_timer(0.3, false).timeout
+	if win.is_empty():
+		status.text = tr("No bids! The item sinks back into the deep.")
+		Audio.play("toggle_off")
+	else:
+		var wr: Array = rows[int(win["slot"])]
+		status.text = tr("SOLD! %s gets it for %d coins.") % [tr(String(win["name"])), top]
+		status.add_theme_color_override("font_color", GOLD)
+		(wr[0] as Control).modulate = Color(1.3, 1.15, 0.7)
+		Audio.play("trophy")
+		_add_coins(win, -top)
+		(win["items"] as Array).append(item)
+		_refresh_chip(win)
+		_pop(win["chip"])
+	await get_tree().create_timer(2.2, false).timeout
+	var ft := create_tween()
+	ft.tween_property(dim, "modulate:a", 0.0, 0.3)
+	await ft.finished
+	dim.queue_free()
+
+
+## 내 입찰: [-5][-1] 금액 [+1][+5] [전부] + [안 삼] [걸기]
+func _bid_input(box: VBoxContainer, q: Dictionary) -> int:
+	var coins := int(q["coins"])
+	_auc_bid = -1
+	_auc_amount = 0
+	var have := Label.new()
+	have.text = tr("You have %d coins") % coins
+	have.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	have.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	have.add_theme_font_size_override("font_size", 20)
+	box.add_child(have)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var amt := Label.new()
+	amt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	amt.custom_minimum_size = Vector2(110, 0)
+	amt.add_theme_font_size_override("font_size", 40)
+	amt.add_theme_color_override("font_color", GOLD)
+	var set_amt := func(n: int) -> void:
+		_auc_amount = clampi(n, 0, coins)
+		amt.text = str(_auc_amount)
+	for d in [-5, -1]:
+		var bt := _glass_button("%d" % d)
+		bt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		bt.custom_minimum_size = Vector2(70, 56)
+		bt.set_meta("sfx", "tick")
+		bt.pressed.connect(func() -> void: set_amt.call(_auc_amount + d))
+		row.add_child(bt)
+	row.add_child(_icon(COIN_TEX, 32))
+	row.add_child(amt)
+	for d in [1, 5]:
+		var bt := _glass_button("+%d" % d)
+		bt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		bt.custom_minimum_size = Vector2(70, 56)
+		bt.set_meta("sfx", "tick")
+		bt.pressed.connect(func() -> void: set_amt.call(_auc_amount + d))
+		row.add_child(bt)
+	var all := _glass_button("ALL IN")
+	all.custom_minimum_size = Vector2(120, 56)
+	all.pressed.connect(func() -> void: set_amt.call(coins))
+	row.add_child(all)
+	var row2 := HBoxContainer.new()
+	row2.alignment = BoxContainer.ALIGNMENT_CENTER
+	row2.add_theme_constant_override("separation", 16)
+	box.add_child(row2)
+	var pass_b := _glass_button("PASS")
+	pass_b.custom_minimum_size = Vector2(170, 60)
+	pass_b.set_meta("sfx", "back")
+	pass_b.pressed.connect(func() -> void: _auc_bid = 0)
+	row2.add_child(pass_b)
+	var bid_b := _glass_button("BID")
+	bid_b.custom_minimum_size = Vector2(170, 60)
+	bid_b.pressed.connect(func() -> void: _auc_bid = _auc_amount)
+	row2.add_child(bid_b)
+	set_amt.call(mini(5, coins))
+	while _auc_bid < 0 and is_inside_tree():
+		await get_tree().process_frame
+	for c in box.get_children():
+		c.queue_free()
+	return _auc_bid
+
+
+## CPU 가 거는 값: 아이템 값어치를 지금 사정에 맞춰 조금 흔들고, 가진 코인 안에서
+func _cpu_bid(q: Dictionary, item: String) -> int:
+	var coins := int(q["coins"])
+	if coins <= 0 or (q.get("items", []) as Array).size() >= Rules.BAG_SIZE:
+		return 0
+	var val := float(Rules.ITEMS[item]["price"])
+	var hp := int(q.get("hearts", Rules.HEARTS_MAX))
+	match item:
+		"mermaid_tear":
+			val *= 1.6 if hp <= 2 else (0.4 if hp >= Rules.HEARTS_MAX - 1 else 1.0)
+		"diving_bell":
+			val *= 1.4 if hp <= 2 else 1.0
+		"kraken_horn":
+			val *= 1.2 if hp >= 4 else 1.0
+	if _rng.randf() < 0.15:
+		return 0
+	return clampi(int(round(val * _rng.randf_range(0.55, 1.3))), 0, coins)
+
+
+# ══ 특수 아이템 효과 ═══════════════════════════════════════════
+## 잠수종: 다음 내 차례까지 아무 피해도 안 받음 (말 위에 종이 덮임)
+func _bell_on(p: Dictionary) -> void:
+	p["bell"] = true
+	var node: Node3D = p["node"]
+	var bell := ItemModels.make("diving_bell")
+	bell.scale = Vector3.ONE * 0.05
+	node.add_child(bell)
+	p["bell_node"] = bell
+	var t := create_tween()
+	t.tween_property(bell, "scale", Vector3.ONE * 1.45, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Audio.play("equip")
+	world.bubbles_at(node.position + Vector3(0, 1.0, 0), 24, 0.7, true)
+	_float_text(p, tr("SAFE!"), Color("ffe08a"), ITEM_TEX["diving_bell"])
+
+
+func _bell_off(p: Dictionary) -> void:
+	if not p.has("bell"):
+		return
+	p.erase("bell")
+	var bell = p.get("bell_node")
+	p.erase("bell_node")
+	if bell is Node3D and is_instance_valid(bell):
+		var t := create_tween()
+		t.tween_property(bell, "scale", Vector3.ONE * 0.05, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		t.tween_callback(bell.queue_free)
+
+
+## 황금 주사위: 1~6 중 고르기
+func _pick_number(p: Dictionary, prompt: String) -> int:
+	var dim := _modal_dim()
+	var panel := _modal_panel(dim, Color(GOLD, 0.8))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	panel.add_child(v)
+	var t := Label.new()
+	t.text = prompt
+	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 30)
+	v.add_child(t)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	_dialog_choice = -1
+	for k in 6:
+		var b := _glass_button(str(k + 1))
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.custom_minimum_size = Vector2(84, 84)
+		b.add_theme_font_size_override("font_size", 40)
+		var n := k + 1
+		b.pressed.connect(func() -> void: _dialog_choice = n)
+		row.add_child(b)
+	_dialog_open = true
+	await _show_modal(panel)
+	if _is_remote(p):
+		_block(panel)
+		_dialog_choice = int(await _get_dec(p))
+	elif _is_auto(p):
+		await get_tree().create_timer(1.0, false).timeout
+		var keep := _use_aux(p)
+		_dialog_choice = _rng.randi_range(3, 6)
+		_rng = keep
+	while _dialog_choice < 0:
+		await get_tree().process_frame
+	if not _is_remote(p):
+		_put_dec(p, _dialog_choice)
+	_dialog_open = false
+	dim.queue_free()
+	return _dialog_choice
+
+
+## 크라켄 뿔피리: 고른 사람 칸에 촉수가 바로 내려침 (그 칸에 선 사람 모두 하트 -1)
+func _kraken_horn(p: Dictionary) -> void:
+	var cands := _others(p)
+	if cands.is_empty():
+		return
+	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to call the kraken on!"), "hearts")
+	var tile := int(target["tile"])
+	_follow = null
+	_move_camera((world.spaces[tile]["pos"] as Vector3) + Vector3(0, 0.8, 0), 1.6, 0.7)
+	await get_tree().create_timer(0.7, false).timeout
+	Audio.play("kraken_rise")
+	world.tentacle_strike(tile)
+	await world.tentacle_slammed
+	Audio.play("kraken_slam")
+	_shake_camera(0.55, 0.4)
+	for q in _pawns:
+		if bool(q.get("alive", true)) and int(q["tile"]) == tile:
+			await _damage(q, 1)
+	await get_tree().create_timer(0.5, false).timeout
+
+
+## 해적 갈고리: 고른 사람 가방에서 아이템 하나를 무작위로 훔침 (가방이 비었으면 코인)
+func _pirate_hook(p: Dictionary) -> void:
+	var cands := _others(p)
+	if cands.is_empty():
+		return
+	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to hook!"), "coins")
+	var their: Array = target.get("items", [])
+	if their.is_empty():
+		var n := mini(Rules.HOOK_COINS, int(target["coins"]))
+		_add_coins(target, -n)
+		_add_coins(p, n)
+		_float_text(target, "-%d" % n, Color("ff4f5e"), COIN_TEX)
+		await get_tree().create_timer(0.8, false).timeout
+		return
+	var k := _rng.randi() % their.size()
+	var id := String(their[k])
+	their.remove_at(k)
+	_refresh_chip(target)
+	if (p["items"] as Array).size() < Rules.BAG_SIZE:
+		(p["items"] as Array).append(id)
+	_refresh_chip(p)
+	_pop(p["chip"])
+	Audio.play("snap")
+	_float_text(target, tr("STOLEN!"), Color("ff9f6b"), ITEM_TEX.get(id, COIN_TEX))
+	await get_tree().create_timer(0.5, false).timeout
+	_float_text(p, "+" + tr(String(Rules.ITEMS[id]["title"])), GOLD, ITEM_TEX.get(id, COIN_TEX))
+	await get_tree().create_timer(0.8, false).timeout

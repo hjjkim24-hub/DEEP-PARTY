@@ -68,6 +68,8 @@ const ICONS := {
 	"cannon": preload("res://textures/tiles/icon_cannon.png"),
 	"harpoon": preload("res://textures/tiles/icon_harpoon.png"),
 	"eel": preload("res://textures/tiles/icon_eel.png"),
+	"pearl": preload("res://textures/tiles/icon_pearl_clam.png"),
+	"auction": preload("res://textures/tiles/icon_auction.png"),
 	"trap": preload("res://textures/tiles/icon_trap.png"),       ## 카드 그림 (칸 아님)
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
@@ -84,6 +86,8 @@ const TILE_COLORS := {
 	"cannon": Color(0.3, 0.33, 0.4),
 	"harpoon": Color(0.6, 0.17, 0.15),
 	"eel": Color(0.16, 0.2, 0.42),   ## 짙은 남색 + 노란 번개
+	"pearl": Color(0.93, 0.6, 0.76),  ## 진주 조개: 분홍 진주빛
+	"auction": Color(0.5, 0.09, 0.17), ## 경매: 짙은 자줏빛 붉은색 + 금빛 망치
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -96,6 +100,8 @@ const INK_COLORS := {
 	"cannon": Color(1.0, 0.76, 0.42),
 	"harpoon": Color(1.0, 0.93, 0.86),
 	"eel": Color(1.0, 0.88, 0.25),
+	"pearl": Color(1.0, 0.99, 0.97),
+	"auction": Color(1.0, 0.8, 0.36),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -104,7 +110,7 @@ const KIND_NAMES := {
 	"coin_plus": "Lucky +5", "coin_minus": "Trap -5",
 	"treasure": "Treasure", "supply": "Supply Crate", "urchin": "Sea Urchin", "whirlpool": "Whirlpool",
 	"heal": "Air Bubble", "boss": "Kraken's Lair", "kraken_chest": "Kraken's Chest", "cannon": "Cannon",
-	"harpoon": "Harpoon", "eel": "Electric Eel",
+	"harpoon": "Harpoon", "eel": "Electric Eel", "pearl": "Pearl Clam", "auction": "Auction",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]

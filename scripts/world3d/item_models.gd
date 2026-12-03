@@ -3,7 +3,8 @@ class_name ItemModels
 ## 판 위 연출(사용할 때 말 머리 위에 떠오름, 그물 던지기)과 아이콘 그림(tools/render_item_icons.gd) 둘 다 이걸 씀.
 ## 크기: 대략 높이 1 m 안팎, 원점 = 바닥 가운데
 
-const ORDER := ["potion", "shield", "dice", "scroll", "conch", "oxygen", "net"]
+const ORDER := ["potion", "shield", "dice", "scroll", "conch", "oxygen", "net",
+	"golden_dice", "diving_bell", "kraken_horn", "mermaid_tear", "pirate_hook"]   ## 뒤 다섯 = 경매 특수 아이템
 
 
 static func make(id: String) -> Node3D:
@@ -22,6 +23,16 @@ static func make(id: String) -> Node3D:
 			return _oxygen()
 		"net":
 			return _net_bundle()
+		"golden_dice":
+			return _golden_dice()
+		"diving_bell":
+			return _diving_bell()
+		"kraken_horn":
+			return _kraken_horn()
+		"mermaid_tear":
+			return _mermaid_tear()
+		"pirate_hook":
+			return _pirate_hook()
 		"coin":
 			return _coin_stack(false)
 		"coin_bad":
@@ -744,4 +755,135 @@ static func spread_net(radius: float = 0.85, height: float = 1.5) -> Node3D:
 		var a := TAU * m / (meridians * 2)
 		_mi(_sph(0.04, 0.07, 8), lead, Vector3(cos(a) * radius, 0.0, sin(a) * radius), root)
 	_mi(_cyl(0.015, 0.015, 0.6, 6), rope, Vector3(0, height + 0.3, 0), root)
+	return root
+
+
+
+# ── 경매 특수 아이템 ─────────────────────────────────────────────
+## 황금 주사위: 반짝이는 금 주사위 + 검은 홈 눈 (모서리 둥글게)
+static func _golden_dice() -> Node3D:
+	var root := Node3D.new()
+	var gold := _mat(Color(0.95, 0.7, 0.22), 0.26, 0.7)
+	gold.emission_enabled = true
+	gold.emission = Color(0.5, 0.32, 0.05)
+	gold.emission_energy_multiplier = 0.22
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.56, 0.56, 0.56)
+	_mi(bm, gold, Vector3(0, 0.34, 0), root)
+	var c := Vector3(0, 0.34, 0)
+	var pip := _mat(Color(0.08, 0.05, 0.03), 0.4)
+	var faces := [[Vector3(0, 0, 1), 1], [Vector3(1, 0, 0), 3], [Vector3(0, 1, 0), 5]]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var count: int = f[1]
+		var u := Vector3(1, 0, 0) if absf(n.x) < 0.5 else Vector3(0, 0, 1)
+		var w := n.cross(u)
+		var spots := []
+		match count:
+			1:
+				spots = [Vector2.ZERO]
+			3:
+				spots = [Vector2(-0.15, -0.15), Vector2.ZERO, Vector2(0.15, 0.15)]
+			_:
+				spots = [Vector2(-0.15, -0.15), Vector2(0.15, -0.15), Vector2.ZERO, Vector2(-0.15, 0.15), Vector2(0.15, 0.15)]
+		for sp: Vector2 in spots:
+			_mi(_sph(0.055, 0.04, 12), pip, c + n * 0.282 + u * sp.x + w * sp.y, root, Basis(Quaternion(Vector3.UP, n)))
+	return root
+
+
+## 잠수종: 놋쇠 종 몸통 + 둥근 유리창 셋 + 리벳 띠 + 꼭대기 고리
+static func _diving_bell() -> Node3D:
+	var root := Node3D.new()
+	var brass := _mat(Color(0.82, 0.6, 0.3), 0.32, 0.9)
+	var dark := _mat(Color(0.35, 0.24, 0.12), 0.4, 0.8)
+	var prof := []
+	for k in 14:
+		var t := k / 13.0
+		prof.append(Vector2(0.42 - 0.16 * pow(t, 1.6), t * 0.78))
+	prof.append(Vector2(0.18, 0.86))
+	prof.append(Vector2(0.0, 0.9))
+	_mi(_lathe(prof), brass, Vector3.ZERO, root)
+	_mi(_torus(0.39, 0.46), dark, Vector3(0, 0.04, 0), root)
+	_mi(_torus(0.3, 0.36), dark, Vector3(0, 0.6, 0), root)
+	for k in 3:
+		var a := k * TAU / 3.0 + 0.5
+		var n := Vector3(sin(a), 0, cos(a))
+		var pos := n * 0.355 + Vector3(0, 0.36, 0)
+		var b := Basis(Quaternion(Vector3.UP, n.normalized()))
+		_mi(_cyl(0.1, 0.1, 0.05, 20), dark, pos, root, b)
+		_mi(_cyl(0.075, 0.075, 0.06, 20), _glass(Color(0.55, 0.85, 0.95)), pos + n * 0.01, root, b)
+	for k in 16:
+		var a := k * TAU / 16.0
+		_mi(_sph(0.018, 0.03, 8), dark, Vector3(sin(a) * 0.43, 0.1, cos(a) * 0.43), root)
+	_mi(_torus(0.06, 0.1), dark, Vector3(0, 0.95, 0), root, Basis(Vector3(1, 0, 0), PI / 2))
+	return root
+
+
+## 크라켄 뿔피리: 휘어진 상아 뿔 (끝으로 갈수록 가늘게 · 짙은 띠) + 금 마우스피스
+static func _kraken_horn() -> Node3D:
+	var root := Node3D.new()
+	var ivory := _mat(Color(0.93, 0.86, 0.7), 0.45)
+	var band := _mat(Color(0.25, 0.4, 0.33), 0.5)
+	var gold := _mat(Color(1.0, 0.78, 0.32), 0.25, 1.0)
+	var n := 12
+	var prev := Vector3(-0.36, 0.22, 0)
+	for k in n:
+		var t := float(k + 1) / n
+		var p := Vector3(-0.36 + t * 0.7, 0.22 + sin(t * PI * 0.9) * 0.42, 0)
+		var r0 := lerpf(0.2, 0.04, float(k) / n)
+		var r1 := lerpf(0.2, 0.04, t)
+		var d := p - prev
+		_mi(_cyl(r1, r0, d.length() * 1.05, 18), band if k % 3 == 2 else ivory, (p + prev) * 0.5, root, Basis(Quaternion(Vector3.UP, d.normalized())))
+		prev = p
+	_mi(_cyl(0.05, 0.035, 0.1, 14), gold, prev + Vector3(0.03, -0.04, 0), root, Basis(Vector3(0, 0, 1), -2.2))
+	_mi(_torus(0.17, 0.22), gold, Vector3(-0.37, 0.2, 0), root, Basis(Vector3(0, 0, 1), -0.35) * Basis(Vector3(1, 0, 0), PI / 2) * Basis(Vector3(0, 0, 1), PI / 2))
+	return root
+
+
+## 인어의 눈물: 빛나는 물방울 모양 수정 + 은 고리
+static func _mermaid_tear() -> Node3D:
+	var root := Node3D.new()
+	var prof := []
+	for k in 16:
+		var a := -PI * 0.5 + PI * k / 15.0
+		var r := 0.24 * cos(a) * (1.0 - 0.45 * maxf(0.0, sin(a)))
+		var y := 0.24 + 0.24 * sin(a) + maxf(0.0, sin(a)) * 0.22
+		prof.append(Vector2(maxf(r, 0.0), y))
+	prof.append(Vector2(0.0, 0.72))
+	var crystal := _mat(Color(0.2, 0.75, 0.95), 0.08, 0.1)
+	crystal.emission_enabled = true
+	crystal.emission = Color(0.15, 0.7, 1.0)
+	crystal.emission_energy_multiplier = 0.9
+	crystal.rim_enabled = true
+	crystal.rim = 0.8
+	_mi(_lathe(prof), crystal, Vector3.ZERO, root)
+	_mi(_sph(0.05, 0.1, 16), _mat(Color(0.9, 1.0, 1.0), 0.0, 0.0), Vector3(-0.08, 0.32, 0.17), root)
+	var silver := _mat(Color(0.85, 0.88, 0.92), 0.2, 1.0)
+	_mi(_torus(0.04, 0.065), silver, Vector3(0, 0.76, 0), root, Basis(Vector3(1, 0, 0), PI / 2))
+	_mi(_cyl(0.035, 0.05, 0.06, 12), silver, Vector3(0, 0.7, 0), root)
+	return root
+
+
+## 해적 갈고리: 굽은 쇠 갈고리 + 가죽 감은 나무 손잡이 + 쇠 고리
+static func _pirate_hook() -> Node3D:
+	var root := Node3D.new()
+	var iron := _mat(Color(0.55, 0.57, 0.6), 0.3, 1.0)
+	var wood := _grain(Color(0.45, 0.28, 0.15), 0.8, Vector2(1, 8), 0.4, 0.8)
+	var leather := _mat(Color(0.32, 0.18, 0.1), 0.85)
+	_mi(_cyl(0.1, 0.12, 0.36, 18), wood, Vector3(0, 0.18, 0), root)
+	for k in 4:
+		_mi(_torus(0.1, 0.13), leather, Vector3(0, 0.06 + k * 0.08, 0), root)
+	_mi(_cyl(0.13, 0.13, 0.05, 18), iron, Vector3(0, 0.38, 0), root)
+	_mi(_cyl(0.035, 0.035, 0.26, 12), iron, Vector3(0, 0.52, 0), root)
+	# 갈고리: 반원을 조각으로 (끝이 점점 가늘고 뾰족)
+	var c := Vector3(0.16, 0.66, 0)
+	var n := 12
+	var prev := Vector3(0, 0.64, 0)
+	for k in n:
+		var a := PI + (k + 1) * (PI * 1.15) / n
+		var p := c + Vector3(cos(a) * 0.16, -sin(a) * 0.16 * -1.0, 0)
+		var d := p - prev
+		var r := lerpf(0.035, 0.012, float(k) / n)
+		_mi(_cyl(r * 0.85, r, d.length() * 1.08, 10), iron, (p + prev) * 0.5, root, Basis(Quaternion(Vector3.UP, d.normalized())))
+		prev = p
 	return root

@@ -43,7 +43,10 @@ func _run() -> void:
 	vp.add_child(cam)
 	cam.current = true
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://textures/ui/items"))
+	var only := OS.get_environment("ONLY").split(",", false)
 	for id in IM.ORDER:
+		if only.size() > 0 and not (id in only):
+			continue
 		var m: Node3D = IM.make(id)
 		vp.add_child(m)
 		# 모델 크기에 맞춰 화면에 꽉 차게
