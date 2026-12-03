@@ -1,6 +1,6 @@
 extends "res://scripts/board/board_session.gd"
 ## 튜토리얼 보드. 보드 고르기에서 튜토리얼 상자를 열면 여기로 와요. (보드 진행 공통 부분은 board_session.gd)
-## 짧게: 하트 · 생존 규칙 → 화면 조작 → 주사위 · 갈림길 → 크라켄의 붉은 칸 (실제로 내려침) → 칸 안내 → 끝
+## 핵심만: 생존 규칙 → 주사위 → 크라켄의 붉은 칸 (실제로 내려침) → 끝. 나머지(칸 종류 · 화면 조작 · 갈림길)는 하면서 알게 됨
 
 
 ## 튜토리얼도 크라켄 생존전 규칙 (하트)
@@ -12,23 +12,18 @@ func _after_intro() -> void:
 	_run_tutorial()
 
 
-## 내 차례 한 번: 주사위 안내 → (갈림길 안내) → 칸 설명 → 칸 효과
-func _guided_turn(target: int, roll_text: String, fork_text: String, tile_text: String, shots: Array) -> void:
+## 내 차례 한 번: 주사위만 안내 (갈림길은 알아서 정해진 길로 · 칸 효과는 그대로)
+func _guided_turn(target: int, roll_text: String, shot: String) -> void:
 	var me := _my_pawn()
 	var plan := _plan(me, target)
 	_play_turn(me, int(plan["rig"]), plan["forced"])
 	await _wait_for(func() -> bool: return _awaiting_roll)
 	await _say({"text": roll_text, "target": func() -> Control: return _dice_btn, "pad": 6.0,
-		"until": func() -> bool: return _dice_hit, "auto": _hit_dice, "shot": shots[0]})
+		"until": func() -> bool: return _dice_hit, "auto": _hit_dice, "shot": shot})
 	while not _landed:
 		if _choosing:
-			var txt := tr(fork_text)
-			if "%d" in txt:
-				txt = txt % _last_roll
-			await _say({"text": txt, "target": func() -> Control: return _forced_arrow(), "pad": 4.0,
-				"until": func() -> bool: return not _choosing, "auto": _pick_forced, "shot": shots[1]})
+			_pick_forced()
 		await get_tree().process_frame
-	await _explain_tile(me, tile_text, shots[2])
 	await _tile_effect(me)
 
 
@@ -38,19 +33,16 @@ func _run_tutorial() -> void:
 	_ui.add_child(_overlay)
 	_overlay.finished.connect(_on_tutorial_finished)
 	_overlay.skipped.connect(_exit_to_menu)
+	# 네 모서리는 플레이어 정보 → 건너뛰기 버튼은 가운데 위로
+	_overlay._skip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 22)
+	_overlay._skip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var me := _my_pawn()
 
-	await _say({"text": "A giant kraken lurks around this board! Everyone starts with 5 hearts. Lose them all and you're out. The last one standing wins!",
-		"target": func() -> Control: return _chips, "pad": 10.0, "shot": "17b_hud"})
-	await _say({"text": "Drag with the mouse to look around, and roll the mouse wheel to zoom in and out.",
-		"target": func() -> Control: return _screen_marker, "pad": 0.0, "interact": true})
+	await _say({"text": "Survive the kraken! Everyone has 5 hearts - lose them all and you're out. The last one standing wins!",
+		"target": func() -> Control: return _pawns[0]["chip"], "pad": 10.0, "shot": "17b_hud"})
 
-	# 1) 주사위 · 갈림길 · 일반 칸
-	await _guided_turn(_tile_near(11.2, 0.0),
-		"It's your turn! Click the dice above your pawn to roll it.",
-		"You rolled a %d! You're at a fork in the road. Click the glowing arrow to choose your way.",
-		"Plain space! Nothing happens here. Take a breather.",
-		["22_dice", "23_fork", "24_plain"])
+	# 1) 주사위
+	await _guided_turn(_tile_near(11.2, 0.0), "It's your turn! Click the dice above your pawn to roll it.", "22_dice")
 
 	# 2) 크라켄: 바로 앞 칸을 붉게 표시하고 실제로 내려침
 	var ahead := -1
@@ -65,7 +57,7 @@ func _run_tutorial() -> void:
 	await get_tree().create_timer(0.8, false).timeout
 	world.mark_danger(ahead)
 	Audio.play("tick")
-	await _say({"text": "Every 3 rounds the kraken takes its turn. Red spaces get smashed by its tentacles at the end of the next round. Don't stop on them!",
+	await _say({"text": "Every 3 rounds the kraken marks red spaces and smashes them at the end of the next round. Get caught and you lose a heart - don't stop on red!",
 		"dim": false, "shot": "25_kraken_red"})
 	Audio.play("kraken_rise")
 	world.tentacle_strike(ahead)
@@ -73,14 +65,10 @@ func _run_tutorial() -> void:
 	Audio.play("kraken_slam")
 	_shake_camera(0.55, 0.4)
 	await get_tree().create_timer(1.2, false).timeout
-	await _say({"text": "Ouch! Standing there costs you a heart. The kraken has other tricks too, like poison spines or dropping everyone onto its flying ship.",
-		"dim": false, "shot": "26_kraken_strike"})
 
-	# 3) 칸 안내 → 끝
-	await _say({"text": "Minigames pay coins, the shop sells potions and shields, and chance cards can help or hurt.",
-		"shot": "31_spaces"})
+	# 3) 끝
 	_highlight_chip({})
-	await _say({"text": "That's all! Dodge the kraken and be the last one standing. Have fun!"})
+	await _say({"text": "That's it! You'll pick up the rest as you play. Good luck!", "shot": "26_kraken_strike"})
 	_overlay.finish()
 
 

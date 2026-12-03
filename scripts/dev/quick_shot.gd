@@ -185,6 +185,9 @@ func _menus(lang: String) -> void:
 	await _shot("m_%s_03_lobby" % lang)
 	m._lobby_customize()
 	await _wait_idle(m, "customize")
+	m._cz_name.text = "해적선장" if lang == "ko" else "Captain"
+	m._on_name_changed(m._cz_name.text)
+	await get_tree().create_timer(0.3).timeout
 	await _shot("m_%s_04_customize" % lang)
 	m._go_back()
 	await _wait_idle(m, "lobby")
@@ -896,6 +899,11 @@ func _run() -> void:
 	GameState.selected_board = "sunken_island"
 	GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
 	GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+	if OS.get_environment("QS_P4") != "":   # 4 명 + 꾸미기 (모서리 정보창 확인용)
+		GameState.players[0] = {"kind": "human", "color": 0, "hat": "top_hat", "accessory": "sunglasses", "nick": "해적선장"}
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2, "hat": "crown"}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5, "hat": "beanie", "accessory": "scarf"}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 7, "hat": "party_hat", "accessory": "pearl_necklace"}
 	get_tree().change_scene_to_file("res://scenes/board.tscn")
 	# perf: 프레임마다 걸린 시간을 재서 튀는 프레임과 그때 무슨 일이 있었는지 출력
 	if "perf" in _want:
@@ -1501,6 +1509,8 @@ func _run() -> void:
 		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
+			"spire":   # 왼쪽 바깥 산호 첨탑 가까이
+				g._cinematic(Vector3(-20.0, 9.0, 10.0), Vector3(-34.5, 4.0, -6.0), 1.0, 0.01)
 			"tilesheet":   # 칸 종류마다 한 장 (동쪽 갈래 일반 칸을 바꿔 가며 바로 위에서)
 				var ti := -1
 				var bd := INF

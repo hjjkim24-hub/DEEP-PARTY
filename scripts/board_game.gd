@@ -86,22 +86,9 @@ func _game_loop() -> void:
 	await _show_results()
 
 
-## 왼쪽 위: 라운드 + 크라켄 차례까지 남은 라운드 + 걸려 있는 효과
+## 가운데 위: 라운드 수만 (크라켄 안내 문구는 없앰)
 func _update_round_label() -> void:
-	var t := tr("ROUND %d / %d") % [_round, _round_limit()]
-	if world.on_ship:
-		var left := mini(_ship_until - _round + 1, Rules.SHIP_ROUNDS)
-		t += "\n" + (tr("Kraken's ship: back to the island after this round") if left <= 1 else tr("Kraken's ship: %d rounds left") % left)
-	elif not _kraken_awake:
-		var w := Rules.KRAKEN_WAKE_ROUND - _round + 1
-		t += "\n" + (tr("The kraken wakes: end of this round") if w <= 1 else tr("The kraken wakes: in %d rounds") % w)
-	else:
-		t += "\n" + (tr("Kraken's turn: end of this round") if _attack_cd <= 1 else tr("Kraken's turn: in %d rounds") % _attack_cd)
-	if _surge_until >= _round:
-		t += "\n" + tr("Shop prices x2")
-	if not _spines.is_empty():
-		t += "\n" + tr("Poison spines: %d spaces") % _spines.size()
-	_round_label.text = t
+	_round_label.text = tr("ROUND %d / %d") % [_round, _round_limit()]
 
 
 ## 살아남은 쪽(개인 또는 팀)이 하나 이하면 끝

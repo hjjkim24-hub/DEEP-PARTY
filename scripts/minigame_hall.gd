@@ -122,7 +122,10 @@ func _make_players() -> Array:
 			"friend":
 				if slot != GameState.my_slot:
 					pname = tr("Player %d") % (slot + 1)
-		list.append({"slot": slot, "name": pname, "cpu": cpu, "color": GameState.player_color(slot), "look": GameState.look(slot)})
+		var custom := not cpu and GameState.nick(slot) != ""
+		if custom:
+			pname = GameState.nick(slot)    # 꾸미기 화면에서 정한 이름
+		list.append({"slot": slot, "name": pname, "cpu": cpu, "color": GameState.player_color(slot), "look": GameState.look(slot), "custom_name": custom})
 	if list.is_empty():
 		list.append({"slot": 0, "name": "You", "cpu": false, "color": GameState.PALETTE[0], "look": {}})
 	return list

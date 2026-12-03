@@ -74,10 +74,24 @@ var my_slot := 0
 var my_profile := {}
 
 
-## 내 말 꾸미기 (색 + 아이템)만 꺼냄
+const NICK_MAX := 12
+
+## 사람 플레이어가 정한 이름 (없으면 "")
+func nick(slot: int) -> String:
+	return clean_nick(String(players[slot].get("nick", "")))
+
+
+static func clean_nick(t: String) -> String:
+	t = t.strip_edges().replace("\n", " ")
+	return t.substr(0, NICK_MAX)
+
+
+## 내 말 꾸미기 (색 + 아이템 + 이름)만 꺼냄
 func profile(slot: int) -> Dictionary:
 	var p: Dictionary = players[slot]
 	var out := {"color": int(p.get("color", 0))}
+	if nick(slot) != "":
+		out["nick"] = nick(slot)
 	for c in COSMETIC_CATEGORIES:
 		if p.has(c):
 			out[c] = String(p[c])
@@ -99,6 +113,9 @@ func reset_lobby() -> void:
 	if not players[0].is_empty():
 		me = players[0].duplicate()
 		me["kind"] = "host"
+	var saved := clean_nick(Settings.nickname)
+	if saved != "":
+		me["nick"] = saved
 	players = [me, {}, {}, {}]
 	my_slot = 0
 

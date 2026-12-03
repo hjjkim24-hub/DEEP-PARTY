@@ -72,7 +72,7 @@ var _follow: Node3D = null    ## 이 말을 카메라가 따라감
 var _cam_tween: Tween
 var _ui: CanvasLayer
 var _root: Control
-var _chips: HBoxContainer
+var _chips: Control
 var _my_pawn_btn: Button
 var _start_marker: Control
 var _screen_marker: Control
@@ -190,7 +190,10 @@ func _setup_pawns() -> void:
 			"friend":
 				if slot != GameState.my_slot:
 					pname = tr("Player %d") % (slot + 1)
-		list.append({"slot": slot, "name": pname, "cpu": cpu, "color": GameState.player_color(slot), "look": GameState.look(slot)})
+		var custom := not cpu and GameState.nick(slot) != ""
+		if custom:
+			pname = GameState.nick(slot)    # 꾸미기 화면에서 정한 이름
+		list.append({"slot": slot, "name": pname, "cpu": cpu, "color": GameState.player_color(slot), "look": GameState.look(slot), "custom_name": custom})
 	if list.is_empty():
 		list.append({"slot": 0, "name": "You", "cpu": false, "color": GameState.PALETTE[0], "look": {}})
 	for d in list:
@@ -603,28 +606,28 @@ func _build_ui() -> void:
 
 	_legend = _build_legend()
 	root.add_child(_legend)
-	_legend.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 30)
-	_legend.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# 칸 안내: 왼쪽 가운데 (네 모서리는 플레이어 정보)
+	_legend.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 24)
+	_legend.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_legend.visible = false
 
-	_chips = HBoxContainer.new()
-	_chips.add_theme_constant_override("separation", 10)
+	# 플레이어 정보: 1 왼쪽 위 · 2 오른쪽 위 · 3 왼쪽 아래 · 4 오른쪽 아래 (말 얼굴 + 하트 + 코인)
+	_chips = Control.new()
 	_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_chips)
-	_chips.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_chips.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_chips.position.y = 30
-	for p in _pawns:
-		var chip := _make_chip(p)
+	_chips.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	const CORNERS := [Control.PRESET_TOP_LEFT, Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT]
+	for p: Dictionary in _pawns:
+		var i := clampi(int(p["slot"]), 0, 3)    # 자리 번호 (1P~4P) 대로 모서리
+		var right := i % 2 == 1
+		var chip := _make_chip(p, right)
 		p["chip"] = chip
 		_chips.add_child(chip)
+		chip.set_anchors_and_offsets_preset(CORNERS[mini(i, 3)], Control.PRESET_MODE_MINSIZE, 22)
+		chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN if right else Control.GROW_DIRECTION_END
+		chip.grow_vertical = Control.GROW_DIRECTION_BEGIN if i >= 2 else Control.GROW_DIRECTION_END
 
-	# 왼쪽 위: 메뉴 (ESC 와 같음)
-	var menu_btn := _glass_button("MENU")
-	menu_btn.custom_minimum_size = Vector2(130, 0)
-	menu_btn.pressed.connect(_open_pause)
-	root.add_child(menu_btn)
-	menu_btn.position = Vector2(30, 30)
+	# 메뉴는 ESC (왼쪽 위 메뉴 버튼은 없앰 — 그 자리는 1 번 플레이어)
 	var pl := CanvasLayer.new()
 	pl.layer = 50
 	pl.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -633,9 +636,9 @@ func _build_ui() -> void:
 	pl.add_child(_pause)
 	_pause.set_leave_text(exit_label())
 	_pause.leave_requested.connect(_exit_to_menu)
-	_round_label = _outlined_label("", 26)
-	_round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_round_label.position = Vector2(30, 88)
+	# 가운데 위: 라운드 수
+	_round_label = _outlined_label("", 28)
+	_round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# 밝은 바닥 위에서도 읽히게 진한 판을 깔아 줌 (글 길이에 맞춰 늘어남)
 	var rl_bg := StyleBoxFlat.new()
 	rl_bg.bg_color = Color(0.015, 0.09, 0.1, 0.82)
@@ -650,14 +653,17 @@ func _build_ui() -> void:
 	_round_label.add_theme_constant_override("line_spacing", 2)
 	_round_label.visible = false
 	root.add_child(_round_label)
+	_round_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 22)
+	_round_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 	_my_pawn_btn = _glass_button("MY PAWN")
 	_my_pawn_btn.custom_minimum_size = Vector2(180, 60)
 	_my_pawn_btn.pressed.connect(_focus_my_pawn)
 	root.add_child(_my_pawn_btn)
-	_my_pawn_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
+	# 오른쪽 가운데 (네 모서리는 플레이어 정보)
+	_my_pawn_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
 	_my_pawn_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_my_pawn_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_my_pawn_btn.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_my_pawn_btn.visible = false
 
 	_popup_root = Control.new()
@@ -791,87 +797,147 @@ func _kind_swatch(kind: String, px: int) -> Panel:
 
 
 ## 이름표 판: 진한 바탕 + 플레이어 색 테두리 (지금 차례면 밝고 굵게)
+## 상태창 겉판: 짙은 바다색 판 + 놋쇠 테두리 (차례인 사람은 자기 색으로 빛남)
+const BRASS := Color(0.84, 0.68, 0.38)
 func _chip_style(p: Dictionary, on: bool) -> StyleBoxFlat:
 	var c: Color = p["color"]
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.015, 0.09, 0.1, 0.9) if not on else Color(0.03, 0.2, 0.19, 0.94)
-	s.border_color = Color(c, 0.95 if on else 0.55)
+	s.bg_color = Color(0.02, 0.075, 0.09, 0.93) if not on else Color(0.03, 0.13, 0.14, 0.95)
+	s.border_color = c.lightened(0.2) if on else Color(BRASS, 0.85)
 	s.set_border_width_all(3 if on else 2)
-	s.set_corner_radius_all(16)
-	s.content_margin_left = 14
-	s.content_margin_right = 16
-	s.content_margin_top = 8
-	s.content_margin_bottom = 8
-	s.shadow_color = Color(0, 0, 0, 0.45)
-	s.shadow_size = 6
+	s.set_corner_radius_all(18)
+	s.set_content_margin_all(4)
+	s.shadow_color = Color(c, 0.6) if on else Color(0, 0, 0, 0.5)
+	s.shadow_size = 16 if on else 8
 	s.anti_aliasing = true
 	return s
 
 
-func _make_chip(p: Dictionary) -> PanelContainer:
+func _pill(bg: Color, radius := 10, mx := 8, my := 2) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = mx
+	sb.content_margin_right = mx
+	sb.content_margin_top = my
+	sb.content_margin_bottom = my
+	sb.anti_aliasing = true
+	pc.add_theme_stylebox_override("panel", sb)
+	return pc
+
+
+func _make_chip(p: Dictionary, right := false) -> PanelContainer:
 	var chip := PanelContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_theme_stylebox_override("panel", _chip_style(p, false))
+	# 안쪽 가는 테 (내 색)
+	var frame := PanelContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fs := StyleBoxFlat.new()
+	fs.bg_color = Color(0, 0, 0, 0)
+	fs.border_color = Color((p["color"] as Color).lightened(0.1), 0.45)
+	fs.set_border_width_all(1)
+	fs.set_corner_radius_all(14)
+	fs.content_margin_left = 10
+	fs.content_margin_right = 12
+	fs.content_margin_top = 7
+	fs.content_margin_bottom = 7
+	fs.anti_aliasing = true
+	frame.add_theme_stylebox_override("panel", fs)
+	chip.add_child(frame)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	chip.add_child(h)
-	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(24, 24)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = p["color"]
-	ds.border_color = Color(1, 1, 1, 0.85)
-	ds.set_border_width_all(2)
-	ds.set_corner_radius_all(12)
-	dot.add_theme_stylebox_override("panel", ds)
-	h.add_child(dot)
+	h.add_theme_constant_override("separation", 12)
+	frame.add_child(h)
+	var face := _portrait(p)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 3)
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var align := BoxContainer.ALIGNMENT_END if right else BoxContainer.ALIGNMENT_BEGIN
+	# 이름 (+ 팀)
+	var nr := HBoxContainer.new()
+	nr.alignment = align
+	nr.add_theme_constant_override("separation", 8)
 	if String(p["team"]) != "":
 		var tl := Label.new()
 		tl.text = String(p["team"])
 		tl.add_theme_font_size_override("font_size", 17)
 		tl.add_theme_color_override("font_color", AQUA)
-		h.add_child(tl)
+		nr.add_child(tl)
+	# 1P · 2P 표시 (놋쇠 글씨) + 이름판 (내 색 띠)
+	var badge := Label.new()
+	badge.text = "%dP" % (int(p.get("slot", 0)) + 1)
+	badge.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	badge.add_theme_font_size_override("font_size", 17)
+	badge.add_theme_color_override("font_color", BRASS.lightened(0.15))
+	badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	badge.add_theme_constant_override("outline_size", 4)
+	var plate := _pill(Color((p["color"] as Color).darkened(0.45), 0.92), 8, 10, 1)
 	var l := Label.new()
 	l.text = p["name"]
-	l.add_theme_font_size_override("font_size", 22)
-	l.add_theme_color_override("font_color", Color(0.96, 0.99, 0.98))
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	l.add_theme_constant_override("outline_size", 4)
-	h.add_child(l)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if bool(p.get("custom_name", false)) else Node.AUTO_TRANSLATE_MODE_INHERIT
+	l.add_theme_font_size_override("font_size", 21)
+	l.add_theme_color_override("font_color", Color(0.98, 1.0, 0.98))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("outline_size", 3)
+	plate.add_child(l)
+	if right:
+		nr.add_child(plate)
+		nr.add_child(badge)
+	else:
+		nr.add_child(badge)
+		nr.add_child(plate)
+	info.add_child(nr)
+	# 하트 줄
+	var hr := HBoxContainer.new()
+	hr.alignment = align
+	hr.add_theme_constant_override("separation", 1)
+	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 코인 · 방패 · 가방 줄
+	var cr := HBoxContainer.new()
+	cr.alignment = align
+	cr.add_theme_constant_override("separation", 6)
+	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in _stat_keys():
 		if k == "hearts":
-			# 체력바: 하트 칸 HEARTS_MAX 개 (남은 만큼 빨갛게, 잃은 칸은 어둡게 비움)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 1)
-			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			for q in Rules.HEARTS_MAX:
 				var hi := TextureRect.new()
 				hi.texture = HEART_TEX
 				hi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				hi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				hi.custom_minimum_size = Vector2(24, 24)
-				hi.pivot_offset = Vector2(12, 12)
-				row.add_child(hi)
-			h.add_child(row)
-			p["heart_row"] = row
+				hi.custom_minimum_size = Vector2(26, 26)
+				hi.pivot_offset = Vector2(13, 13)
+				hr.add_child(hi)
+			p["heart_row"] = hr
 			continue
+		var pill := _pill(Color(0, 0, 0, 0.32), 10, 8, 0)
+		var ph := HBoxContainer.new()
+		ph.add_theme_constant_override("separation", 5)
+		pill.add_child(ph)
 		var ic := TextureRect.new()
 		ic.texture = _stat_tex(k)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.custom_minimum_size = Vector2(26, 26)
+		ic.custom_minimum_size = Vector2(24, 24)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(ic)
+		ph.add_child(ic)
 		var n := Label.new()
 		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		n.add_theme_font_size_override("font_size", 22)
+		n.add_theme_font_size_override("font_size", 23)
 		n.add_theme_color_override("font_color", GOLD)
 		n.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 		n.add_theme_constant_override("outline_size", 4)
-		n.custom_minimum_size = Vector2(28, 0)
-		h.add_child(n)
+		n.custom_minimum_size = Vector2(26, 0)
+		ph.add_child(n)
+		cr.add_child(pill)
 		p[k + "_label"] = n
+	if hr.get_child_count() > 0:
+		var hp_pill := _pill(Color(0, 0, 0, 0.32), 10, 6, 2)
+		hp_pill.size_flags_horizontal = Control.SIZE_SHRINK_END if right else Control.SIZE_SHRINK_BEGIN
+		hp_pill.add_child(hr)
+		info.add_child(hp_pill)
+	info.add_child(cr)
 	# 방패 (생존전: 있을 때만 보임)
 	var sh := TextureRect.new()
 	sh.texture = SHIELD_TEX
@@ -880,7 +946,7 @@ func _make_chip(p: Dictionary) -> PanelContainer:
 	sh.custom_minimum_size = Vector2(26, 26)
 	sh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh.visible = false
-	h.add_child(sh)
+	cr.add_child(sh)
 	p["shield_icon"] = sh
 	# 가방 (들고 있는 아이템 사진 · 최대 3)
 	var bag := HBoxContainer.new()
@@ -894,10 +960,105 @@ func _make_chip(p: Dictionary) -> PanelContainer:
 		it.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		it.visible = false
 		bag.add_child(it)
-	h.add_child(bag)
+	cr.add_child(bag)
 	p["bag_box"] = bag
+	# 오른쪽 모서리는 얼굴이 바깥(오른쪽)에 오게
+	if right:
+		h.add_child(info)
+		h.add_child(face)
+	else:
+		h.add_child(face)
+		h.add_child(info)
 	_refresh_chip(p)
 	return chip
+
+
+## 말 얼굴 사진: 내 말(색 · 꾸미기 그대로)의 머리를 작은 화면에 따로 찍어 동그란 판 위에 띄움
+const FACE_PX := 88
+func _portrait(p: Dictionary) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(FACE_PX, FACE_PX)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var disc := Panel.new()
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ds := StyleBoxFlat.new()
+	var pc: Color = p["color"]
+	ds.bg_color = pc.darkened(0.55).lerp(Color(0.02, 0.1, 0.12), 0.35)
+	ds.border_color = BRASS
+	ds.set_border_width_all(3)
+	ds.anti_aliasing = true
+	ds.set_corner_radius_all(FACE_PX / 2)
+	disc.add_theme_stylebox_override("panel", ds)
+	holder.add_child(disc)
+	disc.position = Vector2(0, 0)
+	disc.size = Vector2(FACE_PX, FACE_PX)
+	# 안쪽 고리 (내 색)
+	var ring := Panel.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color(0, 0, 0, 0)
+	rs.border_color = pc.lightened(0.15)
+	rs.set_border_width_all(2)
+	rs.set_corner_radius_all(FACE_PX / 2 - 5)
+	rs.anti_aliasing = true
+	ring.add_theme_stylebox_override("panel", rs)
+	holder.add_child(ring)
+	ring.position = Vector2(5, 5)
+	ring.size = Vector2(FACE_PX - 10, FACE_PX - 10)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(FACE_PX * 2, FACE_PX * 2)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	holder.add_child(vp)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_CLEAR_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.75, 0.85, 0.9)
+	e.ambient_light_energy = 0.55
+	env.environment = e
+	vp.add_child(env)
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-30, 25, 0)
+	key.light_energy = 1.25
+	vp.add_child(key)
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-15, 200, 0)
+	rim.light_energy = 0.6
+	rim.light_color = Color(0.6, 0.9, 1.0)
+	vp.add_child(rim)
+	var pawn := Pawn3D.new()
+	pawn.color = p["color"]
+	pawn.look = p.get("look", {})
+	pawn.rotation.y = 0.35 if int(p.get("slot", 0)) % 2 == 0 else -0.35   # 살짝 비스듬히 (화면 안쪽을 봄)
+	vp.add_child(pawn)
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	cam.position = Vector3(0, 0.9, 1.05)
+	vp.add_child(cam)
+	cam.look_at(Vector3(0, 0.83, 0))
+	var tr_ := TextureRect.new()
+	tr_.texture = vp.get_texture()
+	tr_.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	holder.add_child(tr_)
+	# 머리가 판 위로 살짝 튀어나오게 (모자까지 보이게)
+	tr_.position = Vector2(-8, -14)
+	tr_.size = Vector2(FACE_PX + 16, FACE_PX + 16)
+	p["face_vp"] = vp
+	# 한 번 찍고 나면 멈춤 (꾸미기가 바뀌면 다시 찍음)
+	_freeze_face.call_deferred(vp)
+	return holder
+
+
+func _freeze_face(vp: SubViewport) -> void:
+	for k in 3:
+		await get_tree().process_frame
+	if is_instance_valid(vp):
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _refresh_chip(p: Dictionary) -> void:

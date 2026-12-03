@@ -140,6 +140,7 @@ var _join_status: Label
 var _join_btn: Button
 var _cz_pawn
 var _cz_color_name: Label
+var _cz_name: LineEdit
 var _cz_swatches: Array[Button] = []
 var _cz_tab := 0
 var _cz_tab_buttons: Array[Button] = []
@@ -598,7 +599,10 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 		view_kind = "empty_view"
 	match view_kind:
 		"host", "friend":
-			if mine:
+			if GameState.nick(i) != "":
+				name_l.text = GameState.nick(i)
+				name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			elif mine:
 				name_l.text = "You"
 			elif kind == "host":
 				name_l.text = "Host"
@@ -1157,12 +1161,35 @@ func _build_customize_page(parent: Control) -> Control:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 10)
 	card.add_child(cv)
-	var who := Label.new()
-	who.text = "You"
-	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	who.add_theme_font_override("font", _spaced_font)
-	who.add_theme_font_size_override("font_size", 34)
-	cv.add_child(who)
+	# 내 이름: 눌러서 바로 고침 (최대 12 글자 · 비우면 "You")
+	_cz_name = LineEdit.new()
+	_cz_name.placeholder_text = tr("Type your name")
+	_cz_name.max_length = GameState.NICK_MAX
+	_cz_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cz_name.custom_minimum_size = Vector2(0, 62)
+	_cz_name.add_theme_font_override("font", _spaced_font)
+	_cz_name.add_theme_font_size_override("font_size", 32)
+	_cz_name.add_theme_color_override("font_color", PEARL)
+	_cz_name.add_theme_color_override("font_placeholder_color", Color(PEARL, 0.4))
+	_cz_name.add_theme_color_override("caret_color", AQUA)
+	var nb := _glass_box(Color(0.0, 0.08, 0.08, 0.55), Color(AQUA, 0.35), 2, 16)
+	nb.content_margin_left = 16
+	nb.content_margin_right = 16
+	_cz_name.add_theme_stylebox_override("normal", nb)
+	var nbf := _glass_box(Color(0.0, 0.1, 0.1, 0.7), Color(AQUA, 0.85), 2, 16)
+	nbf.content_margin_left = 16
+	nbf.content_margin_right = 16
+	_cz_name.add_theme_stylebox_override("focus", nbf)
+	_cz_name.text_changed.connect(_on_name_changed)
+	_cz_name.text_submitted.connect(func(_t: String) -> void: _cz_name.release_focus())
+	_cz_name.focus_exited.connect(_on_name_done)
+	cv.add_child(_cz_name)
+	var name_hint := Label.new()
+	name_hint.text = "Click to change your name"
+	name_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_hint.add_theme_font_size_override("font_size", 16)
+	name_hint.add_theme_color_override("font_color", TEXT_DIM)
+	cv.add_child(name_hint)
 	_cz_pawn = LobbyPawn.new()
 	_cz_pawn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_cz_pawn.custom_minimum_size = Vector2(0, 420)
@@ -1352,8 +1379,30 @@ func _select_cz_tab(i: int) -> void:
 		tb.add_theme_color_override("font_color", PEARL if on else Color(PEARL, 0.6))
 
 
+## 이름 고치는 중: 바로 내 자리에 반영
+func _on_name_changed(t: String) -> void:
+	var me := GameState.my_slot
+	var n := GameState.clean_nick(t)
+	if n == "":
+		GameState.players[me].erase("nick")
+	else:
+		GameState.players[me]["nick"] = n
+
+
+## 이름 다 고침: 저장 + 방이면 다른 사람에게도
+func _on_name_done() -> void:
+	Settings.nickname = GameState.nick(GameState.my_slot)
+	Settings.save_settings()
+	if not GameState.my_profile.is_empty() and Net.is_guest():
+		GameState.my_profile["nick"] = Settings.nickname
+	_net_profile_changed()
+	_refresh_lobby()
+
+
 func _refresh_customize() -> void:
 	var me := GameState.my_slot
+	if _cz_name and not _cz_name.has_focus():
+		_cz_name.text = GameState.nick(me)
 	var mine := int(GameState.players[me].get("color", 0))
 	var my_col: Color = GameState.PALETTE[mine]
 	var my_look := GameState.look(me)
@@ -2415,6 +2464,8 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 						for c in GameState.COSMETIC_CATEGORIES:
 							if prof.has(c):
 								np[c] = String(prof[c])
+						if prof.has("nick"):
+							np["nick"] = GameState.clean_nick(String(prof["nick"]))
 						GameState.players[i] = np
 				_refresh_lobby()
 				if _current == "customize":

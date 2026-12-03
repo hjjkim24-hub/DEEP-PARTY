@@ -29,6 +29,7 @@ var resolution := Vector2i(1920, 1080)
 var max_fps := 0
 var vsync := true
 var language := "en"
+var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
 
 func _ready() -> void:
@@ -52,6 +53,7 @@ func load_settings() -> void:
 	max_fps = cfg.get_value("video", "max_fps", max_fps)
 	vsync = cfg.get_value("video", "vsync", vsync)
 	language = cfg.get_value("general", "language", language)
+	nickname = String(cfg.get_value("general", "nickname", nickname))
 
 
 func save_settings() -> void:
@@ -64,6 +66,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "max_fps", max_fps)
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("general", "language", language)
+	cfg.set_value("general", "nickname", nickname)
 	cfg.save(SAVE_PATH)
 
 

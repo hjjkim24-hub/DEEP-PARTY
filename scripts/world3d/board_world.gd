@@ -130,6 +130,7 @@ var kraken_scale := 10.0
 const CORAL_TIDY := [Color(0.88, 0.5, 0.44), Color(0.9, 0.64, 0.42), Color(0.45, 0.7, 0.66), Color(0.84, 0.77, 0.62)]
 var tile_size := TILE           ## 칸 한 변 길이 (맵마다 다를 수 있음)
 var tidy := false               ## 깔끔한 판: 잔소품 · 받침 장식 줄임
+var link_w := 1.0               ## 칸 사이 길(돌길 · 계단 · 다리) 폭 배율
 var kraken_awake_y := 15.0     ## 깨어났을 때 몸 높이 (맵마다 크기에 맞춤)
 var half_w := 28.0            ## 판 가로 반
 var half_d := 24.0            ## 판 세로 반
@@ -180,6 +181,7 @@ func _ready() -> void:
 	kraken_awake_y = float(cfg.get("kraken_awake_y", KRAKEN_AWAKE_Y))
 	tidy = bool(cfg.get("tidy", false))
 	tile_size = float(cfg.get("tile", TILE))
+	link_w = float(cfg.get("link_w", 1.0))
 	half_w = cfg["half"].x
 	half_d = cfg["half"].y
 	spacing = cfg["spacing"]
@@ -865,7 +867,7 @@ func _path_mask() -> ImageTexture:
 					var q := Vector2((px + 0.5) / PX - half_w, (py + 0.5) / PX - half_d)
 					var t := clampf((q - a2).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
 					var d := (q - a2).distance_to(ab * t)
-					var v := int(255.0 * smoothstep(1.6 * rf, 0.7 * rf, d))
+					var v := int(255.0 * smoothstep(1.6 * rf * link_w, 0.7 * rf * link_w, d))
 					var k := (py * w + px) * 2
 					if v > data[k]:
 						data[k] = v
@@ -1057,7 +1059,7 @@ func _connectors() -> void:
 					var ramp := lerpf(a.y, b.y, f)
 					var low := minf(ramp, top) - 0.45
 					var hgt := top - low
-					var w := 1.55 + _rng.randf_range(-0.06, 0.06)
+					var w := 1.55 * link_w + _rng.randf_range(-0.06, 0.06)
 					var sb := bas.rotated(Vector3.UP, _rng.randf_range(-0.03, 0.03))
 					_mi(_rbox(Vector3(w, hgt, glen / n + 0.04), 0.05), step_ms[s % step_ms.size()], Vector3(pos.x, low + hgt * 0.5, pos.z), sb)
 					if _rng.randf() < 0.25:
@@ -1067,12 +1069,12 @@ func _connectors() -> void:
 					var slope_len := Vector3(gap.x, dy, gap.z).length()
 					var pitch := -atan2(dy, glen)
 					for sd: float in [-1.0, 1.0]:
-						var cpos := mid + bas.x * sd * 0.9 + Vector3(0, (a.y + b.y) * 0.5 - mid.y + TILE_H * 0.3, 0)
+						var cpos := mid + bas.x * sd * 0.9 * link_w + Vector3(0, (a.y + b.y) * 0.5 - mid.y + TILE_H * 0.3, 0)
 						_mi(_rbox(Vector3(0.28, 0.42, slope_len - 0.1), 0.08), curb_m, cpos, bas * Basis(Vector3(1, 0, 0), pitch))
 				# 높은 계단 아래위에는 작은 돌 등불
 				if absf(dy) > 1.2:
 					for e: float in [0.12, 0.88]:
-						var lp: Vector3 = p0.lerp(p1, e) + bas.x * 1.3
+						var lp: Vector3 = p0.lerp(p1, e) + bas.x * 1.3 * link_w
 						var gy := ground_height(lp.x, lp.z)
 						# 돌 등불: 받침 · 기둥 · 불 놓는 단 · 네 기둥 사이 불빛 · 지붕
 						var lst := _smat(Color(0.56, 0.55, 0.5), "stone", 0.0, 0.5)
@@ -1166,16 +1168,16 @@ func _bridge(p0: Vector3, p1: Vector3, bas: Basis, glen: float, _wood: Material,
 	var span := (top1 - top0).length()
 	var mid := (top0 + top1) * 0.5
 	for sd: float in [-0.5, 0.5]:
-		_mi(_rbox(Vector3(0.16, 0.18, span + 0.3), 0.03), beam, mid + bas.x * sd + Vector3(0, -0.12, 0), pb)
+		_mi(_rbox(Vector3(0.16, 0.18, span + 0.3), 0.03), beam, mid + bas.x * sd * link_w + Vector3(0, -0.12, 0), pb)
 	# 널: 가로로 긴 두툼한 널빤지를 틈을 조금씩 두고 촘촘히 (길이 · 두께 · 각도가 조금씩 다름)
 	var n := maxi(3, int(round(span / 0.34)))
 	for k in n:
 		var f := (float(k) + 0.5) / n
 		var pos := top0.lerp(top1, f) + bas.x * _rng.randf_range(-0.03, 0.03)
-		var pw := 1.62 + _rng.randf_range(-0.09, 0.09)
+		var pw := 1.62 * link_w + _rng.randf_range(-0.09, 0.09)
 		_mi(_rbox(Vector3(pw, 0.09, span / n * 0.9), 0.025), wd if k % 3 != 1 else wd2, pos + Vector3(0, _rng.randf_range(0.0, 0.012), 0),
 			pb * Basis(Vector3.UP, _rng.randf_range(-0.035, 0.035)))
-	for sd: float in [-0.84, 0.84]:
+	for sd: float in [-0.84 * link_w, 0.84 * link_w]:
 		var tops := []
 		for e: float in [0.0, 1.0]:
 			var q := top0.lerp(top1, e) + bas.x * sd + bas.z * (0.1 if e < 0.5 else -0.1)
@@ -1277,6 +1279,8 @@ func _landmarks() -> void:
 				_village(lm["at"])
 			"lighthouse":
 				_lighthouse(lm["at"])
+			"coral_spire":
+				_coral_spire(lm["at"])
 			"colossus":
 				_colossus(lm["at"])
 			"hand":
@@ -1290,7 +1294,7 @@ func _landmarks() -> void:
 			"anchor":
 				_anchor(lm["at"])
 			"cargo":
-				_cargo(lm["at"])
+				_cargo(lm["at"], float(lm.get("spread", 3.0)))
 			"obelisk":
 				_obelisk(lm["at"])
 
@@ -2503,6 +2507,88 @@ func _torus_mesh(ring_r: float, tube_r: float) -> TorusMesh:
 	return t
 
 
+## 거대한 산호 첨탑: 바위 기둥이 비틀리며 솟고, 층마다 산호 가지 · 접시 산호 · 관해면이 붙고 끝마다 빛나는 폴립
+func _coral_spire(at: Vector2) -> void:
+	var p := _find_free(at.x, at.y, 3.4, 1.5)
+	if p.x == INF:
+		return
+	var root := Node3D.new()
+	root.position = p + Vector3(0, -0.3, 0)
+	add_child(root)
+	var rock := _rock_mat(1)
+	var rock2 := _rock_mat(2)
+	# 밑동 바위들
+	for k in 7:
+		var a := k * TAU / 7.0 + _rng.randf_range(-0.3, 0.3)
+		_rock(p + Vector3(cos(a) * 2.6, -0.4, sin(a) * 2.6), _rng.randf_range(0.9, 1.5))
+	# 비틀린 바위 기둥 (층마다 조금씩 어긋나며 가늘어짐) + 옆으로 갈라진 작은 기둥 하나
+	var h := 0.0
+	var r := 2.4
+	var off := Vector3.ZERO
+	var ledges := []
+	for k in 8:
+		var seg := 1.3 + _rng.randf_range(-0.15, 0.2)
+		var nr := r * 0.85
+		_mi(_cyl(nr, r, seg, 14), rock if k % 2 == 0 else rock2, off + Vector3(0, h + seg * 0.5, 0),
+			Basis(Vector3.UP, k * 0.7) * Basis(Vector3(1, 0, 0), _rng.randf_range(-0.06, 0.06)), root)
+		ledges.append([off + Vector3(0, h + seg, 0), nr])
+		h += seg * 0.92
+		r = nr
+		off += Vector3(_rng.randf_range(-0.22, 0.22), 0, _rng.randf_range(-0.22, 0.22))
+	var bh := 0.0
+	var br := 1.1
+	for k in 4:
+		var seg := 1.1
+		_mi(_cyl(br * 0.82, br, seg, 10), rock2, Vector3(2.1, bh + seg * 0.5, 0.8), Basis(Vector3(0, 0, 1), -0.18), root)
+		bh += seg * 0.9
+		br *= 0.82
+	var cols := [Color(1.0, 0.45, 0.4), Color(1.0, 0.62, 0.3), Color(0.8, 0.45, 1.0), Color(1.0, 0.4, 0.66), Color(0.4, 0.88, 0.82), Color(1.0, 0.85, 0.4)]
+	# 꼭대기 산호 왕관 · 곁기둥 꼭대기
+	var top: Vector3 = (ledges[ledges.size() - 1][0] as Vector3)
+	_coral(root.position + top, cols[0], 1.8)
+	_coral(root.position + top + Vector3(0.5, -0.4, 0.3), cols[3], 1.3)
+	_coral(root.position + top + Vector3(-0.4, -0.5, -0.3), cols[5], 1.1)
+	_coral(root.position + Vector3(2.35, bh, 0.8), cols[2], 1.1)
+	# 층마다 세 방향: 산호 가지 · 접시 산호 · 관해면, 그리고 빛나는 폴립
+	var glow := _glow_mat(Color(0.5, 1.0, 0.9), 2.6)
+	var plate := _smat(Color(0.95, 0.72, 0.45), "coral")
+	var sponge := _smat(Color(0.62, 0.36, 0.86), "coral")
+	var sponge2 := _smat(Color(1.0, 0.55, 0.35), "coral")
+	for k in range(0, ledges.size() - 1):
+		var lc: Vector3 = ledges[k][0]
+		var lr := float(ledges[k][1])
+		var a0 := k * 2.1
+		for m in 3:
+			var a := a0 + m * TAU / 3.0 + _rng.randf_range(-0.3, 0.3)
+			var side := Vector3(cos(a), 0, sin(a))
+			var tang := Vector3(-side.z, 0, side.x)
+			match (k + m) % 3:
+				0:
+					_coral(root.position + lc + side * lr * 0.9 - Vector3(0, 0.35, 0), cols[(k + m) % cols.size()], _rng.randf_range(0.8, 1.2))
+				1:
+					for q in 3:
+						var pp := lc + side * (lr + 0.45 + q * 0.12) + Vector3(0, -0.25 - q * 0.3, 0) + tang * (q - 1) * 0.45
+						_mi(_cyl(0.8 - q * 0.12, 0.72 - q * 0.12, 0.09, 16), plate, pp, Basis(tang.normalized(), -0.12), root)
+				_:
+					for q in 5:
+						var th := _rng.randf_range(0.6, 1.2)
+						var pp := lc + side * (lr * 0.85) + tang * _rng.randf_range(-0.4, 0.4) + Vector3(0, th * 0.5 - 0.2, 0)
+						_mi(_cyl(0.14, 0.12, th, 10), sponge if q % 2 == 0 else sponge2, pp, Basis(tang.normalized(), _rng.randf_range(-0.4, 0.4)), root)
+			# 빛나는 폴립
+			var gp := lc + side.rotated(Vector3.UP, 0.9) * lr * 1.0 + Vector3(0, -0.5, 0)
+			var orb := SphereMesh.new()
+			orb.radius = 0.12
+			orb.height = 0.24
+			_mi(orb, glow, gp, Basis(), root)
+	var gl := OmniLight3D.new()
+	gl.light_color = Color(0.45, 1.0, 0.85)
+	gl.light_energy = 1.6
+	gl.omni_range = 8.0
+	gl.position = Vector3(0, h * 0.6, 0)
+	root.add_child(gl)
+	_block(Vector2(p.x, p.z), 4.0)
+
+
 ## 모래에 반쯤 묻힌 거대한 석상 머리 (눈이 에메랄드로 빛남)
 func _colossus(at: Vector2) -> void:
 	var p := _find_free(at.x, at.y, 3.6, 1.5)
@@ -2714,13 +2800,13 @@ func _anchor(at: Vector2) -> void:
 
 
 ## 가라앉은 화물: 대포 · 나무통 · 상자
-func _cargo(at: Vector2) -> void:
+func _cargo(at: Vector2, spread := 3.0) -> void:
 	var wood := _smat(Color(0.5, 0.34, 0.2), "wood")
 	var dark := _smat(Color(0.3, 0.2, 0.12), "wood")
 	var iron := _smat(Color(0.2, 0.2, 0.22), "iron", 0.0, 0.3)
 	var band := _mat(Color(0.35, 0.33, 0.3), 0.5, 0.6)
 	for k in 3:
-		var cp := _find_free(at.x + _rng.randfn(0.0, 3.0), at.y + _rng.randfn(0.0, 3.0), 1.3, 1.0)
+		var cp := _find_free(at.x + _rng.randfn(0.0, spread), at.y + _rng.randfn(0.0, spread), 1.3, spread / 3.0)
 		if cp.x == INF:
 			continue
 		var b := Basis(Vector3.UP, _rng.randf() * TAU)
@@ -2731,7 +2817,7 @@ func _cargo(at: Vector2) -> void:
 			_mi(_cyl(0.32, 0.32, 0.1, 12), dark, cp + Vector3(0, 0.3, 0) + b * Vector3(sd * 0.55, 0, -0.2), b * Basis(Vector3(0, 0, 1), PI / 2))
 		_block(Vector2(cp.x, cp.z), 1.6)
 	for k in 8:
-		var bp := _find_free(at.x + _rng.randfn(0.0, 3.5), at.y + _rng.randfn(0.0, 3.5), 0.6, 1.0)
+		var bp := _find_free(at.x + _rng.randfn(0.0, spread * 1.15), at.y + _rng.randfn(0.0, spread * 1.15), 0.6, spread / 3.0)
 		if bp.x == INF:
 			continue
 		if k % 3 == 0:
@@ -3227,6 +3313,77 @@ func _inner_garden() -> void:
 			_multi(grass_meshes[i], gm, grass[i])
 
 
+## 작은 자연물 화단: [가운데, 반지름, 개수] — 짧은 해초 덤불 + 조개 · 불가사리 + 작은 산호 · 말미잘 · 돌 (말보다 낮게)
+func _garden_beds() -> void:
+	var beds: Array = cfg.get("garden_beds", [])
+	if beds.is_empty():
+		return
+	var grass_meshes := [ReefKit.grass_clump_mesh(_rng, 6, 0.55), ReefKit.grass_clump_mesh(_rng, 8, 0.42)]
+	var gm := ShaderMaterial.new()
+	gm.shader = SeagrassShader
+	var grass := [[], []]
+	var vm := StandardMaterial3D.new()
+	vm.vertex_color_use_as_albedo = true
+	vm.roughness = 0.5
+	var shells := [[], []]
+	var stars := [[], []]
+	var shell_cols := [Color(0.99, 0.92, 0.82), Color(1.0, 0.76, 0.66), Color(0.98, 0.7, 0.78), Color(0.95, 0.85, 0.6)]
+	var star_cols := [Color(1.0, 0.5, 0.25), Color(1.0, 0.42, 0.55), Color(0.62, 0.42, 0.95), Color(1.0, 0.78, 0.3)]
+	for bed: Array in beds:
+		var c: Vector2 = bed[0]
+		var rad := float(bed[1])
+		var n := int(bed[2])
+		var ok := func(x: float, z: float, r: float) -> bool:
+			return _path_dist(x, z) >= 2.2 and _free_spot(x, z, r)
+		# 해초 덤불 (가운데 쪽에 촘촘히)
+		for q in n * 5:
+			var x := c.x + _rng.randfn(0.0, rad * 0.7)
+			var z := c.y + _rng.randfn(0.0, rad * 0.7)
+			if not ok.call(x, z, 0.05):
+				continue
+			var sc := _rng.randf_range(0.55, 1.0)
+			grass[_rng.randi() % 2].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, ground_height(x, z) - 0.02, z)))
+		# 조개 · 불가사리 (둘레까지 흩어짐)
+		for q in n * 2:
+			var x := c.x + _rng.randfn(0.0, rad)
+			var z := c.y + _rng.randfn(0.0, rad)
+			if not ok.call(x, z, 0.05):
+				continue
+			var b := Basis(Vector3.UP, _rng.randf() * TAU)
+			if q % 3 == 0:
+				stars[0].append(Transform3D(b.scaled(Vector3.ONE * _rng.randf_range(0.2, 0.32)), Vector3(x, ground_height(x, z) + 0.01, z)))
+				stars[1].append(star_cols[_rng.randi() % star_cols.size()])
+			else:
+				shells[0].append(Transform3D(b.scaled(Vector3.ONE * _rng.randf_range(0.18, 0.3)), Vector3(x, ground_height(x, z) + 0.01, z)))
+				shells[1].append(shell_cols[_rng.randi() % shell_cols.size()])
+		# 작은 산호 · 말미잘 · 돌 몇 개
+		for k in n:
+			var x := c.x + _rng.randfn(0.0, rad * 0.6)
+			var z := c.y + _rng.randfn(0.0, rad * 0.6)
+			if not ok.call(x, z, 0.35):
+				continue
+			var p := Vector3(x, ground_height(x, z), z)
+			var col: Color = CORAL_TIDY[_rng.randi() % CORAL_TIDY.size()]
+			match k % 4:
+				0:
+					_coral(p, col, _rng.randf_range(0.22, 0.3))
+				1:
+					_anemone(p, col)
+				2:
+					_brain(p, col.lerp(Color(0.9, 0.84, 0.68), 0.4), _rng.randf_range(0.5, 0.7))
+				_:
+					var rr := _rng.randf_range(0.25, 0.42)
+					_rock(Vector3(p.x, p.y - rr * 0.25, p.z), rr)
+			_block(Vector2(p.x, p.z), 0.4)
+	for i in 2:
+		if grass[i].size() > 0:
+			_multi(grass_meshes[i], gm, grass[i])
+	if shells[0].size() > 0:
+		_multi(ReefKit.shell_mesh(), vm, shells[0], shells[1])
+	if stars[0].size() > 0:
+		_multi(ReefKit.starfish_mesh(), vm, stars[0], stars[1])
+
+
 ## 바닥에 흩어진 불가사리·조개·자갈
 func _scatter() -> void:
 	var star_cols := [Color(1.0, 0.5, 0.25), Color(1.0, 0.42, 0.55), Color(0.62, 0.42, 0.95), Color(1.0, 0.78, 0.3)]
@@ -3368,6 +3525,7 @@ func _decor() -> void:
 			_block(Vector2(ap.x, ap.z), 0.9)
 	if bool(cfg.get("inner_garden", false)):
 		_inner_garden()
+	_garden_beds()
 	# 산호 무리
 	for z in cfg.get("decor_zones", []):
 		var c: Vector2 = z[0]
