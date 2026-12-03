@@ -809,6 +809,9 @@ func _run() -> void:
 		return
 	# auction: 경매 (내가 직접 걸기) → 진주 조개 → 경매 특수 아이템 5 가지 쓰기
 	if "auction" in _want:
+		if OS.get_environment("QS_LANG") != "":
+			Settings.language = OS.get_environment("QS_LANG")
+			Settings.apply_language()
 		GameState.debug_autoplay = false
 		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
 		GameState.selected_board = "sunken_island"
@@ -837,14 +840,20 @@ func _run() -> void:
 			await ga2._auction(me2)
 			done[0] = true
 		run.call()
-		await get_tree().create_timer(2.6).timeout
+		await get_tree().create_timer(3.6).timeout
 		ga2._auc_amount = 14
+		await get_tree().create_timer(0.2).timeout
 		await _shot("au_01_bid")
 		ga2._auc_bid = 14
-		await get_tree().create_timer(2.6).timeout
-		await _shot("au_02_reveal")
-		await get_tree().create_timer(1.0).timeout
-		await _shot("au_03_sold")
+		await get_tree().create_timer(0.9).timeout
+		await _shot("au_02_sealed")
+		await get_tree().create_timer(3.0).timeout
+		await _shot("au_03_reveal")
+		var t_end := Time.get_ticks_msec() + 150000
+		while not String(ga2.shot_hint).begins_with("72") and Time.get_ticks_msec() < t_end:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.2).timeout
+		await _shot("au_04_sold")
 		while not done[0]:
 			await get_tree().process_frame
 		# 진주 조개: 몇 라운드 자란 뒤 열기
@@ -855,14 +864,14 @@ func _run() -> void:
 		var pt := int(pts[0])
 		ga2._move_camera((w2.spaces[pt]["pos"] as Vector3), 1.2, 0.01)
 		await get_tree().create_timer(1.2).timeout
-		await _shot("au_04_pearl_tile")
+		await _shot("au_05_pearl_tile")
 		me2["tile"] = pt
 		(me2["node"] as Node3D).position = ga2._spot_on(pt, me2)
 		var pr := func() -> void:
 			await ga2._pearl(me2)
 		pr.call()
 		await get_tree().create_timer(1.4).timeout
-		await _shot("au_05_pearl_open")
+		await _shot("au_06_pearl_open")
 		await get_tree().create_timer(2.0).timeout
 		# 특수 아이템 5 가지 (자동으로 고르게)
 		GameState.debug_autoplay = true
