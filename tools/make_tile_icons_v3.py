@@ -1,4 +1,4 @@
-"""칸 그림 v3 (2026-12-03): 상점 = 물약병 + 작은 방패, 전기뱀장어 = 번개, 크라켄 보물상자 = 열린 상자에서 나오는 촉수.
+"""칸 그림 v3 (2026-12-03): 상점 = 달러 기호 ($), 전기뱀장어 = 번개, 크라켄 보물상자 = 열린 상자에서 나오는 촉수.
 
     python make_tile_icons_v3.py  →  ../textures/tiles/icon_shop.png · icon_eel.png · icon_kraken_chest.png
 """
@@ -23,31 +23,12 @@ def make(name, draw_fn):
 
 
 def shop(d, w):
-    u = w / 256.0
-    # 둥근 물약병 (왼쪽 가운데)
-    cx, cy, R = 108 * u, 150 * u, 66 * u
-    d.ellipse([cx - R, cy - R, cx + R, cy + R], fill=255)
-    d.rounded_rectangle([cx - 22 * u, 52 * u, cx + 22 * u, 100 * u], 6 * u, fill=255)       # 목
-    d.rounded_rectangle([cx - 30 * u, 34 * u, cx + 30 * u, 56 * u], 8 * u, fill=255)       # 코르크
-    d.rectangle([cx - 30 * u, 55 * u, cx + 30 * u, 61 * u], fill=0)                        # 코르크 틈
-    # 물약 물결선 + 반짝임 · 거품 (파낸 홈)
-    pts = [(cx - R * 0.86 + k * 4 * u, cy - 6 * u + math.sin(k * 0.32) * 7 * u) for k in range(int(R * 1.72 / (4 * u)) + 1)]
-    d.line(pts, fill=0, width=int(9 * u))
-    d.arc([cx - R * 0.72, cy - R * 0.72, cx + R * 0.72, cy + R * 0.72], 200, 250, fill=0, width=int(10 * u))
-    for bx, by, br in [(cx + 14 * u, cy + 26 * u, 9 * u), (cx - 18 * u, cy + 40 * u, 6 * u), (cx + 30 * u, cy + 6 * u, 5 * u)]:
-        d.ellipse([bx - br, by - br, bx + br, by + br], fill=0)
-    # 작은 방패 (오른쪽 아래, 물약병과 틈을 두고 겹침)
-    sx, sy, sw, sh = 186 * u, 168 * u, 50 * u, 62 * u
-
-    def shield(grow, col):
-        g = grow
-        top = sy - sh * 0.55 - g
-        d.polygon([(sx - sw - g, top), (sx + sw + g, top), (sx + sw + g, sy + sh * 0.05),
-                   (sx, sy + sh + g * 1.4), (sx - sw - g, sy + sh * 0.05)], fill=col)
-    shield(13 * u, 0)
-    shield(0, 255)
-    d.line([(sx, sy - sh * 0.4), (sx, sy + sh * 0.7)], fill=0, width=int(9 * u))
-    d.line([(sx - sw * 0.72, sy - sh * 0.05), (sx + sw * 0.72, sy - sh * 0.05)], fill=0, width=int(9 * u))
+    # 상점: 굵은 달러 기호 ($)
+    from PIL import ImageFont
+    f = ImageFont.truetype(os.path.join(os.path.dirname(HERE), "fonts", "Poppins-Bold.ttf"), int(w * 0.86))
+    bb = d.textbbox((0, 0), "$", font=f)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    d.text(((w - tw) / 2 - bb[0], (w - th) / 2 - bb[1]), "$", font=f, fill=255)
 
 
 def bolt(d, w):
