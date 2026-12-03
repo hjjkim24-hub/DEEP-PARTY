@@ -13,6 +13,7 @@ uniform sampler2D det_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float icon_scale = 0.62;
 uniform float caustics = 1.0;   // 물속 빛 무늬 (하늘 위 배에서는 0)
 uniform float weather = 1.0;    // 물때 · 이끼 · 따개비 정도 (배 위는 적게)
+uniform float paint_amt = 1.0;  // 안료 칠 (일반 칸은 0: 칠 안 된 돌판)
 // 대각선으로 반씩 나뉜 칸 (크라켄의 보물상자: 왼쪽 위 = tile_color · icon_tex, 오른쪽 아래 = tile_color2 · icon_tex2)
 uniform bool split = false;
 uniform vec4 tile_color2 : source_color = vec4(0.1, 0.3, 0.22, 1.0);
@@ -111,22 +112,19 @@ void fragment() {
 	vec3 stone = vec3(0.52, 0.5, 0.46) * (0.5 + 0.85 * lum) * (0.82 + 0.3 * blot);
 	// 안료: 돌결이 비쳐 보이고, 닳은 곳(가장자리 · 얼룩)은 벗겨져 돌이 드러남
 	vec3 pig = mix(tile_color.rgb, tile_color2.rgb, sd);
-	// 물에 오래 잠겨 바랜 안료: 채도가 빠지고 돌빛이 섞임 · 돌결이 비침
-	pig = mix(pig, vec3(dot(pig, vec3(0.3, 0.55, 0.15))), 0.22);
-	pig = mix(pig, stone, 0.18) * (0.62 + 0.6 * lum);
-	pig = mix(pig, pig * vec3(0.9, 0.94, 0.88), blot * 0.6);
+	// 안료: 칸 종류가 한눈에 읽히게 진하게 · 돌결만 살짝 비침 (닳은 곳은 가장자리 쪽에만)
+	pig = pig * (0.8 + 0.32 * lum);
+	pig = mix(pig, pig * vec3(0.92, 0.95, 0.9), blot * 0.35);
 	float flake = fbm(wp * 2.6 + 5.0) * 0.7 + noise(wp * 11.0) * 0.3;
-	float paint = smoothstep(0.26, 0.42, flake + 0.14 - smoothstep(0.5, 1.0, edge) * 0.55);
+	float paint = smoothstep(0.26, 0.42, flake + 0.42 - smoothstep(0.82, 1.0, edge) * 0.6) * paint_amt;
 	vec3 c = mix(stone, pig, paint);
 	// 새긴 그림: 조개 회반죽 (조금 누렇고 군데군데 빠져 홈 바닥이 보임)
 	vec3 ink = mix(ink_color.rgb, ink_color2.rgb, sd);
-	ink = mix(ink, vec3(0.9, 0.86, 0.76), 0.25) * (0.82 + 0.18 * noise(wp * 23.0));
-	float chip = step(0.82, noise(wp * 14.0 + 3.0));
-	vec3 groove = stone * 0.45;
-	vec3 inlay = mix(ink, groove, chip * 0.8);
-	// 홈 둘레에 낀 때 (그림 바깥쪽 흐릿한 띠)
-	float halo = clamp(icon_a(uv, 3.5) * 1.6 - ic, 0.0, 1.0);
-	c *= 1.0 - 0.35 * halo;
+	ink = mix(ink, vec3(0.95, 0.93, 0.86), 0.12) * (0.92 + 0.08 * noise(wp * 23.0));
+	vec3 inlay = ink;
+	// 그림 둘레 짙은 테두리 (어느 칸 색 위에서도 그림이 또렷하게)
+	float halo = clamp(icon_a(uv, 3.2) * 2.6 - ic, 0.0, 1.0);
+	c = mix(c, c * 0.32, halo * 0.85);
 	c = mix(c, inlay, ic);
 	// 청동 상감: 녹청이 고르지 않게 슬고, 닳은 모서리는 청동빛
 	float pat = smoothstep(0.35, 0.7, fbm(wp * 5.0 + 9.0));
@@ -135,12 +133,12 @@ void fragment() {
 	vec3 metal = mix(bronze, verd, pat * 0.85);
 	c = mix(c, metal, b);
 	// 모래 · 펄: 가장자리와 홈 둘레, 큰 얼룩 따라
-	float grit = smoothstep(0.5, 0.82, fbm(wp * 3.1 + 40.0) * 0.65 + smoothstep(0.7, 1.0, edge) * 0.45 + halo * 0.35);
-	grit *= 1.0 - 0.7 * ic;
+	float grit = smoothstep(0.5, 0.82, fbm(wp * 3.1 + 40.0) * 0.4 + smoothstep(0.78, 1.0, edge) * 0.6);
+	grit *= (1.0 - ic) * (1.0 - halo) * mix(1.0, 0.35, paint);
 	vec3 sand = vec3(0.66, 0.62, 0.5) * (0.85 + 0.3 * noise(wp * 40.0));
 	c = mix(c, sand, grit * 0.6);
 	// 이끼 얼룩 (가장자리 쪽 초록 기운)
-	float moss = smoothstep(0.55, 0.85, fbm(wp * 1.7 + 70.0) + smoothstep(0.75, 1.0, edge) * 0.35) * weather;
+	float moss = smoothstep(0.55, 0.85, fbm(wp * 1.7 + 70.0) * 0.7 + smoothstep(0.8, 1.0, edge) * 0.45) * weather * (1.0 - ic);
 	c = mix(c, c * vec3(0.62, 0.82, 0.6), moss * 0.55 * (1.0 - b));
 	// 작은 따개비 (가장자리 근처에만, 하얀 점 + 가운데 구멍)
 	vec2 cell = floor(wp * 9.0);
@@ -153,7 +151,7 @@ void fragment() {
 	c = mix(c, vec3(0.2, 0.18, 0.15), hole);
 	// 가는 금 (일부 구역에만) + 가장자리로 갈수록 어두운 때
 	float cd = crack_d(wp * 1.7 + 4.0);
-	float crack = (1.0 - smoothstep(0.0, 0.022, cd)) * step(0.58, noise(wp * 0.8 + 2.0)) * (1.0 - b);
+	float crack = (1.0 - smoothstep(0.0, 0.022, cd)) * step(0.58, noise(wp * 0.8 + 2.0)) * (1.0 - b) * (1.0 - ic) * (1.0 - 0.6 * paint);
 	c *= 1.0 - 0.45 * crack;
 	c *= mix(1.0, 0.7, smoothstep(0.72, 1.0, edge));
 	ALBEDO = c;
@@ -174,5 +172,7 @@ void fragment() {
 	ROUGHNESS = mix(ROUGHNESS, 0.95, grit * 0.7);
 	SPECULAR = 0.45;
 	float t = TIME * 0.5;
-	EMISSION = vec3(0.35, 0.62, 0.52) * (caustic(wpos.xz * 0.35, t) + 0.6 * caustic(wpos.xz * 0.6 + 3.1, t * 1.3)) * 0.18 * caustics;
+	EMISSION = vec3(0.35, 0.62, 0.52) * (caustic(wpos.xz * 0.35, t) + 0.6 * caustic(wpos.xz * 0.6 + 3.1, t * 1.3)) * 0.12 * caustics;
+	// 물속에서도 칸 색 · 그림이 읽히게 안료와 그림이 아주 살짝 스스로 빛남
+	EMISSION += pig * paint * 0.1 + inlay * ic * 0.16;
 }

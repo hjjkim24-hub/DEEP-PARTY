@@ -83,7 +83,7 @@ const TILE_COLORS := {
 	"kraken_chest": Color(0.96, 0.72, 0.2),
 	"cannon": Color(0.3, 0.33, 0.4),
 	"harpoon": Color(0.6, 0.17, 0.15),
-	"eel": Color(0.86, 0.7, 0.12),
+	"eel": Color(0.5, 0.8, 0.12),
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -924,7 +924,9 @@ func _tile_top_mat(kind: String, on_ship_: bool = false) -> ShaderMaterial:
 	m.set_shader_parameter("ink_color", INK_COLORS[kind])
 	m.set_shader_parameter("icon_tex", _mip_tex(ICONS[kind]))
 	m.set_shader_parameter("border_tex", _mip_tex(BORDER_TEX))
-	m.set_shader_parameter("icon_scale", 0.8 if kind == "start" else 0.62)
+	m.set_shader_parameter("icon_scale", 0.8 if kind == "start" else 0.72)
+	if kind in ["plain", "junction", "start"]:
+		m.set_shader_parameter("paint_amt", 0.0)    # 일반 · 갈림길: 칠 안 된 돌판 (색 칸이 도드라지게)
 	m.set_shader_parameter("det_tex", _mip_tex(StoneAlbedo))
 	m.set_shader_parameter("det_nrm", _mip_tex(StoneNormal))
 	if kind == "kraken_chest":

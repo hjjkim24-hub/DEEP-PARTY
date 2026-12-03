@@ -1501,6 +1501,8 @@ func _run() -> void:
 		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
+			"tiles":   # 칸 가까이 (칸 종류가 잘 읽히는지)
+				g._cinematic(Vector3(2.0, 17.0, 22.0), Vector3(2.0, 0.0, 5.0), 1.0, 0.01)
 			"outer":   # 판 바깥 볼거리까지 다 보이게 높이서
 				g._cinematic(Vector3(0, 78.0, 48.0), Vector3(0, -2.0, -6.0), 1.0, 0.01)
 			"map":
