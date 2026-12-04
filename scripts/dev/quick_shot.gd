@@ -1019,6 +1019,39 @@ func _run() -> void:
 		print("FX done")
 		get_tree().quit(0)
 		return
+	# teamhelp: 2:2 팀원 돕기 · 아군 덫
+	if "teamhelp" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.TEAM_2V2
+		GameState.selected_board = "sunken_island"
+		GameState.players[0]["team"] = "A"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2, "team": "B"}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5, "team": "A"}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 8, "team": "B"}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gt: Node = null
+		while gt == null or not ("hold_loop" in gt):
+			await get_tree().process_frame
+			gt = get_tree().current_scene
+		gt.hold_loop = true
+		while not gt._intro_done:
+			await get_tree().process_frame
+		var me: Dictionary = gt._my_pawn()
+		var mate: Dictionary = gt._mate(me)
+		print("TEAM me=%s mate slot=%s team=%s others=%s" % [me["team"], mate.get("slot"), mate.get("team"), gt._others(me).map(func(q: Dictionary) -> int: return int(q["slot"]))])
+		me["hearts"] = 3
+		mate["hearts"] = 1
+		me["items"] = ["potion"]
+		print("TEAM can_help=", gt._can_help(me), " cpu_help=", gt._cpu_help(me))
+		await gt._do_help(me, "heart")
+		print("TEAM after heart me=%d mate=%d helped=%s can=%s" % [me["hearts"], mate["hearts"], me.has("helped"), gt._can_help(me)])
+		me.erase("helped")
+		await gt._do_help(me, "item:0")
+		print("TEAM after item me=%s mate=%s" % [me["items"], mate["items"]])
+		gt._traps[5] = int(mate["slot"])
+		print("TEAM mate trap hits me=", gt._trap_hits(5, me), " enemy hits=", gt._trap_hits(5, gt._others(me)[0]))
+		get_tree().quit(0)
+		return
 	# mgdeck: 미니게임 카드 더미 (겹침 없이 도는지)
 	if "mgdeck" in _want:
 		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL

@@ -28,6 +28,12 @@ const MG_MAP := {
 	"tilting_raft": "mg_tentacle_tug",
 	"cargo_haul": "mg_ink_paint",
 	"beach_dig": "mg_c",
+	"quick_draw": "mg_cannon_volley",   ## Heroic Adventure
+	"captains_orders": "mg_d",
+	"count_critters": "mg_chest_shuffle",
+	"rum_pour": "mg_ink_paint",
+	"row_race": "mg_f",
+	"sea_shanty": "mg_e",                ## 소개 화면 동안만 (게임이 시작되면 직접 만든 뱃노래로 바꿈)
 }
 const MG_PITCH := 1.04         ## 미니게임 음악은 살짝 빠르게
 const HURRY_PITCH := 1.12      ## 끝나기 10 초 전부터 더 빠르게 (두근두근)

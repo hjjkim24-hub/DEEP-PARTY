@@ -17,12 +17,19 @@ const LIST := {
 	"tilting_raft": preload("res://scripts/minigames/tilting_raft.gd"),
 	"cargo_haul": preload("res://scripts/minigames/cargo_haul.gd"),
 	"beach_dig": preload("res://scripts/minigames/beach_dig.gd"),
+	"quick_draw": preload("res://scripts/minigames/quick_draw.gd"),
+	"captains_orders": preload("res://scripts/minigames/captains_orders.gd"),
+	"count_critters": preload("res://scripts/minigames/count_critters.gd"),
+	"rum_pour": preload("res://scripts/minigames/rum_pour.gd"),
+	"row_race": preload("res://scripts/minigames/row_race.gd"),
+	"sea_shanty": preload("res://scripts/minigames/sea_shanty.gd"),
 }
 const NAMES := {
 	"tentacle_dodge": "TentacleDodge", "cannon_volley": "CannonVolley",
 	"treasure_dive": "TreasureDive", "chest_shuffle": "ChestShuffle",
 	"tentacle_tug": "TentacleTug", "powder_keg": "PowderKeg", "ink_paint": "InkPaint", "clam_snatch": "ClamSnatch",
 	"slippery_deck": "SlipperyDeck", "mast_climb": "MastClimb", "water_cannon": "WaterCannon", "tilting_raft": "TiltingRaft", "cargo_haul": "CargoHaul", "beach_dig": "BeachDig",
+	"quick_draw": "QuickDraw", "captains_orders": "CaptainsOrders", "count_critters": "CountCritters", "rum_pour": "RumPour", "row_race": "RowRace", "sea_shanty": "SeaShanty",
 }
 
 

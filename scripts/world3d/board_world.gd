@@ -2239,6 +2239,14 @@ func _pose_coil(c: Dictionary, t: float) -> void:
 	m.set_shader_parameter("tipback", GRIP_POSE["tipback"] * g - squeeze * 0.06 * g)
 	m.set_shader_parameter("wave", 0.25 * (1.0 - g))
 	m.set_shader_parameter("wtime", t * 0.25 + ph)
+	# 솟아오르는 동안: 곧게 뻗지 않고 둥글게 말렸다 풀렸다 하며 흐물흐물 꿈틀
+	var w: float = c.get("w", 0.0)
+	m.set_shader_parameter("wiggle", 0.42 * w)
+	m.set_shader_parameter("wig_t", t * 4.2 + ph * 2.0)
+	m.set_shader_parameter("sway", 1.4 * w)
+	if w > 0.0:
+		m.set_shader_parameter("curl", lerpf(0.15, GRIP_POSE["curl"], g) + w * (1.1 + 0.35 * sin(t * 1.6 + ph)))
+		m.set_shader_parameter("pitch", lerpf(sin(t * 0.6 + ph) * 0.12, GRIP_POSE["pitch"], g) + w * sin(t * 1.9 + ph) * 0.3)
 
 
 ## 가장자리가 부드럽게 사라지는 둥근 점 (입자가 네모로 보이지 않게)
@@ -2308,15 +2316,19 @@ func kraken_awaken() -> void:
 		g.tween_method(func(v: float) -> void: kraken_body_mat.set_shader_parameter("glow", v), 0.0, 0.8, 1.2)
 		g.tween_method(func(v: float) -> void: kraken_body_mat.set_shader_parameter("glow", v), 0.8, 0.0, 1.6)
 	var up := create_tween().set_parallel(true)
-	up.tween_property(kraken_root, "position:y", kraken_awake_y, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	# 촉수들이 판 바깥에서 곧게 솟구쳤다가 → 테두리를 넘어 판을 콱 움켜쥠
+	up.tween_property(kraken_root, "position:y", kraken_awake_y, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	# 촉수들이 판 바깥에서 꿈틀거리며 (반쯤만) 솟아올랐다가 → 테두리를 넘어 판을 콱 움켜쥠
 	for k in kraken_coils.size():
 		var c: Dictionary = kraken_coils[k]
 		var root: Node3D = c["tn"]["root"]
-		up.tween_property(root, "position:y", float(c["y"]), 2.0).set_delay(0.3 + k * 0.12).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+		c["w"] = 1.0
+		var half_y: float = float(c["y"]) - GRIP_LEN * 0.4 * (float(c["y"]) / -GRIP_DEPTH)
+		up.tween_property(root, "position:y", half_y, 1.3).set_delay(0.15 + k * 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		var grab := create_tween()
-		grab.tween_interval(3.2 + k * 0.1)
-		grab.tween_method(func(v: float) -> void: c["g"] = v, 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		grab.tween_interval(2.1 + k * 0.08)
+		grab.tween_method(func(v: float) -> void: c["g"] = v, 0.0, 1.0, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		grab.parallel().tween_method(func(v: float) -> void: c["w"] = v, 1.0, 0.0, 0.42)
+		grab.parallel().tween_property(root, "position:y", float(c["y"]), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		grab.tween_callback(func() -> void:
 			_dust(c["hit"], 1.6)
 			_impact_ring(c["hit"]))

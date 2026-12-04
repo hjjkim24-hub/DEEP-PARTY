@@ -122,27 +122,27 @@ func _kraken_wakes() -> void:
 	_follow = null
 	var lair := world.kraken_root.position
 	# 보드 음악을 끊고 웅장하고 어두운 등장 음악 (처음엔 물속처럼 먹먹하다가 포효에 맞춰 터짐)
-	await Audio.stop_music(0.8)
+	await Audio.stop_music(0.4)
 	Audio.play_music(0.0, "kraken_wake")
 	# 판 북쪽 끝에서 올려다보는 연출: 깊은 곳에서 거대한 머리와 눈이 솟아오름
 	var eye := world.kraken_eye_pos()
-	_move_camera(Vector3(lair.x, 6.0, -world.half_d + 2.0), 3.0, 1.6)
-	_cinematic(Vector3(eye.x - 16.0, 20.0, -world.half_d + 46.0), eye + Vector3(0, 2.0, -6.0), 1.0, 1.6)
-	await get_tree().create_timer(1.6, false).timeout
+	_move_camera(Vector3(lair.x, 6.0, -world.half_d + 2.0), 3.0, 1.1)
+	_cinematic(Vector3(eye.x - 16.0, 20.0, -world.half_d + 46.0), eye + Vector3(0, 2.0, -6.0), 1.0, 1.1)
+	await get_tree().create_timer(1.0, false).timeout
 	Audio.play("kraken_rumble")
-	_shake_camera(0.25, 1.2)
+	_shake_camera(0.25, 1.0)
 	world.kraken_awaken()
-	await get_tree().create_timer(1.6, false).timeout
+	await get_tree().create_timer(1.1, false).timeout
 	Audio.play("roar")
 	_shake_camera(0.6, 0.8)
 	# 촉수들이 판을 콱 움켜쥠
-	await get_tree().create_timer(2.05, false).timeout
+	await get_tree().create_timer(1.45, false).timeout
 	Audio.play("kraken_rumble")
 	Audio.play("kraken_slam")
 	_shake_camera(0.9, 0.9)
-	await get_tree().create_timer(1.6, false).timeout
+	await get_tree().create_timer(1.0, false).timeout
 	shot_hint = "34_kraken_awakens"
-	await _banner(tr("THE KRAKEN AWAKENS!"), "", 1.8)
+	await _banner(tr("THE KRAKEN AWAKENS!"), "", 1.3)
 	# 연출 카메라에서 판 전체 보기로 (크라켄이 판을 움켜쥔 모습이 한눈에), 그다음 첫 차례로
 	_move_camera(world.overview, world.overview_zoom, 0.01)
 	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 1.6)

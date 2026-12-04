@@ -24,7 +24,8 @@ const GOLD := Color("ffcf4a")
 var title := "MINIGAME"
 var how_to := ""
 var goal := "Highest score wins!"   ## 소개 화면에 보일 목표 한 줄
-var controls := "MOUSE"          ## "MOUSE" 또는 "KEYBOARD"
+var controls := "MOUSE"          ## "MOUSE" 또는 "KEYBOARD" (· "ROWS" = 아래 control_rows 대로)
+var control_rows: Array = []      ## controls == "ROWS": [[키 목록 또는 ["MOUSE"], 설명], ...]
 var duration := 20.0
 var show_timer := true           ## 시간 제한이 없는 게임은 false
 var players: Array = []          ## 보드의 말 정보 (name, color, cpu, slot)

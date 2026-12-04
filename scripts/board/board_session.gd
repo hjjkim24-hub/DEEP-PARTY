@@ -217,7 +217,7 @@ func _setup_pawns() -> void:
 		if OS.is_debug_build() and OS.get_environment("BOARD_TEST_ITEMS") != "":
 			d["items"] = Array(OS.get_environment("BOARD_TEST_ITEMS").split(","))
 		d["alive"] = true
-		d["team"] = ("A" if int(d["slot"]) < 2 else "B") if _team_mode() else ""
+		d["team"] = GameState.team_of(int(d["slot"])) if _team_mode() else ""
 	var spots: Array = world.start_spots(list.size())
 	for i in list.size():
 		var d: Dictionary = list[i]
@@ -614,6 +614,17 @@ func _build_ui() -> void:
 	_item_btn.pressed.connect(func() -> void:
 		if _awaiting_roll and not _turn_pawn.is_empty():
 			_open_bag(_turn_pawn))
+	# [팀원 돕기] (2:2): 하트 1개나 아이템 하나를 팀원에게 (한 차례에 한 번)
+	_help_btn = _glass_button("HELP TEAMMATE")
+	_help_btn.custom_minimum_size = Vector2(250, 60)
+	_help_btn.visible = false
+	root.add_child(_help_btn)
+	_help_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
+	_help_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_help_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_help_btn.pressed.connect(func() -> void:
+		if _awaiting_roll and not _turn_pawn.is_empty():
+			_open_help(_turn_pawn))
 	_steps_label = _outlined_label("", 64)
 	_steps_label.visible = false
 	root.add_child(_steps_label)
@@ -1170,6 +1181,11 @@ func _update_play_ui() -> void:
 		_item_btn.visible = _awaiting_roll and not _bag_open
 		_item_btn.disabled = n_items == 0
 		_item_btn.text = tr("USE ITEM") + " (%d)" % n_items
+	if _help_btn:
+		var can_help := _awaiting_roll and not _bag_open and not _turn_pawn.is_empty() and _can_help(_turn_pawn)
+		_help_btn.visible = can_help
+		# 아이템 버튼 왼쪽에 나란히
+		_help_btn.position.x = _item_btn.position.x - _help_btn.size.x - 20.0
 	if _steps_label.visible and not _turn_pawn.is_empty():
 		var wp: Vector3 = (_turn_pawn["node"] as Node3D).position + Vector3(0, 3.0, 0)
 		if not _camera.is_position_behind(wp):
@@ -1196,6 +1212,7 @@ func _update_play_ui() -> void:
 ## 한 사람 차례: 주사위 → 이동(갈림길 고르기) → 칸에 멈춤. 칸 효과는 _tile_effect 로 따로.
 ## rig > 0 이면 그 숫자가 나오고, forced = {칸: 다음 칸} 이면 갈림길에서 그쪽만 고를 수 있음 (튜토리얼용)
 func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
+	p.erase("helped")
 	_turn_pawn = p
 	_landed = false
 	_dice_hit = false
@@ -1212,6 +1229,10 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	if _is_remote(p):
 		while true:
 			var d = await _get_dec(p)
+			if typeof(d) == TYPE_STRING and String(d).begins_with("help:"):
+				await _do_help(p, String(d).substr(5))
+				await _back_to_dice(p)
+				continue
 			if typeof(d) == TYPE_STRING and String(d).begins_with("item:"):
 				if await _use_item(p, int(String(d).substr(5))):
 					_dice.hide_dice()
@@ -1223,6 +1244,13 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_dice_hit = true
 	elif _is_auto(p):
 		await get_tree().create_timer(1.0, false).timeout
+		var hk := _use_aux(p)
+		var hh := _cpu_help(p)
+		_rng = hk
+		if hh != "":
+			_put_dec(p, "help:" + hh)
+			await _do_help(p, hh)
+			await _back_to_dice(p)
 		while true:
 			var keep := _use_aux(p)
 			var k := _cpu_pick_item(p)
@@ -1239,8 +1267,17 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_put_dec(p, "roll")
 	else:
 		_item_req = -1
+		_help_req = ""
 		_awaiting_roll = true
 		while not _dice_hit:
+			if _help_req != "":
+				var h := _help_req
+				_help_req = ""
+				_awaiting_roll = false
+				_put_dec(p, "help:" + h)
+				await _do_help(p, h)
+				await _back_to_dice(p)
+				_awaiting_roll = true
 			if _item_req >= 0:
 				var k := _item_req
 				_item_req = -1
@@ -1325,6 +1362,8 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 # ── 아이템 (상점에서 사서 가방에) ──────────────────────────────
 var _item_req := -1          ## 가방 창에서 [사용] 을 누른 아이템 번호 (내 차례 주사위 전)
 var _item_btn: Button
+var _help_btn: Button
+var _help_req := ""      ## 내 화면에서 고른 팀원 돕기 ("heart" / "item:k")
 var _bag_open := false
 
 
@@ -1387,7 +1426,7 @@ func _cpu_pick_item(p: Dictionary) -> int:
 				return k
 			"conch":
 				for t in _traps:
-					if int(_traps[t]) != int(p["slot"]):
+					if _trap_hits(int(t), p):
 						return k
 			"dice":
 				if _rng.randf() < 0.5:
@@ -1519,7 +1558,7 @@ func _item_pop(p: Dictionary, id: String) -> void:
 func _conch(p: Dictionary) -> void:
 	var found := []
 	for t in _traps:
-		if int(_traps[t]) != int(p["slot"]):
+		if _trap_hits(int(t), p):
 			found.append(int(t))
 	Audio.play("aura")
 	if found.is_empty():
@@ -2057,7 +2096,7 @@ func _spawn_trophy() -> void:
 # ── 칸 효과 ──────────────────────────────────────────────────
 func _tile_effect(p: Dictionary) -> void:
 	var tile: int = p["tile"]
-	if _traps.has(tile) and int(_traps[tile]) != int(p["slot"]):
+	if _traps.has(tile) and _trap_hits(tile, p):
 		await _spring_trap(p, tile)
 		return
 	if _tile_mods.get(tile, "") == "urchin":
@@ -3278,6 +3317,161 @@ func _hook_snatch(p: Dictionary, target: Dictionary, loot: Node3D) -> void:
 	Audio.play("coins")
 
 
+# ── 2:2 팀원 돕기 ────────────────────────────────────────────
+func _mate(p: Dictionary) -> Dictionary:
+	if String(p.get("team", "")) == "":
+		return {}
+	for q in _pawns:
+		if q != p and q["team"] == p["team"] and bool(q.get("alive", true)):
+			return q
+	return {}
+
+
+func _can_give_heart(p: Dictionary, m: Dictionary) -> bool:
+	return survival() and int(p["hearts"]) >= 2 and int(m["hearts"]) < Rules.HEARTS_MAX
+
+
+func _can_give_item(p: Dictionary, m: Dictionary) -> bool:
+	return not (p.get("items", []) as Array).is_empty() and (m.get("items", []) as Array).size() < Rules.BAG_SIZE
+
+
+func _can_help(p: Dictionary) -> bool:
+	if p.has("helped"):
+		return false
+	var m := _mate(p)
+	if m.is_empty():
+		return false
+	return _can_give_heart(p, m) or _can_give_item(p, m)
+
+
+## CPU: 팀원이 하트 1 개면 하트를, 팀원 가방이 비고 내 가방에 물약이 있으면 물약을
+func _cpu_help(p: Dictionary) -> String:
+	if not _can_help(p):
+		return ""
+	var m := _mate(p)
+	if _can_give_heart(p, m) and int(m["hearts"]) <= 1 and int(p["hearts"]) >= 3:
+		return "heart"
+	if _can_give_item(p, m) and int(m["hearts"]) <= 1:
+		var items: Array = p["items"]
+		for k in items.size():
+			if String(items[k]) in ["potion", "mermaid_tear", "shield"]:
+				return "item:%d" % k
+	return ""
+
+
+## 팀원 돕기 창: 하트 주기 / 가방 아이템 하나 주기
+func _open_help(p: Dictionary) -> void:
+	if _bag_open:
+		return
+	var m := _mate(p)
+	if m.is_empty():
+		return
+	_bag_open = true
+	var dim := _modal_dim()
+	var panel := _modal_panel(dim, Color(AQUA, 0.8))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	panel.add_child(v)
+	var title := _outlined_label(tr("HELP TEAMMATE"), 36)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", AQUA)
+	v.add_child(title)
+	var sub := Label.new()
+	sub.text = tr("Give %s a heart or one of your items (once per turn).") % m["name"]
+	sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 19)
+	v.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var done := func(req: String) -> void:
+		_help_req = req
+		_bag_open = false
+		dim.queue_free()
+	var hb := _glass_button(tr("GIVE 1 HEART"))
+	hb.custom_minimum_size = Vector2(220, 90)
+	hb.icon = HEART_TEX
+	hb.expand_icon = false
+	hb.disabled = not _can_give_heart(p, m)
+	hb.pressed.connect(done.bind("heart"))
+	row.add_child(hb)
+	var items: Array = p.get("items", [])
+	for k in items.size():
+		var id := String(items[k])
+		var ib := Button.new()
+		ib.custom_minimum_size = Vector2(90, 90)
+		ib.icon = ITEM_TEX.get(id, COIN_TEX)
+		ib.expand_icon = true
+		ib.tooltip_text = tr(String(Rules.ITEMS[id]["title"]))
+		ib.disabled = not _can_give_item(p, m)
+		ib.pressed.connect(done.bind("item:%d" % k))
+		row.add_child(ib)
+	var close := _glass_button("CLOSE")
+	close.custom_minimum_size = Vector2(180, 56)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.set_meta("sfx", "back")
+	close.pressed.connect(func() -> void:
+		_bag_open = false
+		dim.queue_free())
+	v.add_child(close)
+	_show_modal(panel)
+
+
+## 팀원 돕기 실행 (모두 같게): 하트 · 아이템이 팀원에게 날아감
+func _do_help(p: Dictionary, req: String) -> void:
+	var m := _mate(p)
+	if m.is_empty():
+		return
+	p["helped"] = true
+	var a := (p["node"] as Node3D).position + Vector3(0, 1.2, 0)
+	var b := (m["node"] as Node3D).position + Vector3(0, 1.2, 0)
+	await _two_shot(a, b, 0.6)
+	var gift: Node3D
+	if req == "heart":
+		if not _can_give_heart(p, m):
+			return
+		p["hearts"] = int(p["hearts"]) - 1
+		_refresh_chip(p)
+		_pop(p["chip"])
+		var sp := Sprite3D.new()
+		sp.texture = HEART_TEX
+		sp.pixel_size = 0.008
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.no_depth_test = true
+		gift = sp
+	elif req.begins_with("item:"):
+		var k := int(req.substr(5))
+		var items: Array = p.get("items", [])
+		if k < 0 or k >= items.size() or not _can_give_item(p, m):
+			return
+		var id := String(items[k])
+		items.remove_at(k)
+		(m["items"] as Array).append(id)
+		_refresh_chip(p)
+		gift = ItemModels.make(id)
+		gift.scale = Vector3.ONE * 0.45
+	else:
+		return
+	add_child(gift)
+	Audio.play("whoosh")
+	var t := create_tween()
+	t.tween_method(func(f: float) -> void: gift.position = a.lerp(b, f) + Vector3(0, sin(f * PI) * 1.6, 0), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	await t.finished
+	gift.queue_free()
+	if req == "heart":
+		_heart_fx(m, 1)
+		await _heal(m, 1)
+	else:
+		_refresh_chip(m)
+		_pop(m["chip"])
+		Audio.play("equip")
+	shot_hint = "71_help"
+	await get_tree().create_timer(0.6, false).timeout
+	await _end_cine(0.4)
+
+
 ## 하트 0: 촉수가 휘감아 바닷속으로 끌고 감 (게임이 덮어써서 승패 판정)
 func _eliminate(p: Dictionary) -> void:
 	if OS.is_debug_build() and OS.get_environment("COIN_STATS") != "":
@@ -3794,6 +3988,18 @@ func _card_label(text: String, fs: int, col: Color, font: Font, outline: int) ->
 	l.add_theme_constant_override("outline_size", outline)
 	l.add_theme_color_override("font_outline_color", Color(0.98, 0.93, 0.8))
 	return l
+
+
+## 이 덫에 p 가 걸리는지: 놓은 사람 본인과 (2:2 면) 같은 팀은 안 걸림
+func _trap_hits(t: int, p: Dictionary) -> bool:
+	var owner_slot := int(_traps[t])
+	if owner_slot == int(p["slot"]):
+		return false
+	if String(p["team"]) != "":
+		for q in _pawns:
+			if int(q["slot"]) == owner_slot and q["team"] == p["team"]:
+				return false
+	return true
 
 
 func _others(p: Dictionary) -> Array:

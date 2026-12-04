@@ -75,6 +75,9 @@ func _ready() -> void:
 		if a == "--intro-layout":
 			var il: Node = load("res://scripts/dev/intro_layout.gd").new()
 			get_tree().root.add_child.call_deferred(il)
+		if a.begins_with("--trailer="):
+			var tr_n: Node = load("res://scripts/dev/trailer_rec.gd").new()
+			get_tree().root.add_child.call_deferred(tr_n)
 		if a.begins_with("--record-preview="):
 			var rp: Node = load("res://scripts/dev/record_preview.gd").new()
 			get_tree().root.add_child.call_deferred(rp)

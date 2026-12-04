@@ -87,9 +87,25 @@ static func clean_nick(t: String) -> String:
 
 
 ## 내 말 꾸미기 (색 + 아이템 + 이름)만 꺼냄
+## 2:2 팀 ("A" / "B"). 대기화면에서 자유롭게 바꿈 (안 정했으면 1·2P = A, 3·4P = B)
+func team_of(slot: int) -> String:
+	var t := String(players[slot].get("team", ""))
+	if t == "A" or t == "B":
+		return t
+	return "A" if slot < 2 else "B"
+
+
+func team_count(t: String) -> int:
+	var n := 0
+	for i in MAX_PLAYERS:
+		if not players[i].is_empty() and team_of(i) == t:
+			n += 1
+	return n
+
+
 func profile(slot: int) -> Dictionary:
 	var p: Dictionary = players[slot]
-	var out := {"color": int(p.get("color", 0))}
+	var out := {"color": int(p.get("color", 0)), "team": team_of(slot)}
 	if nick(slot) != "":
 		out["nick"] = nick(slot)
 	for c in COSMETIC_CATEGORIES:
@@ -172,7 +188,7 @@ func filled_count() -> int:
 ## 시작할 수 있는지: 개인전·협동은 2명 이상, 2:2 팀전은 4명 모두
 func can_start() -> bool:
 	if selected_mode == Mode.TEAM_2V2:
-		return filled_count() == MAX_PLAYERS
+		return filled_count() == MAX_PLAYERS and team_count("A") == 2 and team_count("B") == 2
 	return filled_count() >= 2
 
 

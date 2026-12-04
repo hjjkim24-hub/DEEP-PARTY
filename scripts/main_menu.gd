@@ -99,8 +99,8 @@ const MENU_ITEMS := [
 
 ## mode 값은 GameState.Mode 와 같아요 (0 개인전, 1 팀전, 2 협동)
 const MODE_CARDS := [
-	{"mode": 0, "title": "FREE-FOR-ALL", "desc": "Dodge the kraken's tentacles.\nLast one standing wins!"},
 	{"mode": 1, "title": "2 VS 2", "desc": "Survive the kraken in pairs.\nThe last team standing wins!"},
+	{"mode": 0, "title": "FREE-FOR-ALL", "desc": "A brand-new board and rules\nare on the way!", "locked": true},
 	{"mode": 2, "title": "CO-OP", "desc": "All four work together\nto clear every minigame!"},
 ]
 
@@ -499,15 +499,28 @@ func _refresh_lobby() -> void:
 		c.queue_free()
 	var team := GameState.selected_mode == GameState.Mode.TEAM_2V2
 	var cpu_no := 0
+	# CPU 번호는 자리 순서대로, 화면은 2:2 면 팀 A 다음 팀 B 순서로 (팀은 대기화면에서 자유롭게 바꿈)
+	var cpu_nos := {}
 	for i in GameState.MAX_PLAYERS:
-		var p: Dictionary = GameState.players[i]
-		if p.get("kind", "") == "cpu":
+		if GameState.players[i].get("kind", "") == "cpu":
 			cpu_no += 1
-		if team and i == 2:
+			cpu_nos[i] = cpu_no
+	var order := range(GameState.MAX_PLAYERS)
+	if team:
+		order = []
+		for t in ["A", "B"]:
+			for i in GameState.MAX_PLAYERS:
+				if GameState.team_of(i) == t:
+					order.append(i)
+	var prev_team := ""
+	for i in order:
+		var p: Dictionary = GameState.players[i]
+		if team and prev_team != "" and GameState.team_of(i) != prev_team:
 			var team_gap := Control.new()
 			team_gap.custom_minimum_size = Vector2(24, 0)
 			_lobby_slots.add_child(team_gap)
-		_lobby_slots.add_child(_make_slot(i, p, cpu_no, team))
+		prev_team = GameState.team_of(i)
+		_lobby_slots.add_child(_make_slot(i, p, int(cpu_nos.get(i, 0)), team))
 	_lobby_start.disabled = not GameState.can_start() or Net.is_guest()
 	_lobby_invite_btn.visible = not Net.is_guest()
 	_lobby_invite_btn.disabled = false
@@ -518,13 +531,26 @@ func _refresh_lobby() -> void:
 		_lobby_hint.text = "Waiting for the host to start…"
 	elif GameState.can_start():
 		_lobby_hint.text = "Ready to start!"
-	elif team:
+	elif team and GameState.filled_count() < GameState.MAX_PLAYERS:
 		_lobby_hint.text = "2 VS 2 needs all four seats filled."
+	elif team:
+		_lobby_hint.text = "Each team needs exactly 2 players. Click a TEAM tag to switch."
 	else:
 		_lobby_hint.text = "Add at least one more player to start."
 
 
 ## 세로로 긴 플레이어 카드 (말을 크게 보여줌)
+## 2:2 팀 바꾸기 (A ↔ B)
+func _lobby_switch_team(i: int) -> void:
+	if GameState.players[i].is_empty():
+		return
+	GameState.players[i]["team"] = "B" if GameState.team_of(i) == "A" else "A"
+	Audio.play("toggle_on")
+	if i == GameState.my_slot and Net.is_guest():
+		_net_profile_changed()
+	_refresh_lobby()
+
+
 func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContainer:
 	var kind: String = p.get("kind", "")
 	var filled := kind != ""
@@ -560,9 +586,36 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 	badge.add_theme_stylebox_override("normal", bs)
 	top.add_child(badge)
 	if team:
-		var tl := _caption("TEAM A" if i < 2 else "TEAM B")
-		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		top.add_child(tl)
+		# 팀 표시를 누르면 반대 팀으로 (방장은 누구든, 손님은 내 자리만)
+		var tname := GameState.team_of(i)
+		var can := filled and (i == GameState.my_slot or not Net.is_guest())
+		var tb := Button.new()
+		tb.text = ("TEAM %s" % tname) + ("  ⇄" if can else "")
+		tb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tb.add_theme_font_size_override("font_size", 18)
+		var tcol := Color("ff8a7a") if tname == "A" else Color("7ac8ff")
+		for st_name in ["normal", "hover", "pressed", "disabled"]:
+			var st := StyleBoxFlat.new()
+			st.bg_color = Color(tcol, 0.28 if st_name != "hover" else 0.45)
+			st.border_color = Color(tcol, 0.9)
+			st.set_border_width_all(2)
+			st.set_corner_radius_all(14)
+			st.content_margin_left = 14
+			st.content_margin_right = 14
+			st.content_margin_top = 6
+			st.content_margin_bottom = 6
+			tb.add_theme_stylebox_override(st_name, st)
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+			tb.add_theme_color_override(k, PEARL)
+		tb.disabled = not can
+		tb.set_meta("tut", "team_%d" % i)
+		if can:
+			tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			tb.tooltip_text = tr("Click to switch team")
+			tb.pressed.connect(_lobby_switch_team.bind(i))
+		top.add_child(tb)
 
 	# 가운데: 큰 말
 	var pawn = LobbyPawn.new()
@@ -1007,14 +1060,16 @@ func _on_tutorial_skipped() -> void:
 func _tut_make_startable() -> void:
 	if GameState.can_start():
 		return
-	if GameState.selected_mode != GameState.Mode.FREE_FOR_ALL:
-		GameState.set_mode(GameState.Mode.FREE_FOR_ALL)
+	if GameState.selected_mode != GameState.Mode.TEAM_2V2:
+		GameState.set_mode(GameState.Mode.TEAM_2V2)
 		_lobby_mode_label.text = GameState.get_mode_name()
 	for i in range(1, GameState.MAX_PLAYERS):
-		if GameState.can_start():
-			break
 		if GameState.players[i].is_empty():
 			_lobby_add_cpu(i)
+	# 팀이 2:2 가 아니면 처음 팀(1·2P / 3·4P)으로
+	if not GameState.can_start():
+		for i in GameState.MAX_PLAYERS:
+			GameState.players[i].erase("team")
 	_refresh_lobby()
 
 
@@ -1039,11 +1094,11 @@ func _tutorial_steps() -> Array:
 			"auto": func() -> void: _on_menu_pressed("play", _main_buttons[0]),
 		},
 		{
-			"text": "FREE-FOR-ALL: everyone plays for themselves. Only one player takes the crown!",
+			"text": "2 VS 2: team up in pairs. You win or lose together with your teammate!",
 			"target": func() -> Control: return _mode_buttons[0],
 		},
 		{
-			"text": "2 VS 2: team up in pairs. You win or lose together with your teammate!",
+			"text": "FREE-FOR-ALL is getting a brand-new board. Coming soon!",
 			"target": func() -> Control: return _mode_buttons[1],
 		},
 		{
@@ -1051,10 +1106,10 @@ func _tutorial_steps() -> Array:
 			"target": func() -> Control: return _mode_buttons[2],
 		},
 		{
-			"text": "Let's try FREE-FOR-ALL. Click it!",
+			"text": "Let's try 2 VS 2. Click it!",
 			"target": func() -> Control: return _mode_buttons[0],
 			"until": func() -> bool: return _current == "lobby" and not _busy,
-			"auto": func() -> void: _on_mode_chosen(0, "", _mode_buttons[0]),
+			"auto": func() -> void: _on_mode_chosen(1, "", _mode_buttons[0]),
 		},
 		{
 			"text": "This is the lobby. Up to four players can join. That's you in the first seat!",
@@ -1074,6 +1129,10 @@ func _tutorial_steps() -> Array:
 		{
 			"text": "Changed your mind? REMOVE takes the CPU out of its seat.",
 			"target": func() -> Control: return _tut("remove_1"),
+		},
+		{
+			"text": "In 2 VS 2, click a TEAM tag to switch teams. Each team needs two players.",
+			"target": func() -> Control: return _tut("team_0"),
 		},
 		{
 			"text": "Want to play with friends? INVITE FRIEND sends them an invite through Steam. (This works once Steam is connected.)",
@@ -2018,6 +2077,19 @@ func _make_mode_card(data: Dictionary) -> Button:
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(desc)
 
+	if bool(data.get("locked", false)):
+		# 준비 중: 흐리게 + "준비 중" 띠, 누르면 안내만
+		b.modulate = Color(1, 1, 1, 0.55)
+		var soon := Label.new()
+		soon.text = "COMING SOON"
+		soon.add_theme_font_size_override("font_size", 18)
+		soon.add_theme_color_override("font_color", Color("ffd76a"))
+		soon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texts.add_child(soon)
+		b.pressed.connect(func() -> void:
+			Audio.play("toggle_off")
+			_toast(tr("Free-for-all is getting a brand-new board. Coming soon!")))
+		return b
 	b.pressed.connect(_on_mode_chosen.bind(int(data["mode"]), String(data["title"]), b))
 	return b
 
@@ -2472,6 +2544,10 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 								np[c] = String(prof[c])
 						if prof.has("nick"):
 							np["nick"] = GameState.clean_nick(String(prof["nick"]))
+						if String(prof.get("team", "")) in ["A", "B"]:
+							np["team"] = String(prof["team"])
+						elif p.has("team"):
+							np["team"] = p["team"]
 						GameState.players[i] = np
 				_refresh_lobby()
 				if _current == "customize":

@@ -316,7 +316,33 @@ func _build() -> void:
 	var ch := HBoxContainer.new()
 	ch.add_theme_constant_override("separation", 22)
 	cv.add_child(ch)
-	if _info.controls == "MOUSE" or _info.controls == "MOUSE_MOVE":
+	if _info.controls == "ROWS":
+		# 줄마다 [키들 · 설명] (새 미니게임들)
+		cv.remove_child(ch)
+		ch.queue_free()
+		cv.add_theme_constant_override("separation", 6)
+		for row_def in _info.control_rows:
+			var rr := HBoxContainer.new()
+			rr.add_theme_constant_override("separation", 14)
+			cv.add_child(rr)
+			var keys: Array = row_def[0]
+			for gi in keys.size():
+				var group = keys[gi]
+				if gi > 0:
+					var orl := _ink("/", 26, Color(INK, 0.9))
+					orl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					rr.add_child(orl)
+				if typeof(group) == TYPE_STRING and String(group) == "MOUSE":
+					var mi := _mouse_icon()
+					mi.scale = Vector2(0.62, 0.62)
+					var mw := Control.new()
+					mw.custom_minimum_size = Vector2(60, 76)
+					mw.add_child(mi)
+					rr.add_child(mw)
+				else:
+					rr.add_child(_key_row(group if typeof(group) == TYPE_ARRAY else [String(group)]))
+			rr.add_child(_ink_wrap(String(row_def[1]), 28, 420))
+	elif _info.controls == "MOUSE" or _info.controls == "MOUSE_MOVE":
 		ch.add_child(_mouse_icon())
 		var t := _ink("Click with the left mouse button" if _info.controls == "MOUSE" else "Move the mouse - your pawn walks to it", 28, INK_DARK)
 		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER

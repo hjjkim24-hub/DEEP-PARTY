@@ -35,6 +35,26 @@ func _ready() -> void:
 	mg.run_demo()
 	if OS.get_environment("PREVIEW_SECS") != "":   # 점검용: 미리보기 12초 제한 없이 끝까지
 		mg.time_left = float(OS.get_environment("PREVIEW_SECS"))
+	# 트레일러용: REC_FROM 초까지는 빨리 감고 REC_LEN 초만 제 속도로 · 점수판 · 시간 숨김 · 음악 끔 (효과음만)
+	if OS.get_environment("REC_FROM") != "":
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), true)
+		var from := float(OS.get_environment("REC_FROM"))
+		var tt := 0.0
+		Engine.time_scale = 8.0
+		while tt < from and not done[0]:
+			await get_tree().process_frame
+			tt += get_process_delta_time()
+			_hide_hud(mg)
+		Engine.time_scale = 1.0
+		print("MARK start %d" % Engine.get_frames_drawn())
+		var tl := 0.0
+		while tl < float(OS.get_environment("REC_LEN")) and not done[0]:
+			_hide_hud(mg)
+			await get_tree().process_frame
+			tl += get_process_delta_time()
+		print("MARK end %d" % Engine.get_frames_drawn())
+		get_tree().quit(0)
+		return
 	# 미리보기는 길어도 12초 (라운드제 미니게임은 데모가 끝까지 가서 녹화가 너무 길어짐)
 	var t := 0.0
 	var lim := float(OS.get_environment("PREVIEW_SECS")) if OS.get_environment("PREVIEW_SECS") != "" else 12.0
@@ -44,3 +64,10 @@ func _ready() -> void:
 		if done[0]:
 			break
 	get_tree().quit(0)
+
+
+func _hide_hud(mg: Node) -> void:
+	for k in ["_hud", "_timer_label", "_spec_label"]:
+		var c = mg.get(k)
+		if c is CanvasItem:
+			(c as CanvasItem).visible = false
