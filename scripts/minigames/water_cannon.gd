@@ -1045,6 +1045,12 @@ func _ranking() -> Array:
 	return order
 
 
+## 같은 순간 함께 쓰러지면 공동 순위
+func _tie_key(p: Dictionary) -> float:
+	var s := int(p["slot"])
+	return float(_out_at[s]) if _out_at.has(s) else NAN
+
+
 ## 온라인: 물총알 수 · 겨눈 방향 · 체력 · 무적 (방장 → 손님)
 func _net_state() -> Dictionary:
 	var g := {}

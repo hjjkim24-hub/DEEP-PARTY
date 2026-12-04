@@ -369,14 +369,26 @@ func _rope(segs: Array, pts: Array) -> void:
 		seg.transform = Transform3D(Basis(xx, y * len, xx.cross(y)), (p0 + p1) * 0.5)
 
 
+## 아직 당기는 사람이 한 명 이하로 남으면 바로 끝 (레이싱: 마지막 한 명은 기다리지 않음)
 func _is_done() -> bool:
 	if time_left <= 0.0:
 		return true
+	var left := 0
 	for s in _lanes:
 		var L: Dictionary = _lanes[s]
 		if not L["done"] and not L["out"]:
-			return false
-	return true
+			left += 1
+	return left <= (1 if _lanes.size() > 1 else 0)
+
+
+## 같은 순간 함께 끝내거나 함께 끌려가면 공동 순위
+func _tie_key(p: Dictionary) -> float:
+	var L: Dictionary = _lanes[int(p["slot"])]
+	if L["done"]:
+		return 2000.0 - float(L["time"])
+	if L["out"]:
+		return float(L["time"])
+	return NAN
 
 
 ## 순위: 다 당긴 사람(빨리 끝낸 순) → 남은 사람(많이 당긴 순) → 끌려간 사람(늦게 끌려간 순)

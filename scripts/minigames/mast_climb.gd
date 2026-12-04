@@ -707,13 +707,20 @@ func _think(delta: float) -> void:
 			_step(s, side)
 
 
+## 아직 오르는 사람이 한 명 이하로 남으면 바로 끝 (레이싱: 마지막 한 명은 기다리지 않음)
 func _is_done() -> bool:
 	if time_left <= 0.0:
 		return true
+	var left := 0
 	for s in _lanes:
 		if not _lanes[s]["done"]:
-			return false
-	return true
+			left += 1
+	return left <= (1 if _lanes.size() > 1 else 0)
+
+
+func _tie_key(p: Dictionary) -> float:
+	var L: Dictionary = _lanes[int(p["slot"])]
+	return 1000.0 - float(L["time"]) if L["done"] else NAN
 
 
 func _ranking() -> Array:

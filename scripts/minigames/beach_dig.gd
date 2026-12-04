@@ -822,39 +822,66 @@ func _detectors(delta: float) -> void:
 			if s == me and is_local(walkers[s]["p"]) and not demo:
 				sfx("det_ping" if st > 0.86 else "det_beep", 0)
 				_ring(Vector3(at.x, 0.03, at.y), st)
+			elif demo:
+				_ring(Vector3(at.x, 0.03, at.y), st)   # 미리보기: 모두의 파동을 보여 줌
 		dt["flash"] = maxf(0.0, float(dt["flash"]) - delta)
-		(dt["led"] as StandardMaterial3D).emission_energy_multiplier = 4.0 if float(dt["flash"]) > 0.0 else 0.0
+		(dt["led"] as StandardMaterial3D).emission_energy_multiplier = 8.0 if float(dt["flash"]) > 0.0 else 0.0
 
 
+const RING_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float prog = 0.0;
+uniform vec4 col : source_color = vec4(1.0, 0.8, 0.3, 1.0);
+uniform float strength = 0.5;
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float r = mix(0.12, 0.96, prog);
+	float w = mix(0.075, 0.04, prog);
+	float ring = smoothstep(r - w, r, d) * smoothstep(r + w, r, d);
+	// 고리 바깥쪽 어두운 테 (밝은 모래 위에서도 또렷하게)
+	float edge = smoothstep(r + w * 0.6, r + w * 1.6, d) * smoothstep(r + w * 2.6, r + w * 1.6, d);
+	float glow = smoothstep(r, 0.0, d) * 0.18 * strength;
+	float fade = 1.0 - prog;
+	vec3 c = mix(col.rgb * 0.25, col.rgb, clamp(ring * 2.0, 0.0, 1.0));
+	ALBEDO = c;
+	ALPHA = clamp((ring * 1.3 + edge * 0.5 + glow) * fade, 0.0, 0.95);
+}
+"""
+var _ring_sh: Shader
+
+
+## 탐지기 신호 파동: 모래 위로 퍼지는 빛나는 고리 (가까울수록 크고 · 밝고 · 붉고 · 두 겹)
 func _ring(at: Vector3, st: float) -> void:
-	var t := TorusMesh.new()
-	t.inner_radius = 0.2
-	t.outer_radius = 0.24
-	t.rings = 24
-	t.ring_segments = 4
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.4, 0.2).lerp(Color(1.0, 0.9, 0.3), st)
-	var mi := add_mesh(t, m, at, Basis())
-	mi.scale = Vector3(1.0, 0.1, 1.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rings.append({"node": mi, "t": 0.0, "mat": m})
+	if _ring_sh == null:
+		_ring_sh = Shader.new()
+		_ring_sh.code = RING_SHADER
+	var col := Color(0.1, 0.75, 1.0).lerp(Color(1.0, 0.7, 0.05), clampf(st * 1.6, 0.0, 1.0)).lerp(Color(1.0, 0.15, 0.1), clampf((st - 0.6) / 0.4, 0.0, 1.0))
+	var size := lerpf(2.6, 4.6, st)
+	for k in (2 if st > 0.55 else 1):
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(size, size)
+		var m := ShaderMaterial.new()
+		m.shader = _ring_sh
+		m.set_shader_parameter("col", col)
+		m.set_shader_parameter("strength", st)
+		var mi := add_mesh(pm, m, at + Vector3(0, 0.04 + k * 0.01, 0), Basis())
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_rings.append({"node": mi, "t": -0.12 * k, "mat": m, "life": lerpf(0.75, 0.55, st)})
 
 
 func _update_fx(delta: float) -> void:
 	for i in range(_rings.size() - 1, -1, -1):
 		var r: Dictionary = _rings[i]
 		r["t"] = float(r["t"]) + delta
-		var f := float(r["t"]) / 0.45
+		var f := float(r["t"]) / float(r.get("life", 0.6))
 		var n: Node3D = r["node"]
 		if f >= 1.0:
 			n.queue_free()
 			_rings.remove_at(i)
 			continue
-		n.scale = Vector3(1.0 + f * 2.2, 0.1, 1.0 + f * 2.2)
-		var m: StandardMaterial3D = r["mat"]
-		m.albedo_color.a = (1.0 - f) * 0.8
+		n.visible = f >= 0.0
+		(r["mat"] as ShaderMaterial).set_shader_parameter("prog", clampf(f, 0.0, 1.0))
 	for i in range(_crabs.size() - 1, -1, -1):
 		var c: Dictionary = _crabs[i]
 		c["t"] = float(c["t"]) + delta

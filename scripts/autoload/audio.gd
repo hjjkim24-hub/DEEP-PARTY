@@ -18,6 +18,19 @@ const TRACKS := {
 	"mg_hall": "res://audio/music/mg_hall.ogg",           ## 미니게임 모음 (고르는 화면)
 }
 const ONE_SHOT := ["kraken_wake"]
+## 미니게임별 곡 (2026-12-04: 잔잔하던 곡은 빠르고 신나는 곡으로 바꿈)
+const MG_MAP := {
+	"treasure_dive": "mg_d",      ## Gotta Keep On Movin (예전: The Lagoon)
+	"clam_snatch": "mg_a",        ## Going Bananas (예전: Neptunian Princess)
+	"slippery_deck": "mg_c",      ## Wakka Wakka
+	"mast_climb": "mg_f",         ## Adventures of Flying Jack
+	"water_cannon": "mg_e",       ## Funshine
+	"tilting_raft": "mg_tentacle_tug",
+	"cargo_haul": "mg_ink_paint",
+	"beach_dig": "mg_c",
+}
+const MG_PITCH := 1.04         ## 미니게임 음악은 살짝 빠르게
+const HURRY_PITCH := 1.12      ## 끝나기 10 초 전부터 더 빠르게 (두근두근)
 ## 미니게임 음악: 게임마다 고유한 곡 audio/music/mg_<id>.ogg (겹치지 않게).
 ## 전용 곡이 없는 새 미니게임만 아래 예비 곡 중 하나를 id 로 골라 씀 (전용 곡들과 겹치지 않는 곡들)
 const MG_TRACKS := ["mg_a", "mg_c", "mg_d", "mg_e", "mg_f"]
@@ -117,6 +130,8 @@ func play_music(fade_time: float = 0.0, track: String = "menu") -> void:
 	if _music_tween:
 		_music_tween.kill()
 	var path: String = TRACKS.get(track, "")
+	if path == "" and MG_MAP.has(track):
+		path = "res://audio/music/%s.ogg" % MG_MAP[track]
 	if path == "" and track != "" and ResourceLoader.exists("res://audio/music/mg_%s.ogg" % track):
 		path = "res://audio/music/mg_%s.ogg" % track
 	if path == "":
@@ -129,6 +144,9 @@ func play_music(fade_time: float = 0.0, track: String = "menu") -> void:
 	stream.loop = not (track in ONE_SHOT)
 	_music.stop()
 	_music.stream = stream
+	_hurry = false
+	# 미니게임 곡(메뉴 · 보드 · 소개 화면이 아닌 곡)은 살짝 빠르게
+	_music.pitch_scale = MG_PITCH if not TRACKS.has(track) and track != "" else 1.0
 	if fade_time <= 0.05:
 		_music.volume_db = MUSIC_DB
 		_music.play()
@@ -136,6 +154,21 @@ func play_music(fade_time: float = 0.0, track: String = "menu") -> void:
 		_music.volume_db = -40.0
 		_music.play()
 		_fade_music(MUSIC_DB, fade_time)
+
+
+var _hurry := false
+var _hurry_tw: Tween
+
+
+## 미니게임 막판: 음악이 점점 빨라짐 (on=false 면 원래 빠르기로)
+func hurry(on: bool) -> void:
+	if on == _hurry or _music == null or not _music.playing:
+		return
+	_hurry = on
+	if _hurry_tw:
+		_hurry_tw.kill()
+	_hurry_tw = create_tween()
+	_hurry_tw.tween_property(_music, "pitch_scale", HURRY_PITCH if on else MG_PITCH, 1.2 if on else 0.3)
 
 
 func current_track() -> String:

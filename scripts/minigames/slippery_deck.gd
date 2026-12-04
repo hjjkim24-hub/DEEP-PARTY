@@ -681,10 +681,16 @@ func _think(delta: float) -> void:
 				_dash(s)
 
 
+## 아직 달리는 사람이 한 명 이하로 남으면 바로 끝 (레이싱: 마지막 한 명은 기다리지 않음)
 func _is_done() -> bool:
 	if time_left <= 0.0:
 		return true
-	return _racing().is_empty()
+	return _racing().size() <= (1 if walkers.size() > 1 else 0)
+
+
+func _tie_key(p: Dictionary) -> float:
+	var s := int(p["slot"])
+	return 10000.0 - float(_done[s]) if _done.has(s) else NAN
 
 
 ## 순위: 도착한 순서 → 못 온 사람은 많이 올라간 순

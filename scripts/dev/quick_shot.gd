@@ -56,7 +56,7 @@ func _mg_shot(id: String, intro_only: bool) -> void:
 	var cols := [Color("ff7a6b"), Color("6bd4ff"), Color("ffd36b"), Color("9dff6b")]
 	var ps: Array = []
 	for i in 4:
-		ps.append({"slot": i, "name": "You" if i == 0 else "CPU %d" % i, "cpu": i != 0, "color": cols[i], "look": {}})
+		ps.append({"slot": i, "name": (OS.get_environment("QS_NICK") if OS.get_environment("QS_NICK") != "" else "You") if i == 0 else "CPU %d" % i, "cpu": i != 0, "color": cols[i], "look": {}})
 		GameState.players[i] = {"kind": "human" if i == 0 else "cpu", "level": 1, "color": i}
 	var layer := CanvasLayer.new()
 	get_tree().root.add_child(layer)
@@ -64,8 +64,22 @@ func _mg_shot(id: String, intro_only: bool) -> void:
 	if intro_only:
 		var Intro := load("res://scripts/minigames/minigame_intro.gd")
 		var it: Control = Intro.new()
-		it.setup(id, ps, true, Callable())
+		it.setup(id, ps, OS.get_environment("JITTER") == "" and OS.get_environment("QS_HUMAN") == "", Callable())
 		layer.add_child(it)
+		if OS.get_environment("JITTER") != "":
+			await get_tree().create_timer(2.0).timeout
+			var seen := {}
+			for f in 60:
+				await get_tree().process_frame
+				for sl in it._cards:
+					var w: Control = it._cards[sl]["panel"]
+					var key := "%d:%s:%s" % [sl, w.global_position.round(), w.size.round()]
+					var card: Control = w.get_child(0)
+					key += ":" + str(card.size.round())
+					seen[key] = true
+			print("JITTER keys=", seen.size(), " ", seen.keys())
+			get_tree().quit(0)
+			return
 		await get_tree().create_timer(4.0).timeout
 		await _shot("mgi_" + id + "_a")
 		await get_tree().create_timer(4.0).timeout
@@ -78,6 +92,11 @@ func _mg_shot(id: String, intro_only: bool) -> void:
 		Engine.time_scale = float(OS.get_environment("TIMESCALE"))
 	layer.add_child(mg)
 	var t0 := Time.get_ticks_msec()
+	if OS.get_environment("RANKS") != "":
+		var rr2: Array = await mg.run()
+		print("RANKS order=", rr2.map(func(p: Dictionary) -> int: return int(p["slot"])), " ranks=", mg.final_ranks, " t=", (Time.get_ticks_msec() - t0) / 1000.0)
+		get_tree().quit(0)
+		return
 	mg.run()
 	if OS.get_environment("BGTEST") != "":
 		mg.env.background_color = Color(1, 0, 1)
@@ -940,6 +959,127 @@ func _run() -> void:
 		await _catch(gh, ["64a_harpoon_aim", "64b_harpoon_hit"], "hpc_")
 		await get_tree().create_timer(4.0).timeout
 		get_tree().quit(0)
+		return
+	# fxcuts: 보드 효과 컷씬들 (갈고리 · 뿔피리 · 동전 · 회복 · 방패 · 동전 칸)
+	if "fxcuts" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gf: Node = null
+		while gf == null or not ("hold_loop" in gf):
+			await get_tree().process_frame
+			gf = get_tree().current_scene
+		gf.hold_loop = true
+		while not gf._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.5).timeout
+		var mf: Dictionary = gf._my_pawn()
+		var of: Dictionary = gf._others(mf)[0]
+		mf["items"] = ["pirate_hook"]
+		of["items"] = ["potion"]
+		mf["hearts"] = 1
+		var steps := OS.get_environment("FX").split(",", false) if OS.get_environment("FX") != "" else PackedStringArray(["hook", "horn", "coins", "heal", "shield"])
+		if OS.get_environment("FX_SLOW") != "":
+			Engine.time_scale = float(OS.get_environment("FX_SLOW"))
+		for st in steps:
+			print("FX ", st)
+			match st:
+				"static":
+					var hz := ItemModels.make("kraken_horn")
+					gf.add_child(hz)
+					hz.position = (mf["node"] as Node3D).position + Vector3(0, 1.6, 0)
+					var pz := ItemModels.make("potion")
+					gf.add_child(pz)
+					pz.position = (mf["node"] as Node3D).position + Vector3(0.8, 1.6, 0)
+					gf._closeup(mf, 0.3)
+					await get_tree().create_timer(3.0).timeout
+					await _shot("fx_static")
+				"hook":
+					gf._pirate_hook(mf)
+					await _catch(gf, ["69_hook"], "fx_")
+				"horn":
+					gf._kraken_horn(mf)
+					await _catch(gf, ["70_horn"], "fx_")
+				"coins":
+					gf._apply_card(mf, "coins10")
+					await get_tree().create_timer(1.6).timeout
+					await _shot("fx_coins")
+				"heal":
+					gf._apply_card(mf, "heal")
+					await get_tree().create_timer(1.2).timeout
+					await _shot("fx_heal")
+				"shield":
+					gf._apply_card(mf, "shield")
+					await get_tree().create_timer(1.0).timeout
+					await _shot("fx_shield")
+			await get_tree().create_timer(6.0).timeout
+		print("FX done")
+		get_tree().quit(0)
+		return
+	# quitcheck: ESC → 게임 나가기 → 메인 → 종료 가 멈추지 않는지
+	if "quitcheck" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gq: Node = null
+		while gq == null or not ("_intro_done" in gq):
+			await get_tree().process_frame
+			gq = get_tree().current_scene
+		while not gq._intro_done:
+			await get_tree().process_frame
+		if OS.get_environment("QC_AWAIT") != "":
+			gq.hold_loop = true
+			GameState.debug_autoplay = true
+			GameState.debug_auto_minigames = true
+			var t00 := Time.get_ticks_msec()
+			var res := [null]
+			var runner := func() -> void: res[0] = await gq._play_minigame(OS.get_environment("QC_GAME"))
+			runner.call()
+			var lh := ""
+			while res[0] == null and Time.get_ticks_msec() - t00 < 100000:
+				await get_tree().process_frame
+				if String(gq.shot_hint) != lh:
+					lh = String(gq.shot_hint)
+					print("QC hint ", lh, " t=", (Time.get_ticks_msec() - t00) / 1000.0)
+			if res[0] == null:
+				print("QC HANG")
+				get_tree().quit(1)
+				return
+			var ord: Array = res[0]
+			print("QC done order=", ord.map(func(p: Dictionary) -> int: return int(p["slot"])), " ranks=", gq._mg_ranks, " t=", (Time.get_ticks_msec() - t00) / 1000.0)
+			get_tree().quit(0)
+			return
+		if OS.get_environment("QC_MG") != "":
+			gq.hold_loop = true
+			GameState.debug_autoplay = OS.get_environment("QC_MG") == "auto"
+			gq._play_minigame(OS.get_environment("QC_GAME") if OS.get_environment("QC_GAME") != "" else "cannon_volley")
+			await get_tree().create_timer(float(OS.get_environment("QC_WAIT")) if OS.get_environment("QC_WAIT") != "" else 4.0).timeout
+			print("QC in minigame hint=", gq.get("shot_hint"))
+		await get_tree().create_timer(3.0).timeout
+		var ev := InputEventAction.new()
+		ev.action = "ui_cancel"
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		await get_tree().create_timer(1.0).timeout
+		print("QC paused=", get_tree().paused)
+		var lb: Button = get_tree().root.find_child("Leave", true, false)
+		print("QC leave btn=", lb, " vis=", lb.is_visible_in_tree() if lb else false)
+		lb.pressed.emit()
+		var t0 := Time.get_ticks_msec()
+		while (get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu") and Time.get_ticks_msec() - t0 < 30000:
+			await get_tree().process_frame
+		print("QC scene=", get_tree().current_scene.name if get_tree().current_scene else "null", " after ", Time.get_ticks_msec() - t0)
+		await get_tree().create_timer(3.0).timeout
+		var mm: Node = get_tree().current_scene
+		print("QC calling quit")
+		mm._quit()
+		await get_tree().create_timer(15.0).timeout
+		print("QC QUIT HUNG")
 		return
 	# shipnew: 크라켄의 배 화물칸(H1) · 조타륜(P2)
 	if "shipnew" in _want:

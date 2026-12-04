@@ -6,7 +6,7 @@ extends "res://scripts/minigames/minigame_3d.gd"
 const RAFT_R := 7.0
 const HIT_R := 1.45
 const STRIPE_W := 1.6    ## 촉수가 눕는 직사각형의 폭
-const HEARTS := 3
+const HEARTS := 1       ## 한 번 맞으면 바로 탈락 (2026-12-04)
 const LOW_H := 0.58      ## 낮은 상자 줄 높이 (점프로 올라서거나 넘음)
 const TALL_H := 1.5      ## 높은 더미 (점프로 못 넘음 · 돌아가야 함)
 const BODY := 0.3
@@ -21,11 +21,14 @@ var _next_attack := 1.2
 var _raft: Node3D
 var _obs: Array = []     ## 구조물 {node, kind "box"/"c", c Vector2, half Vector2, yaw, r, h, alive}
 var _layout := ""
+var _dip := 0.0          ## 쾅 맞은 뗏목이 물에 잠겼다 떠오름
+var _dip_v := 0.0
+var _tilt := Vector2.ZERO
 
 
 func _init() -> void:
 	title = "TENTACLE DODGE"
-	how_to = "The kraken slams the red zones! Run out of the way - cargo blocks your path. SPACE jumps onto and over low crates, but tall stacks must be run around. 3 hearts each - last one on the raft wins!"
+	how_to = "The kraken slams the red zones! Run out of the way - cargo blocks your path. SPACE jumps onto and over low crates, but tall stacks must be run around. One hit and you're sent flying - last one on the raft wins!"
 	goal = "Last one on the raft wins!"
 	controls = "KEYS_JUMP"
 	duration = 30.0
@@ -351,8 +354,12 @@ func _process(delta: float) -> void:
 	# 뗏목이 파도에 천천히 출렁
 	if _raft:
 		var t := Time.get_ticks_msec() / 1000.0
-		_raft.rotation = Vector3(sin(t * 0.83) * 0.022, 0.0, sin(t * 0.61 + 1.0) * 0.028)
-		_raft.position.y = sin(t * 1.05) * 0.07
+		# 쾅 맞으면 출렁 (스프링)
+		_dip_v += (-_dip * 90.0 - _dip_v * 9.0) * delta
+		_dip += _dip_v * delta
+		_tilt = _tilt.lerp(Vector2.ZERO, 1.0 - exp(-delta * 3.0))
+		_raft.rotation = Vector3(sin(t * 0.83) * 0.022 + _tilt.x, 0.0, sin(t * 0.61 + 1.0) * 0.028 + _tilt.y)
+		_raft.position.y = sin(t * 1.05) * 0.07 + _dip
 
 
 func _tick(delta: float) -> void:
@@ -508,15 +515,23 @@ func _clip_to_raft(p: Vector3, toward: Vector3) -> Vector3:
 	return p
 
 
+## 쾅! 뗏목이 그쪽으로 기울며 물에 푹 잠겼다 튀어 오름
+func tentacle_impact(root: Vector3, dir: Vector3, length: float) -> void:
+	var mid := root + dir * length * 0.45
+	_dip_v -= 2.6
+	_tilt += Vector2(mid.z, -mid.x).normalized() * 0.045 if Vector2(mid.x, mid.z).length() > 0.5 else Vector2.ZERO
+
+
 func _hit_ring(ring: Dictionary) -> void:
 	var a: Vector3 = ring["a"]
 	var b: Vector3 = ring["b"]
 	sfx("kraken_slam", 90)
-	shake(0.55)
-	for k in 3:
-		var p := a.lerp(b, (k + 0.5) / 3.0)
-		debris(p + Vector3(0, 0.1, 0), Color(0.42, 0.33, 0.25), 8)
-		splash(p + Vector3(0, 0.1, 0), 12, 0.6)
+	sfx("thud", 70)
+	shake(0.85)
+	for k in 5:
+		var p := a.lerp(b, (k + 0.5) / 5.0)
+		debris(p + Vector3(0, 0.1, 0), Color(0.42, 0.33, 0.25), 10)
+		splash(p + Vector3(0, 0.1, 0), 16, 0.8)
 	# 촉수가 내리치는 순간 붉은 경고 띠는 바로 사라짐 (화면이 어지럽지 않게)
 	var mark: MeshInstance3D = ring["mark"]
 	if is_instance_valid(mark):
@@ -576,12 +591,13 @@ func _hurt(s: int, away: Vector3) -> void:
 	sfx("thud")
 	if is_local(w["p"]):
 		shake(0.8)
-	float_at((w["pos"] as Vector3) + Vector3(0, 2.0, 0), "-1", Color(1.0, 0.45, 0.4), 44)
 	if int(_hearts[s]) <= 0:
 		_knock_out(s, dir)
+	else:
+		float_at((w["pos"] as Vector3) + Vector3(0, 2.0, 0), "-1", Color(1.0, 0.45, 0.4), 44)
 
 
-## 탈락: 바다로 휙 날아가 첨벙
+## 탈락: 촉수에 맞으면 빙글빙글 돌며 하늘 높이 아무 데로나 날아가 저 멀리 바다에 첨벙
 func _knock_out(s: int, dir: Vector3) -> void:
 	var w: Dictionary = walkers[s]
 	w["out"] = true
@@ -590,18 +606,26 @@ func _knock_out(s: int, dir: Vector3) -> void:
 	var n: Node3D = w["node"]
 	n.visible = true
 	var from: Vector3 = n.position
-	var flat := Vector2(from.x, from.z)
-	var land := flat.normalized() * (RAFT_R + 3.5) if flat.length() > 0.5 else Vector2(dir.x, dir.z).normalized() * (RAFT_R + 3.5)
+	# 맞은 반대쪽을 중심으로 아무 방향이나 (크게 비틀어서), 거리도 제각각
+	var base := Vector2(dir.x, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector2.RIGHT
+	var ang := randf_range(-1.6, 1.6)
+	var land := base.rotated(ang) * randf_range(RAFT_R + 4.0, RAFT_R + 13.0)
 	var to := Vector3(land.x, -0.9, land.y)
+	var peak := randf_range(5.0, 9.0)
+	var spin := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(3.0, 5.0) * TAU
+	var r0 := n.rotation
+	var fly := randf_range(1.1, 1.5)
+	float_at(from + Vector3(0, 2.2, 0), tr("OUT!"), Color(1.0, 0.45, 0.4), 54)
+	sfx("whoosh", 80)
 	var t := create_tween()
 	t.tween_method(func(f: float) -> void:
-		n.position = from.lerp(to, f) + Vector3(0, sin(f * PI) * 4.0, 0)
-		n.rotation.x = f * TAU * 1.5, 0.0, 1.0, 0.8)
+		n.position = from.lerp(to, f) + Vector3(0, sin(f * PI) * peak, 0)
+		n.rotation = r0 + spin * f, 0.0, 1.0, fly)
 	t.tween_callback(func() -> void:
-		splash(Vector3(to.x, -0.4, to.z), 50, 1.1)
+		splash(Vector3(to.x, -0.4, to.z), 60, 1.3)
 		sfx("splash")
 		# 물에 빠진 말은 비스듬히 둥둥 떠다님
-		n.rotation = Vector3(0.9, rng.randf() * TAU, 0.3)
+		n.rotation = Vector3(0.9, randf() * TAU, 0.3)
 		var bob := create_tween().set_loops()
 		bob.tween_property(n, "position:y", -0.62, 0.9).set_trans(Tween.TRANS_SINE)
 		bob.tween_property(n, "position:y", -0.85, 0.9).set_trans(Tween.TRANS_SINE))
@@ -686,6 +710,11 @@ func _ranking() -> Array:
 		var kb := float(_hearts[sb]) * 1000.0 + (float(_out_at.get(sb, 999.0)))
 		return ka > kb)
 	return order
+
+
+func _tie_key(p: Dictionary) -> float:
+	var s := int(p["slot"])
+	return float(_hearts[s]) * 1000.0 + float(_out_at.get(s, 999.0))
 
 
 func _score_text(p: Dictionary) -> String:

@@ -317,6 +317,7 @@ func _run_game(id: String, token: int) -> void:
 	Audio.play_music(0.0, id)
 	await _fade_to(0.0, 0.4)
 	var order: Array = await mg.run()
+	_ranks = mg.final_ranks.duplicate() if is_instance_valid(mg) else {}
 	if token != _run_token:
 		return
 	Audio.stop_music(0.4)
@@ -326,6 +327,9 @@ func _run_game(id: String, token: int) -> void:
 	_show_results(order, token)
 	Audio.play_music(0.0, "results")
 	await _fade_to(0.0, 0.4)
+
+
+var _ranks := {}   ## slot → 순위 (동시에 탈락 · 도착이면 공동 순위)
 
 
 ## 결과: 순위 + 다시 하기 / 미니게임 목록
@@ -362,7 +366,7 @@ func _show_results(order: Array, token: int) -> void:
 	sp.custom_minimum_size = Vector2(0, 6)
 	v.add_child(sp)
 	for k in order.size():
-		v.add_child(_result_row(k + 1, order[k]))
+		v.add_child(_result_row(int(_ranks.get(int(order[k]["slot"]), k)) + 1, order[k]))
 	var sp2 := Control.new()
 	sp2.custom_minimum_size = Vector2(0, 14)
 	v.add_child(sp2)
@@ -469,7 +473,7 @@ func _back_to_lobby(forced: bool = false) -> void:
 	Audio.stop_music(0.5)
 	await _fade_to(1.0, 0.4)
 	GameState.return_to = "mg_lobby"
-	get_tree().change_scene_to_file(MAIN_MENU)
+	GameState.goto_scene(MAIN_MENU)
 
 
 ## 온라인: 방장이 보낸 진행 신호 (손님 PC)
@@ -510,7 +514,7 @@ func _leave_to_menu(msg: String) -> void:
 	GameState.return_to = "toast:" + msg if msg != "" else ""
 	Audio.stop_music(0.4)
 	await _fade_to(1.0, 0.4)
-	get_tree().change_scene_to_file(MAIN_MENU)
+	GameState.goto_scene(MAIN_MENU)
 
 
 func _unhandled_input(event: InputEvent) -> void:

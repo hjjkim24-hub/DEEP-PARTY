@@ -451,19 +451,31 @@ func _player_card(p: Dictionary) -> Control:
 	seal.texture = T_SEAL
 	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	seal.custom_minimum_size = Vector2(86, 86)
+	seal.custom_minimum_size = Vector2(74, 74)
 	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	seal.modulate = (p["color"] as Color).lightened(0.2)
 	seal.rotation = randf_range(-0.3, 0.3)
-	seal.pivot_offset = Vector2(43, 43)
+	seal.pivot_offset = Vector2(37, 37)
 	h.add_child(seal)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	h.add_child(v)
-	v.add_child(_ink(p["name"], 34, INK, true))
+	var nm := _ink(p["name"], 34, INK, true)
+	# 이름이 길면 칸에 맞게 글자를 줄임 (준비 버튼이 있는 내 카드는 자리가 더 좁음)
+	var avail := 150.0 if _is_human(p) else 250.0
+	var fnt := nm.get_theme_font("font")
+	var fs := 34
+	while fs > 20 and fnt and fnt.get_string_size(String(p["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail:
+		fs -= 2
+	nm.add_theme_font_size_override("font_size", fs)
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(nm)
 	var status := _ink("WAITING...", 24, Color(INK, 0.85))
+	status.clip_text = true
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(status)
 	# 준비되면 찍히는 붉은 도장
 	var stamp := Control.new()
@@ -491,10 +503,10 @@ func _player_card(p: Dictionary) -> Control:
 		var b := Button.new()
 		b.text = "READY!"
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(150, 70)
+		b.custom_minimum_size = Vector2(112, 62)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.add_theme_font_size_override("font_size", 26)
+		b.add_theme_font_size_override("font_size", 22)
 		b.add_theme_font_override("font", PirateFonts.title())
 		var red := Color(0.55, 0.1, 0.07)
 		b.add_theme_stylebox_override("normal", _box(red, Color(0.85, 0.65, 0.3), 3, 14))
@@ -544,6 +556,7 @@ func _set_ready(slot: int) -> void:
 		Net.to_host({"k": "ready"})
 	var c: Dictionary = _cards[slot]
 	var st: Label = c["status"]
+	st.visible_characters = -1
 	st.text = "Aye, ready!"
 	# 도장 꽝!
 	var stamp: Control = c["stamp"]
@@ -598,8 +611,13 @@ func _process(delta: float) -> void:
 	# CPU 카드: 준비 전엔 '...' 이 움직임
 	for slot in _cards:
 		if not _ready_state.get(slot, true):
+			# 점 개수만 바뀌게 (글자 폭은 그대로 → 카드가 떨리지 않음)
 			var st: Label = _cards[slot]["status"]
-			st.text = tr("WAITING") + ".".repeat(1 + int(_t * 3.0) % 3)
+			var w := tr("WAITING")
+			if st.text != w + "...":
+				st.text = w + "..."
+				st.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+			st.visible_characters = w.length() + 1 + int(_t * 3.0) % 3
 
 
 ## 미리보기: 같은 미니게임을 작은 화면에서 자동으로 계속

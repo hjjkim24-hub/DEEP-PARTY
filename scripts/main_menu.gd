@@ -1162,8 +1162,14 @@ func _build_customize_page(parent: Control) -> Control:
 	cv.add_theme_constant_override("separation", 10)
 	card.add_child(cv)
 	# 내 이름: 눌러서 바로 고침 (최대 12 글자 · 비우면 "You")
+	var name_head := Label.new()
+	name_head.text = "MY NAME"
+	name_head.add_theme_font_size_override("font_size", 18)
+	name_head.add_theme_color_override("font_color", Color(AQUA, 0.9))
+	cv.add_child(name_head)
 	_cz_name = LineEdit.new()
 	_cz_name.placeholder_text = tr("Type your name")
+	_cz_name.right_icon = _pencil_icon()
 	_cz_name.max_length = GameState.NICK_MAX
 	_cz_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cz_name.custom_minimum_size = Vector2(0, 62)
@@ -1172,7 +1178,7 @@ func _build_customize_page(parent: Control) -> Control:
 	_cz_name.add_theme_color_override("font_color", PEARL)
 	_cz_name.add_theme_color_override("font_placeholder_color", Color(PEARL, 0.4))
 	_cz_name.add_theme_color_override("caret_color", AQUA)
-	var nb := _glass_box(Color(0.0, 0.08, 0.08, 0.55), Color(AQUA, 0.35), 2, 16)
+	var nb := _glass_box(Color(0.0, 0.08, 0.08, 0.7), Color(AQUA, 0.7), 2, 16)
 	nb.content_margin_left = 16
 	nb.content_margin_right = 16
 	_cz_name.add_theme_stylebox_override("normal", nb)
@@ -1187,8 +1193,8 @@ func _build_customize_page(parent: Control) -> Control:
 	var name_hint := Label.new()
 	name_hint.text = "Click to change your name"
 	name_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_hint.add_theme_font_size_override("font_size", 16)
-	name_hint.add_theme_color_override("font_color", TEXT_DIM)
+	name_hint.add_theme_font_size_override("font_size", 17)
+	name_hint.add_theme_color_override("font_color", Color(AQUA, 0.85))
 	cv.add_child(name_hint)
 	_cz_pawn = LobbyPawn.new()
 	_cz_pawn.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2299,7 +2305,7 @@ func _quit() -> void:
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 1.0, 0.35)
 	await t.finished
-	get_tree().quit()
+	GameState.quit_game()
 
 
 func _toast(msg: String) -> void:
@@ -2559,3 +2565,22 @@ func _on_net_lost(msg: String) -> void:
 				GameState.players[i] = {}
 		if _lobby_invite_btn:
 			_refresh_lobby()
+
+
+## 이름 입력칸 오른쪽 연필 그림 (눌러서 고칠 수 있다는 표시)
+func _pencil_icon() -> Texture2D:
+	var n := 40
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var col := Color(AQUA, 0.95)
+	# 대각선 연필 몸통 + 뾰족한 끝
+	for i in range(6, 34):
+		for w in range(-3, 4):
+			var x := i + w
+			var y := n - i + w
+			if x >= 0 and x < n and y >= 0 and y < n:
+				var c := col if i > 11 else Color(1.0, 0.9, 0.6, 0.95)
+				if i > 29:
+					c = Color(1.0, 0.55, 0.6, 0.95)   # 지우개
+				img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)

@@ -77,6 +77,7 @@ var _focus := Vector3.ZERO    ## 카메라가 바라보는 점
 var _zoom := 1.0              ## 1 = 가까이, 클수록 멀리
 var _cine := 0.0              ## 0..1: 연출용 카메라(_cine_xf)로 넘어간 정도
 var _cine_xf := Transform3D()
+var _roll := 0.0              ## 화면 기울기 (급회전 때 배가 기우는 느낌)
 var _follow: Node3D = null    ## 이 말을 카메라가 따라감
 var _cam_tween: Tween
 var _ui: CanvasLayer
@@ -469,6 +470,8 @@ func _apply_camera() -> void:
 	_camera.look_at(_focus + Vector3(0, 0.9, 0), Vector3.UP)
 	if _cine > 0.001:
 		_camera.transform = _camera.transform.interpolate_with(_cine_xf, _cine)
+	if absf(_roll) > 0.0001:
+		_camera.rotate_object_local(Vector3(0, 0, 1), _roll)
 	var attrs := _camera.attributes as CameraAttributesPractical
 	if attrs:
 		attrs.dof_blur_far_distance = lerpf(off.length() + 7.0 + _zoom * 4.0, 400.0, _cine)
@@ -1443,14 +1446,19 @@ func _use_item(p: Dictionary, k: int) -> bool:
 	match id:
 		"potion":
 			Audio.play("bubbles")
+			await _closeup(p, 0.4)
+			_heart_fx(p, 1)
 			await _heal(p, 1)
+			await get_tree().create_timer(0.4, false).timeout
+			await _end_cine()
 		"shield":
+			await _closeup(p, 0.4)
 			p["shield"] = 1
 			_refresh_chip(p)
 			Audio.play("equip")
-			world.bubbles_at((p["node"] as Node3D).position + Vector3(0, 1.0, 0), 18, 0.6, true)
 			_float_text(p, tr("SHIELD UP!"), Color("bfe9ff"), ITEM_TEX["shield"])
-			await get_tree().create_timer(0.7, false).timeout
+			await _shield_fx(p)
+			await _end_cine()
 		"dice":
 			p["extra_die"] = true
 			_float_text(p, "+1~3", GOLD, ITEM_TEX["dice"])
@@ -1468,7 +1476,11 @@ func _use_item(p: Dictionary, k: int) -> bool:
 			await _set_trap(p, 1)
 		"mermaid_tear":
 			Audio.play("bubbles")
+			await _closeup(p, 0.4)
+			_heart_fx(p, 2)
 			await _heal(p, 2)
+			await get_tree().create_timer(0.4, false).timeout
+			await _end_cine()
 		"diving_bell":
 			_bell_on(p)
 			await get_tree().create_timer(0.8, false).timeout
@@ -2054,8 +2066,11 @@ func _tile_effect(p: Dictionary) -> void:
 	if _tile_mods.has(tile):
 		var plus: bool = _tile_mods[tile] == "coin_plus"
 		Audio.play("toast")
+		await _closeup(p, 0.4)
+		await _coin_fx(p, Rules.COIN_SPACE_AMOUNT if plus else -Rules.COIN_SPACE_AMOUNT)
 		_add_coins(p, Rules.COIN_SPACE_AMOUNT if plus else -Rules.COIN_SPACE_AMOUNT)
-		await _banner(tr("LUCKY!") if plus else tr("OUCH!"), "", 0.6)
+		await get_tree().create_timer(0.5, false).timeout
+		await _end_cine(0.4)
 		return
 	match String(world.spaces[tile]["kind"]):
 		"portal":
@@ -2789,66 +2804,72 @@ func _cargo_open(c: Control, kind: String, speed := 1.0) -> void:
 	await tw.finished
 
 
-## 조타륜 칸: 배의 방향을 정함 → 모두가(나 포함) 그쪽으로만 감 (다리를 건너 돌아서기 전까지)
+## 조타륜 칸 (급회전): 키를 확 꺾으면 배가 크게 기울어 → 키를 잡은 사람 말고 모두가 아래쪽으로 한 칸 미끄러지며
+## 동전을 흘려 바다에 빠뜨림. 어느 쪽으로 기울지는 모두 같은 _rng 로 (온라인도 같게)
 func _helm(p: Dictionary) -> void:
 	var ship = world.ship
 	if ship == null:
 		return
-	var tile := int(p["tile"])
-	var opts: Array = (world.spaces[tile]["links"] as Array).duplicate()
-	if opts.size() < 2:
-		return
-	await _banner(tr("SHIP'S WHEEL"), tr("Steer the ship! Everyone sails the way you choose."), 1.1)
-	var nxt: int = opts[0]
-	if _is_remote(p):
-		nxt = int(await _get_dec(p))
-	elif _is_auto(p):
-		_move_camera((p["node"] as Node3D).position, 1.25, 0.5)
-		await get_tree().create_timer(0.9, false).timeout
-		var keep := _use_aux(p)
-		nxt = int(opts[_rng.randi() % opts.size()])
-		_rng = keep
-		_put_dec(p, nxt)
-	else:
-		nxt = await _choose(p, opts, -1)
-		_put_dec(p, nxt)
-	# 앞으로(한 바퀴 길 순서) 갈 때 '지나온 칸'을 골랐으면 거꾸로 가는 것
-	var fwd: bool = int(ship.course_prev(tile, true)) != nxt
-	# 조타륜을 앞에서 보며 힘껏 돌림 → 배 전체를 보며 모두의 방향 화살표
+	var side := 1.0 if _rng.randf() < 0.5 else -1.0
+	# 배가 옆으로 기울고 뒤로 휘청 → 갑판 길을 따라 고물(배 뒤) 쪽 · 기운 쪽으로 한 칸씩 미끄러짐
+	var downhill := Vector3(-0.8, 0, side * 0.6).normalized()
+	# 조타륜을 앞에서 보며 힘껏 꺾음
 	_follow = null
 	var hv: Array = ship.helm_view()
-	_cinematic(hv[0], hv[1], 1.0, 0.7)
-	await get_tree().create_timer(0.7, false).timeout
+	_cinematic(hv[0], hv[1], 1.0, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
+	_float_text(p, tr("HARD TO PORT!") if side > 0.0 else tr("HARD TO STARBOARD!"), GOLD, BoardWorld.ICONS["helm"])
 	Audio.play("creak")
 	shot_hint = "66a_helm_spin"
-	_shake_camera(0.25, 0.8)
-	await ship.helm_spin(fwd)
-	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.6)
-	_move_camera(world.overview, world.overview_zoom * 0.9, 0.8)
-	await get_tree().create_timer(0.8, false).timeout
-	var shown := {}
+	_shake_camera(0.25, 0.6)
+	await ship.helm_spin(side > 0.0)
+	# 배 전체: 화면이 확 기울고 모두 미끄러짐
+	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.45)
+	_move_camera(world.overview, world.overview_zoom * 0.9, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
+	Audio.play("thud")
+	Audio.play("splash")
+	_shake_camera(0.6, 1.3)
+	var rt := create_tween()
+	rt.tween_property(self, "_roll", side * 0.17, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	for q in _alive_pawns():
-		var cp := int(ship.course_prev(int(q["tile"]), fwd))
-		if cp < 0:
+		if q == p:
 			continue
-		q["prev"] = cp
-		var nx := _next_options(q)
-		for t in nx:
-			var key := "%d>%d" % [int(q["tile"]), int(t)]
-			if shown.has(key):
-				continue
-			shown[key] = true
-			var a := PathArrow.new()
-			a.tile = int(t)
-			a.set_meta("from", int(q["tile"]))
-			a.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_root.add_child(a)
-			_course_arrows.append(a)
-	get_tree().create_timer(0.5, false).timeout.connect(func() -> void: shot_hint = "66_helm_course")
-	await _banner(tr("COURSE SET!"), tr("Everyone now sails this way."), 1.8)
-	for a in _course_arrows:
-		(a as Node).queue_free()
-	_course_arrows.clear()
+		var t := int(q["tile"])
+		var tp: Vector3 = world.spaces[t]["pos"]
+		var best := -1
+		var best_d := 0.2
+		for nb in world.spaces[t]["links"]:
+			var d: float = ((world.spaces[int(nb)]["pos"] as Vector3) - tp).dot(downhill)
+			if d > best_d:
+				best_d = d
+				best = int(nb)
+		var node: Node3D = q["node"]
+		if best >= 0:
+			q["prev"] = t
+			q["tile"] = best
+			var to := _spot_on(best, q)
+			var mt := create_tween()
+			mt.tween_property(node, "position", to, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			mt.parallel().tween_property(node, "rotation:x", side * 0.35, 0.25)
+			mt.tween_property(node, "rotation:x", 0.0, 0.35).set_trans(Tween.TRANS_BACK)
+		else:
+			# 가장자리라 더 미끄러질 곳이 없으면 그 자리에서 휘청
+			var wt := create_tween()
+			wt.tween_property(node, "rotation:x", side * 0.4, 0.2)
+			wt.tween_property(node, "rotation:x", 0.0, 0.4).set_trans(Tween.TRANS_BACK)
+		var spill := mini(Rules.HELM_SPILL, int(q["coins"]))
+		if spill > 0:
+			_coin_fx(q, -spill)
+			_add_coins(q, -spill)
+	shot_hint = "66_helm_course"
+	await get_tree().create_timer(1.3, false).timeout
+	var bt := create_tween()
+	bt.tween_property(self, "_roll", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+	await _banner(tr("HARD TURN!"), tr("Everyone else slid and spilled %d coins.") % Rules.HELM_SPILL, 1.2)
+	focus_on(p, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
+	_follow = p["node"]
 
 
 ## 걸 동전 고르기 (−5 −1 [금액] +1 +5 · 최소 · 절반 · 전부 → 돌리기). 자동이면 가진 돈의 25~70%
@@ -3043,6 +3064,220 @@ func _heal(p: Dictionary, n: int) -> void:
 	await get_tree().create_timer(0.6, false).timeout
 
 
+# ── 효과 컷씬 (2026-12-04): 공격 · 회복 · 동전 등은 카메라가 다가가 장면으로 보여 줌 ─────
+## 말을 앞 비스듬히 가까이에서 봄
+func _closeup(p: Dictionary, t := 0.5, dist := 1.0) -> void:
+	var pos: Vector3 = (p["node"] as Node3D).position
+	var to_cam := _closeup_dir(p)
+	var side := Vector3(to_cam.z, 0, -to_cam.x)
+	_follow = null
+	_cinematic(pos + (to_cam * 3.3 + side * 1.3) * dist + Vector3(0, 1.8 * dist, 0), pos + Vector3(0, 0.85, 0), 1.0, t)
+	await get_tree().create_timer(t, false).timeout
+
+
+## 가까이 볼 방향: 지금 카메라 쪽에 가깝되, 옆에 선 다른 말이 앞을 가리지 않는 방향
+func _closeup_dir(p: Dictionary) -> Vector3:
+	var pos: Vector3 = (p["node"] as Node3D).position
+	var cur := _camera.global_position - pos
+	cur.y = 0.0
+	cur = cur.normalized() if cur.length() > 0.1 else Vector3(0, 0, 1)
+	var best := cur
+	var best_score := -INF
+	var head := pos + Vector3(0, 0.85, 0)
+	for k in 16:
+		var d := cur.rotated(Vector3.UP, k * TAU / 16.0)
+		var side := Vector3(d.z, 0, -d.x)
+		var cam := pos + d * 3.3 + side * 1.3 + Vector3(0, 1.8, 0)
+		var v1 := (head - cam).normalized()
+		var near := (head - cam).length() + 0.6
+		var block := 0.0
+		for q in _pawns:
+			if q == p or not bool(q.get("alive", true)):
+				continue
+			var qp: Vector3 = (q["node"] as Node3D).position + Vector3(0, 0.8, 0)
+			var v2 := qp - cam
+			if v2.length() > near:
+				continue
+			# 화면 가운데(내 말) 가까이 보이는 다른 말일수록 큰 감점 (화면 폭의 절반쯤 안)
+			block = maxf(block, 0.8 - v1.angle_to(v2.normalized()))
+		var score := -maxf(block, 0.0) * 40.0 + d.dot(cur)
+		if score > best_score:
+			best_score = score
+			best = d
+	return best
+
+
+func _end_cine(t := 0.5) -> void:
+	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, t)
+	await get_tree().create_timer(t * 0.8, false).timeout
+
+
+## 두 말을 옆에서 함께 담는 카메라 (던지기 · 낚아채기)
+func _two_shot(a: Vector3, b: Vector3, t := 0.6) -> void:
+	var dir := Vector3(b.x - a.x, 0, b.z - a.z)
+	if dir.length() < 0.2:
+		dir = Vector3(0, 0, 1)
+	dir = dir.normalized()
+	var side := Vector3(dir.z, 0, -dir.x)
+	var span := Vector2(b.x - a.x, b.z - a.z).length()
+	var mid := a.lerp(b, 0.5)
+	_follow = null
+	_cinematic(mid + side * (4.0 + span * 0.6) - dir * (1.0 + span * 0.1) + Vector3(0, 2.4 + span * 0.2, 0), mid + Vector3(0, 0.6, 0), 1.0, t)
+	await get_tree().create_timer(t, false).timeout
+
+
+## 동전 연출: 얻으면 위에서 금화가 쏟아져 말에게 빨려 들고, 잃으면 말에게서 금화가 튀어 흩어짐
+## (보이는 것만 · 난수는 전역 randf — 온라인 같은 판 진행용 _rng 를 건드리지 않음)
+func _coin_fx(p: Dictionary, amount: int) -> void:
+	if amount == 0:
+		return
+	var node: Node3D = p["node"]
+	var base := node.position
+	var n := clampi(absi(amount), 3, 12)
+	for i in n:
+		var c := ItemModels.coin(0.17, false)
+		add_child(c)
+		var ang := randf() * TAU
+		var r := randf_range(0.2, 0.8)
+		var t := create_tween()
+		if amount > 0:
+			c.position = base + Vector3(cos(ang) * r, 3.4 + randf() * 0.8, sin(ang) * r)
+			c.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+			t.tween_interval(i * 0.06)
+			t.tween_property(c, "position", base + Vector3(cos(ang) * 0.15, 1.0, sin(ang) * 0.15), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			t.parallel().tween_property(c, "rotation:x", c.rotation.x + TAU * 2.0, 0.42)
+			t.tween_property(c, "scale", Vector3.ONE * 0.05, 0.12)
+		else:
+			c.position = base + Vector3(0, 1.0, 0)
+			var to := base + Vector3(cos(ang) * (1.4 + r), 0.08, sin(ang) * (1.4 + r))
+			t.tween_interval(i * 0.04)
+			t.tween_method(func(f: float) -> void:
+				c.position = (base + Vector3(0, 1.0, 0)).lerp(to, f) + Vector3(0, sin(f * PI) * 1.3, 0)
+				c.rotation.x = f * TAU * 2.5, 0.0, 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+			t.tween_interval(0.35)
+			t.tween_property(c, "scale", Vector3.ONE * 0.05, 0.25)
+		t.tween_callback(c.queue_free)
+		if i % 3 == 0:
+			Audio.play("coins", 40)
+	await get_tree().create_timer(0.35 + n * 0.05, false).timeout
+
+
+## 하트가 말 위로 몽글몽글 떠오름 (회복)
+func _heart_fx(p: Dictionary, n: int) -> void:
+	var node: Node3D = p["node"]
+	world.bubbles_at(node.position + Vector3(0, 0.6, 0), 14, 0.6, true)
+	for i in maxi(3, n * 4):
+		var sp := Sprite3D.new()
+		sp.texture = HEART_TEX
+		sp.pixel_size = 0.004
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.no_depth_test = true
+		sp.modulate = Color(1, 0.55, 0.65, 0.0)
+		var a := randf() * TAU
+		sp.position = node.position + Vector3(cos(a) * 0.5, 0.4, sin(a) * 0.5)
+		add_child(sp)
+		var t := create_tween()
+		t.tween_interval(i * 0.08)
+		t.tween_property(sp, "modulate:a", 1.0, 0.15)
+		t.parallel().tween_property(sp, "position:y", sp.position.y + 1.8, 1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		t.tween_property(sp, "modulate:a", 0.0, 0.3)
+		t.tween_callback(sp.queue_free)
+
+
+## 방패: 말을 감싸는 물방울 막이 부풀었다가 살짝 줄어듦
+func _shield_fx(p: Dictionary) -> void:
+	var node: Node3D = p["node"]
+	var b := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	b.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.6, 0.9, 1.0, 0.22)
+	m.emission_enabled = true
+	m.emission = Color(0.4, 0.8, 1.0)
+	m.emission_energy_multiplier = 0.8
+	m.rim_enabled = true
+	m.rim = 1.0
+	m.metallic_specular = 1.0
+	m.roughness = 0.05
+	b.material_override = m
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.position = node.position + Vector3(0, 0.75, 0)
+	b.scale = Vector3.ONE * 0.1
+	add_child(b)
+	world.bubbles_at(b.position, 18, 0.6, true)
+	var t := create_tween()
+	t.tween_property(b, "scale", Vector3.ONE * 1.25, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(b, "scale", Vector3.ONE * 1.05, 0.25)
+	t.tween_interval(0.6)
+	t.tween_property(m, "albedo_color:a", 0.0, 0.4)
+	t.parallel().tween_property(m, "emission_energy_multiplier", 0.0, 0.4)
+	t.tween_callback(b.queue_free)
+	await get_tree().create_timer(1.1, false).timeout
+
+
+## 갈고리 낚아채기: p 의 말에서 밧줄 달린 갈고리가 날아가 target 에게서 loot(3D 모델)를 낚아 돌아옴
+func _hook_snatch(p: Dictionary, target: Dictionary, loot: Node3D) -> void:
+	var pnode: Node3D = p["node"]
+	var tnode: Node3D = target["node"]
+	var a := pnode.position + Vector3(0, 1.2, 0)
+	var b := tnode.position + Vector3(0, 0.9, 0)
+	await _two_shot(a, b, 0.6)
+	var hook := ItemModels.make("pirate_hook")
+	hook.scale = Vector3.ONE * 0.45
+	add_child(hook)
+	var rope := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.025
+	cm.bottom_radius = 0.025
+	cm.height = 1.0
+	cm.radial_segments = 6
+	rope.mesh = cm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(0.55, 0.42, 0.25)
+	rm.roughness = 0.9
+	rope.material_override = rm
+	add_child(rope)
+	var span := a.distance_to(b)
+	var put := func(at: Vector3) -> void:
+		hook.position = at
+		var d := at - a
+		if d.length() > 0.05:
+			hook.basis = Basis.looking_at(d.normalized(), Vector3.UP).scaled(Vector3.ONE * 0.45)
+			rope.position = a.lerp(at, 0.5)
+			rope.basis = Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(1, d.length(), 1))
+			rope.visible = true
+		else:
+			rope.visible = false
+	Audio.play("whoosh")
+	var fly := clampf(span / 14.0, 0.35, 0.8)
+	var t := create_tween()
+	t.tween_method(func(f: float) -> void: put.call(a.lerp(b, f) + Vector3(0, sin(f * PI) * (0.6 + span * 0.05), 0)), 0.0, 1.0, fly).set_trans(Tween.TRANS_SINE)
+	await t.finished
+	Audio.play("snap")
+	_squash(tnode)
+	_shake_camera(0.3, 0.2)
+	shot_hint = "69_hook"
+	add_child(loot)
+	loot.position = b
+	await get_tree().create_timer(0.25, false).timeout
+	var back := create_tween()
+	back.tween_method(func(f: float) -> void:
+		var at := b.lerp(a, f) + Vector3(0, sin(f * PI) * (0.9 + span * 0.05), 0)
+		put.call(at)
+		loot.position = at + Vector3(0, -0.25, 0), 0.0, 1.0, fly * 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await back.finished
+	var sh := create_tween()
+	sh.tween_property(loot, "scale", Vector3.ONE * 0.02, 0.2)
+	sh.tween_callback(loot.queue_free)
+	hook.queue_free()
+	rope.queue_free()
+	_squash(pnode)
+	Audio.play("coins")
+
+
 ## 하트 0: 촉수가 휘감아 바닷속으로 끌고 감 (게임이 덮어써서 승패 판정)
 func _eliminate(p: Dictionary) -> void:
 	if OS.is_debug_build() and OS.get_environment("COIN_STATS") != "":
@@ -3114,6 +3349,7 @@ func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	var order: Array
 	if rig_ranking.size() == _pawns.size():
 		order = rig_ranking.duplicate()
+		_mg_ranks = {}
 	else:
 		order = await _play_minigame(rig_minigame)
 	rig_ranking = []
@@ -3131,13 +3367,14 @@ func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	v.add_child(title)
 	for k in order.size():
 		var q: Dictionary = order[k]
+		var rk := _rank_at(order, k)
 		var reward := 0
-		var got_trophy := trophy and k == 0
+		var got_trophy := trophy and rk == 0
 		if not trophy:
-			reward = int(Rules.MINIGAME_REWARDS[mini(k, Rules.MINIGAME_REWARDS.size() - 1)])
+			reward = int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
 			if q == lander:
 				reward += Rules.MINIGAME_LANDER_BONUS
-		v.add_child(_result_row(k + 1, q, reward, got_trophy))
+		v.add_child(_result_row(rk + 1, q, reward, got_trophy))
 	if false:   # 설명 글은 뺌 (보너스는 그대로 들어감)
 		var note := Label.new()
 		note.text = tr("Whoever landed on the space gets +%d bonus coins.") % Rules.MINIGAME_LANDER_BONUS
@@ -3152,18 +3389,29 @@ func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	dim.queue_free()
 	for k in order.size():
 		var q: Dictionary = order[k]
+		var rk := _rank_at(order, k)
 		if trophy:
-			if k == 0:
+			if rk == 0:
 				_add_trophy(q, 1)
 		else:
-			var reward := int(Rules.MINIGAME_REWARDS[mini(k, Rules.MINIGAME_REWARDS.size() - 1)])
+			var reward := int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
 			if q == lander:
 				reward += Rules.MINIGAME_LANDER_BONUS
 			_add_coins(q, reward)
-	if Rules.MINIGAME_WIN_HEAL > 0 and survival() and order.size() > 0 and bool(order[0].get("alive", true)):
-		await get_tree().create_timer(0.4, false).timeout
-		await _heal(order[0], Rules.MINIGAME_WIN_HEAL)
+	if Rules.MINIGAME_WIN_HEAL > 0 and survival() and order.size() > 0:
+		for k in order.size():
+			if _rank_at(order, k) == 0 and bool(order[k].get("alive", true)):
+				await get_tree().create_timer(0.4, false).timeout
+				await _heal(order[k], Rules.MINIGAME_WIN_HEAL)
 	await get_tree().create_timer(0.8, false).timeout
+
+
+var _mg_ranks := {}   ## 마지막 미니게임의 slot → 순위 (공동 순위 포함)
+
+
+## 순위표의 k 번째 사람의 순위 (공동 순위면 같은 숫자 · 0 = 1등)
+func _rank_at(order: Array, k: int) -> int:
+	return int(_mg_ranks.get(int(order[k]["slot"]), k))
 
 
 ## 미니게임 한 판: 검은 화면 → 소개 화면(전용 음악, 미리보기, 준비) → 검은 화면 → 게임(게임별 음악) → 보드로
@@ -3216,6 +3464,7 @@ func _play_minigame(id: String) -> Array:
 	Audio.play_music(0.0, id)
 	await _fade_black(black, 0.0, 0.4)
 	var order: Array = await mg.run()
+	_mg_ranks = mg.final_ranks.duplicate()
 	black.mouse_filter = Control.MOUSE_FILTER_STOP
 	Audio.stop_music(0.4)
 	await _fade_black(black, 1.0, 0.4)
@@ -3538,12 +3787,13 @@ func _others(p: Dictionary) -> Array:
 
 func _apply_card(p: Dictionary, id: String) -> void:
 	match id:
-		"coins5":
-			_add_coins(p, 5)
-			await get_tree().create_timer(0.8, false).timeout
-		"coins10":
-			_add_coins(p, 10)
-			await get_tree().create_timer(0.8, false).timeout
+		"coins5", "coins10":
+			var amt := 5 if id == "coins5" else 10
+			await _closeup(p, 0.45)
+			await _coin_fx(p, amt)
+			_add_coins(p, amt)
+			await get_tree().create_timer(0.6, false).timeout
+			await _end_cine()
 		"roll_again":
 			await _play_turn(p)
 			if not _game_over:
@@ -3558,10 +3808,14 @@ func _apply_card(p: Dictionary, id: String) -> void:
 				return
 			var target: Dictionary = await _pick_player(p, cands, tr("Who do you take %d coins from?") % Rules.STEAL_COINS, "coins")
 			var amount := mini(Rules.STEAL_COINS, int(target["coins"]))
+			var pile := ItemModels.make("coin")
+			pile.scale = Vector3.ONE * 0.5
+			await _hook_snatch(p, target, pile)
 			_add_coins(target, -amount)
 			await get_tree().create_timer(0.3, false).timeout
 			_add_coins(p, amount)
 			await get_tree().create_timer(0.8, false).timeout
+			await _end_cine()
 		"warp":
 			var t: int = await _pick_tile(p)
 			if t >= 0 and t != int(p["tile"]):
@@ -3569,13 +3823,19 @@ func _apply_card(p: Dictionary, id: String) -> void:
 				if t == world.trophy_tile:
 					await _offer_trophy(p)
 		"heal":
+			await _closeup(p, 0.45)
+			_heart_fx(p, 1)
 			await _heal(p, 1)
+			await get_tree().create_timer(0.5, false).timeout
+			await _end_cine()
 		"shield":
+			await _closeup(p, 0.45)
 			p["shield"] = int(p.get("shield", 0)) + 1
 			_refresh_chip(p)
 			Audio.play("toggle_on")
 			_float_text(p, "+1", Color("bfe9ff"), SHIELD_TEX)
-			await get_tree().create_timer(0.8, false).timeout
+			await _shield_fx(p)
+			await _end_cine()
 		"bait":
 			var cands := _others(p)
 			if cands.is_empty():
@@ -3683,7 +3943,7 @@ func _set_coin_mod(i: int, kind: String) -> void:
 	world.set_tile_look(i, kind)
 
 
-## 기한이 끝난 행운 · 함정 칸을 원래대로
+## 기한이 끝난 행운 · 함정 칸을 원래대로. 생길 때처럼 컷씬: 구역마다 카메라가 다가가 칸들이 하나씩 원래 모습으로 돌아감
 func _expire_coin_mods(r: int) -> void:
 	var done := []
 	for t in _coin_mods:
@@ -3691,26 +3951,62 @@ func _expire_coin_mods(r: int) -> void:
 			done.append(t)
 	if done.is_empty():
 		return
-	_follow = null
-	_move_camera(world.overview, world.overview_zoom * 0.8, 0.8)
-	await get_tree().create_timer(0.8, false).timeout
+	# 실제로 모습이 바뀌는 칸만 보여 줌 (그 사이 다른 효과가 덮인 칸은 조용히 정리)
+	var shown := []
 	for t in done:
-		var prev := String(_coin_mods[t]["prev"])
-		_coin_mods.erase(t)
 		var now := String(_tile_mods.get(t, ""))
 		if now != "coin_plus" and now != "coin_minus":
-			# 그 사이 독가시 같은 다른 효과가 덮였으면, 그 효과가 끝날 때 돌아갈 모습만 바꿔 둠
 			if _spines.has(t):
-				_spines[t]["prev"] = prev
-			continue
-		if prev == "":
-			_tile_mods.erase(t)
-			world.set_tile_look(t, String(world.spaces[t]["kind"]))
+				_spines[t]["prev"] = String(_coin_mods[t]["prev"])
+			_coin_mods.erase(t)
 		else:
-			_tile_mods[t] = prev
-			world.set_tile_look(t, prev)
-	Audio.play("toast")
-	await _banner(tr("The lucky and trap spaces fade"), "", 0.9)
+			shown.append(t)
+	if shown.is_empty():
+		return
+	var center := Vector3.ZERO
+	for i in shown:
+		center += world.spaces[i]["pos"]
+	center /= maxf(1.0, shown.size())
+	var groups := {}
+	for i in shown:
+		var d: Vector3 = (world.spaces[i]["pos"] as Vector3) - center
+		var sector := int(floor((atan2(d.z, d.x) + PI) / TAU * 5.0)) % 5
+		if not groups.has(sector):
+			groups[sector] = []
+		groups[sector].append(i)
+	_follow = null
+	shot_hint = "45_coin_fade_start"
+	for sector in range(5):
+		if not groups.has(sector):
+			continue
+		var g: Array = groups[sector]
+		g.sort()
+		var c := Vector3.ZERO
+		for i in g:
+			c += world.spaces[i]["pos"]
+		c /= g.size()
+		var spread := 0.0
+		for i in g:
+			spread = maxf(spread, ((world.spaces[i]["pos"] as Vector3) - c).length())
+		_move_camera(c + Vector3(0, 0.5, 0), clampf(1.4 + spread / 12.0, 1.7, 3.2), 0.65)
+		await get_tree().create_timer(0.7, false).timeout
+		for t in g:
+			var prev := String(_coin_mods[t]["prev"])
+			_coin_mods.erase(t)
+			if prev == "":
+				_tile_mods.erase(t)
+				world.set_tile_look(t, String(world.spaces[t]["kind"]))
+			else:
+				_tile_mods[t] = prev
+				world.set_tile_look(t, prev)
+			# 동전이 모래처럼 흩어지는 느낌: 낮게 퍼지는 거품
+			world.bubbles_at((world.spaces[t]["pos"] as Vector3) + Vector3(0, 0.2, 0), 6, 0.4, true)
+			Audio.play("tick", 60)
+			await get_tree().create_timer(0.07, false).timeout
+		shot_hint = "45_coin_fade"
+		await get_tree().create_timer(0.45, false).timeout
+	_move_camera(world.overview, world.overview_zoom, 0.9)
+	await get_tree().create_timer(1.2, false).timeout
 
 
 # ── 상점 ─────────────────────────────────────────────────────
@@ -4646,7 +4942,7 @@ func _exit_to_menu(from_host: bool = false) -> void:
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 1.0, 0.4)
 	await t.finished
-	get_tree().change_scene_to_file(MAIN_MENU)
+	GameState.goto_scene(MAIN_MENU)
 
 
 
@@ -5726,6 +6022,28 @@ func _kraken_horn(p: Dictionary) -> void:
 		return
 	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to call the kraken on!"), "hearts")
 	var tile := int(target["tile"])
+	# 내 말이 뿔피리를 붊 → 바다가 울림
+	await _closeup(p, 0.5)
+	var horn := ItemModels.make("kraken_horn")
+	horn.scale = Vector3.ONE * 0.05
+	var hd := _closeup_dir(p)
+	var hs := Vector3(hd.z, 0, -hd.x)
+	horn.position = (p["node"] as Node3D).position - hs * 0.55 + hd * 0.3 + Vector3(0, 1.3, 0)
+	horn.rotation.y = atan2(hd.x, hd.z) + PI * 0.5
+	add_child(horn)
+	var ht := create_tween()
+	ht.tween_property(horn, "scale", Vector3.ONE * 0.75, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ht.tween_property(horn, "rotation:z", 0.5, 0.25)
+	await ht.finished
+	Audio.play("roar")
+	_shake_camera(0.35, 0.9)
+	world.bubbles_at(horn.position, 20, 0.8, true)
+	shot_hint = "70_horn"
+	await get_tree().create_timer(1.2, false).timeout
+	var hg := create_tween()
+	hg.tween_property(horn, "scale", Vector3.ONE * 0.02, 0.25)
+	hg.tween_callback(horn.queue_free)
+	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.4)
 	_follow = null
 	_move_camera((world.spaces[tile]["pos"] as Vector3) + Vector3(0, 0.8, 0), 1.6, 0.7)
 	await get_tree().create_timer(0.7, false).timeout
@@ -5749,13 +6067,19 @@ func _pirate_hook(p: Dictionary) -> void:
 	var their: Array = target.get("items", [])
 	if their.is_empty():
 		var n := mini(Rules.HOOK_COINS, int(target["coins"]))
+		var pile := ItemModels.make("coin")
+		pile.scale = Vector3.ONE * 0.5
+		await _hook_snatch(p, target, pile)
 		_add_coins(target, -n)
 		_add_coins(p, n)
-		_float_text(target, "-%d" % n, Color("ff4f5e"), COIN_TEX)
 		await get_tree().create_timer(0.8, false).timeout
+		await _end_cine()
 		return
 	var k := _rng.randi() % their.size()
 	var id := String(their[k])
+	var loot := ItemModels.make(id)
+	loot.scale = Vector3.ONE * 0.45
+	await _hook_snatch(p, target, loot)
 	their.remove_at(k)
 	_refresh_chip(target)
 	if (p["items"] as Array).size() < Rules.BAG_SIZE:
@@ -5767,3 +6091,4 @@ func _pirate_hook(p: Dictionary) -> void:
 	await get_tree().create_timer(0.5, false).timeout
 	_float_text(p, "+" + tr(String(Rules.ITEMS[id]["title"])), GOLD, ITEM_TEX.get(id, COIN_TEX))
 	await get_tree().create_timer(0.8, false).timeout
+	await _end_cine()

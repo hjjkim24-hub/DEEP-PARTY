@@ -60,6 +60,7 @@ const SHIP_ROUNDS := 5              ## ship: 배 위에서 보내는 라운드 �
 const KRAKEN_CHEST_WIN := 0.5       ## 크라켄의 보물상자 룰렛: 보물상자가 나올 확률
 const CARGO_COINS_BIG := 8         ## 화물칸: 큰 동전 주머니
 const CARGO_COINS_SMALL := 3       ## 화물칸: 작은 동전 주머니
+const HELM_SPILL := 3              ## 조타륜 급회전: 다른 사람들이 흘리는 동전
 const CANNON_COINS := 5             ## 대포 칸: 맞은 상대가 잃는 동전
 const KRAKEN_TARGETS_BASE := 15     ## barrage: 촉수가 노리는 칸 수 (판은 약 70칸)
 const KRAKEN_TARGETS_GROW := 0.0    ## 크라켄 차례마다 늘어나는 수 (늘지 않음 · 늘 15)

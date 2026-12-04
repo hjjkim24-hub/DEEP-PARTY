@@ -191,3 +191,68 @@ func player_color(slot: int) -> Color:
 	if p.is_empty():
 		return PALETTE[DEFAULT_COLOR_ORDER[slot]]
 	return PALETTE[int(p.get("color", 0)) % PALETTE.size()]
+
+
+# ── 게임 끄기 · 화면 옮기기 (멈춤 방지) ─────────────────────────
+## 창 X 버튼도 여기서 처리 (설정 저장 후 바로 끔)
+func _enter_tree() -> void:
+	get_tree().set_auto_accept_quit(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+
+## 게임 종료: 설정을 저장하고 바로 끔.
+## 내보낸 게임(Windows)에서는 엔진 정리 단계에서 창이 멈춘 채 안 닫히는 일이 있어 프로세스를 곧바로 끝냄
+func quit_game() -> void:
+	Settings.save_settings()
+	if OS.has_feature("template") and not OS.has_feature("editor"):
+		OS.kill(OS.get_process_id())
+		return
+	get_tree().quit()
+
+
+var _loading_layer: CanvasLayer
+
+
+## 다른 화면으로: 검은 화면 위에 "불러오는 중..." 을 띄우고, 다음 화면은 뒤에서 미리 불러온 뒤 바꿈
+func goto_scene(path: String) -> void:
+	var tree := get_tree()
+	tree.paused = false
+	if _loading_layer == null:
+		_loading_layer = CanvasLayer.new()
+		_loading_layer.layer = 120
+		var bg := ColorRect.new()
+		bg.color = Color.BLACK
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		_loading_layer.add_child(bg)
+		var l := Label.new()
+		l.name = "Text"
+		l.add_theme_font_size_override("font_size", 30)
+		l.add_theme_color_override("font_color", Color("eafffa"))
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		l.add_theme_constant_override("outline_size", 8)
+		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 48)
+		l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_loading_layer.add_child(l)
+		add_child(_loading_layer)
+	(_loading_layer.get_node("Text") as Label).text = tr("Loading...")
+	_loading_layer.visible = true
+	await tree.process_frame
+	await tree.process_frame
+	if ResourceLoader.load_threaded_request(path) == OK:
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await tree.process_frame
+	var ps := ResourceLoader.load_threaded_get(path) as PackedScene
+	if ps:
+		tree.change_scene_to_packed(ps)
+	else:
+		tree.change_scene_to_file(path)
+	# 새 화면이 자리 잡을 때까지 몇 프레임 더 가렸다가 치움 (새 화면은 자기 페이드로 밝아짐)
+	for i in 4:
+		await tree.process_frame
+	_loading_layer.visible = false

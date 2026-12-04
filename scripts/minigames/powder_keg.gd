@@ -298,6 +298,12 @@ func _ranking() -> Array:
 	return order
 
 
+## 한 번에 함께 터지면 공동 순위
+func _tie_key(p: Dictionary) -> float:
+	var s := int(p["slot"])
+	return float(_out_at[s]) if _out_at.has(s) else NAN
+
+
 ## 온라인: 누가 들고 있는지 (방장 → 손님, 혹시 놓친 신호 보정)
 func _net_state() -> Dictionary:
 	return {"h": _holder, "f": _fuse}

@@ -38,6 +38,7 @@ var _net_r := 0.0
 var _net_p := 0.0
 var _elapsed := 0.0
 var _order: Array = []
+var _fall_at := {}          ## slot → 빠진 시각 (같은 순간 함께 빠지면 공동 순위)
 var _detach_order: Array = []
 var _next_detach := 0
 var _pair_cd := {}
@@ -611,6 +612,7 @@ func _fall(s: int, at: Vector3, vel: Vector3) -> void:
 		return
 	w["out"] = true
 	_order.append(s)
+	_fall_at[s] = _elapsed
 	scores[s] = 0.0
 	_wait = 1.3
 	if OS.get_environment("MG_DEBUG") != "":
@@ -837,6 +839,11 @@ func _ranking() -> Array:
 		return 1000.0 - (walkers[s]["pos"] as Vector3).length()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return key.call(a) > key.call(b))
 	return order
+
+
+func _tie_key(p: Dictionary) -> float:
+	var s := int(p["slot"])
+	return float(_fall_at[s]) if _fall_at.has(s) else NAN
 
 
 ## 온라인: 뗏목 기울기 · 시간 (방장 → 손님). 통나무 · 빠짐은 따로 알림

@@ -85,6 +85,8 @@ var net_seed := 0
 var _net_acc := 0.0
 var _net_done := false
 var _net_rank: Array = []
+var _net_ranks: Array = []      ## 방장이 보낸 공동 순위 (순서대로)
+var final_ranks := {}           ## slot → 순위 (0 = 1등). 동시에 탈락 · 도착하면 같은 순위 → 같은 동전
 const NET_DT := 1.0 / 15.0
 
 
@@ -187,6 +189,7 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 		"mg_end":
 			if net == "client":
 				_net_rank = d.get("r", [])
+				_net_ranks = d.get("rk", [])
 				_net_done = true
 
 
@@ -274,19 +277,27 @@ func run() -> Array:
 	var r: Array
 	if net == "client":
 		while not _net_done:
+			if not is_inside_tree():
+				return []
 			await get_tree().process_frame
 		r = []
-		for sl in _net_rank:
-			var p := player_by_slot(int(sl))
+		for i in _net_rank.size():
+			var p := player_by_slot(int(_net_rank[i]))
 			if not p.is_empty():
 				r.append(p)
+				final_ranks[int(p["slot"])] = int(_net_ranks[i]) if i < _net_ranks.size() else r.size() - 1
 	else:
 		while not _is_done():
+			if not is_inside_tree():
+				return []
 			await get_tree().process_frame
 		r = _ranking()
+		_make_ranks(r)
 		if net == "host":
 			_net_send_state()
-			Net.broadcast({"k": "mg_end", "r": r.map(func(p: Dictionary) -> int: return int(p["slot"]))})
+			_make_ranks(r)
+			Net.broadcast({"k": "mg_end", "r": r.map(func(p: Dictionary) -> int: return int(p["slot"])),
+				"rk": r.map(func(p: Dictionary) -> int: return int(final_ranks[int(p["slot"])]))})
 	playing = false
 	Audio.play("mg_end")
 	await _big_text("FINISH!", 1.2)
@@ -296,7 +307,14 @@ func run() -> Array:
 
 func _process(delta: float) -> void:
 	if playing:
+		var before := time_left
 		time_left = maxf(0.0, time_left - delta)
+		# 막판 10 초: 음악이 빨라지고, 5 초부터 째깍째깍
+		if show_timer and duration >= 15.0 and not demo:
+			if time_left <= 10.0 and before > 10.0:
+				Audio.hurry(true)
+			if time_left <= 5.0 and time_left > 0.0 and ceili(time_left) != ceili(before):
+				Audio.play("tick")
 		_tick(delta)
 		if net == "host":
 			_net_acc += delta
@@ -417,6 +435,24 @@ func _ranking() -> Array:
 
 func _score_text(p: Dictionary) -> String:
 	return str(int(scores[int(p["slot"])]))
+
+
+## 공동 순위 판정 값: 같은 값이면 공동 순위 (동시에 탈락 · 동시에 도착). NAN = 공동 순위 없음 (기본)
+func _tie_key(_p: Dictionary) -> float:
+	return NAN
+
+
+## 순서(r)대로 순위를 매김. 바로 앞 사람과 판정 값이 같으면 같은 순위
+func _make_ranks(r: Array) -> void:
+	final_ranks.clear()
+	var prev := NAN
+	var rank := 0
+	for i in r.size():
+		var k := _tie_key(r[i])
+		if i == 0 or is_nan(k) or is_nan(prev) or absf(k - prev) > 0.0001:
+			rank = i
+		final_ranks[int(r[i]["slot"])] = rank
+		prev = k
 
 
 # ── 화면 공통 ────────────────────────────────────────────────

@@ -1905,9 +1905,11 @@ func kraken_head(pos: Vector3, scl: float, yaw: float = 0.0, tilt: float = -0.35
 	return root
 
 
-## 촉수 내려치기 한 번: root(바닥 높이의 뿌리 자리)에서 솟아 → 뒤로 젖혔다가 → dir 쪽으로 쾅 눕고 → 들어감.
+## 촉수 내려치기 한 번: root(바닥 높이의 뿌리 자리)에서 솟아 → 흐물흐물 꿈틀대며 뒤로 크게 젖혔다가(부르르 힘을 모음)
+## → dir 쪽으로 가속하며 쾅! (조금 더 휘었다 튕기며 자리 잡음) → 누운 채 꿈틀 → 들어감.
 ## 눕는 부분은 뿌리에서 0.23L ~ 0.68L, 바닥 위 0.55 m (셰이더 자세로 계산한 값). warn 초 뒤에 쾅.
-## water_y 가 있으면 뿌리에 물보라, 없으면(물속 모래) 모래 먼지
+## water_y 가 있으면 뿌리에 물보라, 없으면(물속 모래) 모래 먼지. 쾅 하는 순간 tentacle_impact(root, dir, length) 를 부름
+const SLAM_T := 0.13
 func slam_tentacle(root: Vector3, dir: Vector3, length: float, warn: float, floor_y: float, water_y: float = NAN) -> void:
 	root.y = floor_y + 0.55 - 0.25 * length
 	var rad := clampf(0.3 + length * 0.04, 0.55, 0.8)
@@ -1917,33 +1919,124 @@ func slam_tentacle(root: Vector3, dir: Vector3, length: float, warn: float, floo
 	m.set_shader_parameter("tip", 0.22)
 	m.set_shader_parameter("hook_at", 0.2)
 	m.set_shader_parameter("pattern_scale", 1.6 / rad)
-	var straight := [0.0, 0.0, 0.0, 0.0, 0.15]
-	var raised := [-0.25, 0.9, 0.0, -0.5, 0.25]
-	var wound := [-0.6, 1.5, 0.0, -0.9, 0.1]
-	var slammed := [0.5, 0.0, 1.2, 1.0, 0.0]
-	pose_tentacle(m, straight, straight, 0.0)
 	node.position = root + Vector3(0, -length, 0)
 	var rise_t := minf(0.55, warn * 0.45)
-	var wind_t := maxf(0.08, minf(0.4, warn - rise_t - 0.2))
+	var wind_t := maxf(0.1, minf(0.45, warn - rise_t - 0.12))
+	var hold_t := maxf(0.0, warn - rise_t - wind_t - SLAM_T)
+	var st := {"seed": randf() * 20.0, "hit": false, "root": root, "dir": dir, "len": length,
+		"rise": rise_t, "wind": wind_t, "hold": hold_t}
+	var total := warn + 1.75
 	var t := create_tween()
-	t.tween_property(node, "position:y", root.y, rise_t).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_method(func(f: float) -> void:
-		pose_tentacle(m, straight, raised, smoothstep(0.35, 1.0, f))
-		m.set_shader_parameter("glow", f * 0.35), 0.0, 1.0, rise_t)
-	t.tween_method(func(f: float) -> void: pose_tentacle(m, raised, wound, f), 0.0, 1.0, wind_t).set_trans(Tween.TRANS_SINE)
-	t.tween_interval(maxf(0.0, warn - rise_t - wind_t - 0.2))
-	t.tween_method(func(f: float) -> void: pose_tentacle(m, wound, slammed, f * f), 0.0, 1.0, 0.2)
-	t.tween_interval(0.55)
-	t.tween_method(func(f: float) -> void:
-		pose_tentacle(m, slammed, raised, f)
-		m.set_shader_parameter("glow", 0.35 * (1.0 - f)), 0.0, 1.0, 0.35)
-	t.tween_property(node, "position:y", root.y - length, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_method(func(e: float) -> void: _slam_pose(m, node, st, e), 0.0, total, total)
 	t.tween_callback(node.queue_free)
 	if is_nan(water_y):
 		debris(Vector3(root.x, floor_y + 0.1, root.z), Color(0.8, 0.72, 0.55), 16)
 	else:
 		splash(Vector3(root.x, water_y, root.z), 30, 1.2)
 	sfx("kraken_rise", 120)
+
+
+## 쾅 하는 순간 (상속해서 무대를 흔들거나 먼지를 더 냄)
+func tentacle_impact(_root: Vector3, _dir: Vector3, _length: float) -> void:
+	pass
+
+
+## 자세 [pitch, curl, hook, tipback, wave] + 옆 살랑 sway
+func _arm_pose(m: ShaderMaterial, v: Array, sway: float) -> void:
+	m.set_shader_parameter("pitch", v[0])
+	m.set_shader_parameter("curl", v[1])
+	m.set_shader_parameter("hook", v[2])
+	m.set_shader_parameter("tipback", v[3])
+	m.set_shader_parameter("wave", v[4])
+	m.set_shader_parameter("sway", sway)
+	m.set_shader_parameter("wtime", _t3)
+
+
+static func _mix5(a: Array, b: Array, f: float) -> Array:
+	return [lerpf(a[0], b[0], f), lerpf(a[1], b[1], f), lerpf(a[2], b[2], f), lerpf(a[3], b[3], f), lerpf(a[4], b[4], f)]
+
+
+func _slam_pose(m: ShaderMaterial, node: Node3D, st: Dictionary, e: float) -> void:
+	const STRAIGHT := [0.0, 0.0, 0.0, 0.0, 0.2]
+	const RAISED := [-0.25, 0.9, 0.0, -0.5, 0.35]
+	const WOUND := [-0.72, 1.62, 0.0, -1.0, 0.18]
+	const OVER := [0.64, -0.08, 1.32, 1.22, 0.0]     # 쾅! 살짝 지나치게 휨
+	const SLAMMED := [0.5, 0.0, 1.2, 1.0, 0.06]
+	var sd: float = st["seed"]
+	var root: Vector3 = st["root"]
+	var length: float = st["len"]
+	var rise_t: float = st["rise"]
+	var wind_t: float = st["wind"]
+	var hold_t: float = st["hold"]
+	var s0 := rise_t + wind_t + hold_t       # 내리치기 시작
+	var s1 := s0 + SLAM_T                    # 쾅
+	var pose: Array
+	var wob := 0.0                           # 흐물흐물 정도
+	var y := root.y
+	var glow := 0.35
+	if e < rise_t:
+		var f := e / maxf(rise_t, 0.001)
+		y = lerpf(root.y - length, root.y, 1.0 - pow(1.0 - f, 4.0))
+		pose = _mix5(STRAIGHT, RAISED, smoothstep(0.3, 1.0, f))
+		wob = 1.0
+		glow = f * 0.35
+	elif e < rise_t + wind_t:
+		var f := (e - rise_t) / maxf(wind_t, 0.001)
+		pose = _mix5(RAISED, WOUND, 0.5 - 0.5 * cos(f * PI))
+		wob = lerpf(1.0, 0.45, f)
+	elif e < s0:
+		# 힘을 모으며 부르르 떪
+		var f := (e - rise_t - wind_t) / maxf(hold_t, 0.001)
+		pose = WOUND.duplicate()
+		pose[0] += sin(e * 46.0 + sd) * 0.022 * (0.4 + f)
+		pose[1] += sin(e * 39.0 + sd * 2.0) * 0.03 * (0.4 + f)
+		wob = 0.35
+		glow = 0.35 + f * 0.25
+	elif e < s1:
+		# 가속하며 내리침 (처음은 느리게, 끝은 매우 빠르게)
+		var f := (e - s0) / SLAM_T
+		pose = _mix5(WOUND, OVER, f * f * f)
+		wob = 0.0
+		glow = 0.6
+	else:
+		if not st["hit"]:
+			st["hit"] = true
+			tentacle_impact(root, st["dir"], length)
+		var a := e - s1
+		if a < 0.32:
+			# 튕기며 자리 잡음 (감쇠 진동)
+			var k := exp(-a * 11.0) * cos(a * 34.0)
+			pose = _mix5(SLAMMED, OVER, k)
+			glow = 0.6 - a
+		elif a < 0.82:
+			# 누운 채 끝이 꿈틀꿈틀
+			var f := (a - 0.32) / 0.5
+			pose = SLAMMED.duplicate()
+			pose[3] += sin(a * 13.0 + sd) * 0.16 * (1.0 - f * 0.5)
+			pose[2] += sin(a * 9.0 + sd * 1.3) * 0.06
+			pose[4] = 0.12
+			glow = 0.28
+		elif a < 1.2:
+			var f := (a - 0.82) / 0.38
+			pose = _mix5(SLAMMED, RAISED, smoothstep(0.0, 1.0, f))
+			wob = f
+			glow = 0.28 * (1.0 - f)
+		else:
+			var f := clampf((a - 1.2) / 0.55, 0.0, 1.0)
+			pose = RAISED
+			y = root.y - length * f * f
+			wob = 1.0
+			glow = 0.0
+	# 살아 있는 듯 흐물흐물: 천천히 출렁 + 옆으로 살랑
+	if wob > 0.0:
+		pose = pose.duplicate()
+		pose[0] += sin(e * 3.1 + sd) * 0.07 * wob
+		pose[1] += sin(e * 2.3 + sd * 1.7) * 0.12 * wob
+		pose[3] += sin(e * 4.2 + sd * 0.6) * 0.18 * wob
+		pose[4] = float(pose[4]) + 0.12 * wob
+	_arm_pose(m, pose, sin(e * 1.9 + sd) * 0.9 * wob)
+	m.set_shader_parameter("glow", glow)
+	node.position.y = y
 
 
 ## 점수 등 떠오르는 글씨를 3D 위치 위에

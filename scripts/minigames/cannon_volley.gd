@@ -15,6 +15,8 @@ var _elapsed := 0.0
 var _next_id := 0
 var _ai := {}
 var _cursor: MeshInstance3D
+var _scope: Control              ## 조준경 커서 (마우스 화살표 대신)
+const ScopeCursor := preload("res://scripts/ui/scope_cursor.gd")
 
 
 func _init() -> void:
@@ -184,6 +186,10 @@ func _setup_game() -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_cursor = add_mesh(q, m, Vector3(0, SEA_Y + 0.2, -10))
 	_cursor.visible = false
+	if not demo:
+		_scope = ScopeCursor.new()
+		_scope.visible = false
+		add_child(_scope)
 
 
 func _start_game() -> void:
@@ -324,10 +330,16 @@ func _human(_delta: float) -> void:
 		if not is_local(p):
 			continue
 		var g := mouse_ground(SEA_Y)
+		# 바다 위 고리는 작게 (어디 떨어질지) · 화면엔 조준경
 		_cursor.visible = g != Vector3.INF and playing
+		_cursor.scale = Vector3.ONE * 0.6
 		if g != Vector3.INF:
 			_cursor.position = g + Vector3(0, 0.15, 0)
 			_cursor.rotation.x = 0.0
+		if _scope:
+			_scope.keep = 0.25 if playing and not demo else 0.0
+			_scope.lock = playing and not _pick_under_mouse().is_empty()
+			_scope.color = Color(1, 1, 1) if float((_cannons[int(p["slot"])] as Dictionary)["reload"]) <= 0.0 else Color(0.75, 0.75, 0.75, 0.6)
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -337,6 +349,8 @@ func _gui_input(e: InputEvent) -> void:
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
 	var best := _pick_under_mouse()
+	if _scope and float((_cannons[GameState.my_slot] as Dictionary).get("reload", 0.0) if _cannons.has(GameState.my_slot) else 0.0) <= 0.0:
+		_scope.fire()
 	if not best.is_empty():
 		net_input("fire", [int(best["id"]), _aim_point(best)])
 	else:
@@ -650,3 +664,9 @@ func _think(delta: float) -> void:
 
 func _score_text(p: Dictionary) -> String:
 	return str(int(scores[int(p["slot"])]))
+
+
+## 끝나거나 나가면 마우스 화살표를 되돌림
+func _exit_tree() -> void:
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	super._exit_tree()
