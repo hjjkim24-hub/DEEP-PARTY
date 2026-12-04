@@ -3406,6 +3406,22 @@ func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	await get_tree().create_timer(0.8, false).timeout
 
 
+var _mg_deck: Array = []     ## 아직 안 나온 미니게임 (다 돌면 다시 섞음 → 한 판 안에서 겹치지 않게)
+var _mg_last := ""
+
+
+## 카드 더미처럼: 모든 미니게임이 한 번씩 나오기 전엔 같은 게임이 다시 안 나옴.
+## 다시 섞을 때 방금 한 게임이 맨 앞에 오지 않게. 모두 같은 _rng 로 섞어 온라인도 같은 순서
+func _next_from_deck() -> String:
+	if _mg_deck.is_empty():
+		_mg_deck = Minigames.ids()
+		_shuffle(_mg_deck)
+		if _mg_deck.size() > 1 and String(_mg_deck[0]) == _mg_last:
+			_mg_deck.push_back(_mg_deck.pop_front())
+	_mg_last = String(_mg_deck.pop_front())
+	return _mg_last
+
+
 var _mg_ranks := {}   ## 마지막 미니게임의 slot → 순위 (공동 순위 포함)
 
 
@@ -3416,7 +3432,10 @@ func _rank_at(order: Array, k: int) -> int:
 
 ## 미니게임 한 판: 검은 화면 → 소개 화면(전용 음악, 미리보기, 준비) → 검은 화면 → 게임(게임별 음악) → 보드로
 func _play_minigame(id: String) -> Array:
-	id = Minigames.pick(id, _rng)
+	if id == "" or not Minigames.LIST.has(id):
+		id = _next_from_deck()
+	else:
+		id = Minigames.pick(id, _rng)
 	var auto := GameState.debug_autoplay or GameState.debug_auto_minigames
 	var hint_cb := func(h: String) -> void: shot_hint = h
 	var layer := CanvasLayer.new()

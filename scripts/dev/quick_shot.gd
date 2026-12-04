@@ -1019,6 +1019,22 @@ func _run() -> void:
 		print("FX done")
 		get_tree().quit(0)
 		return
+	# mgdeck: 미니게임 카드 더미 (겹침 없이 도는지)
+	if "mgdeck" in _want:
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gd: Node = null
+		while gd == null or not ("hold_loop" in gd):
+			await get_tree().process_frame
+			gd = get_tree().current_scene
+		gd.hold_loop = true
+		var seq := []
+		for i in 30:
+			seq.append(gd._next_from_deck())
+		print("DECK ", seq)
+		get_tree().quit(0)
+		return
 	# quitcheck: ESC → 게임 나가기 → 메인 → 종료 가 멈추지 않는지
 	if "quitcheck" in _want:
 		GameState.debug_autoplay = true
