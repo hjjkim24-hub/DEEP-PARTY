@@ -249,7 +249,10 @@ def main():
         pg = b.new_page(viewport={"width": 600, "height": 600})
         pg.goto("file://" + tmp)
         for k in I:
-            if only and k not in only:
+            # 아이템 그림은 이제 런웨이 그림을 씀 (2026-12-07) — --items 를 줄 때만 벡터 그림으로 덮어씀
+            if "--items" not in only:
+                continue
+            if only and k not in only and len(only) > 1:
                 continue
             pg.locator(f"#{k}").screenshot(path=os.path.join(ROOT, f"textures/ui/items/{k}.png"), omit_background=True)
         for k in HUD:
