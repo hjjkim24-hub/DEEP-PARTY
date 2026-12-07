@@ -21,7 +21,7 @@ They were mixed and edited with `tools/build_audio.py` and `tools/make_sfx_v2.py
 | ship_theme.ogg | Evil Incoming |
 | kraken_wake.ogg | Epic Boss Battle (first 26 s, filter sweep) |
 | mg_hall.ogg | Lucky Break |
-| mg_intro.ogg | Aquatic City Vanished (slowed, low-passed, echo — calmer variant for the minigame intro) |
+| mg_intro.ogg | Original ambient track synthesized by `tools/music/mg_intro_ambient.py` (no samples) |
 | mg_a.ogg | Going Bananas |
 | mg_c.ogg | Wakka Wakka |
 | mg_d.ogg | Gotta Keep On Movin |

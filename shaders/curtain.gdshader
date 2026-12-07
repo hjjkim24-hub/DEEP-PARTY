@@ -1,7 +1,7 @@
 shader_type canvas_item;
 // 경매장 벨벳 커튼: 세로 주름 (밝고 어두운 골) · 아래로 갈수록 살짝 모이고 · 안쪽 끝은 그늘
-uniform vec4 dark : source_color = vec4(0.22, 0.015, 0.05, 1.0);
-uniform vec4 light : source_color = vec4(0.66, 0.08, 0.15, 1.0);
+uniform vec4 dark : source_color = vec4(0.07, 0.008, 0.018, 1.0);
+uniform vec4 light : source_color = vec4(0.32, 0.04, 0.07, 1.0);   // 짙은 포도주빛 벨벳 (쨍한 빨강 대신)
 uniform float folds = 4.5;
 uniform bool flip = false;
 uniform float valance = 0.0;   // 1 = 위 장식 휘장 (물결 모양 아랫단 + 금 술)
@@ -17,7 +17,7 @@ void fragment() {
 		c *= mix(1.1, 0.7, uv.y);
 		// 금 술 띠
 		float fringe = smoothstep(edge - 0.02, edge, uv.y) * (1.0 - smoothstep(edge + 0.04, edge + 0.06, uv.y));
-		c = mix(c, vec3(0.95, 0.72, 0.3) * (0.8 + 0.2 * sin(uv.x * 400.0)), fringe);
+		c = mix(c, vec3(0.62, 0.48, 0.24) * (0.8 + 0.2 * sin(uv.x * 400.0)), fringe);
 		COLOR = vec4(c, 1.0);
 	} else {
 		float sway = sin(uv.y * 3.0 + uv.x * 2.0) * 0.08;

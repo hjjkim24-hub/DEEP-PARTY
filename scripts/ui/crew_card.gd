@@ -161,6 +161,8 @@ func set_state(is_expanded: bool, is_now: bool, animate := true) -> void:
 	_layout()
 	_content.modulate.a = 0.0
 	create_tween().tween_property(_content, "modulate:a", 1.0, 0.2)
+	if not expanded:
+		scale = Vector2.ONE
 	if expanded:
 		scale = Vector2(0.96, 0.96)
 		pivot_offset = Vector2(size.x if right else 0.0, 0.0)
@@ -210,8 +212,8 @@ func _layout() -> void:
 	var surv := p.has("hearts")
 	var items: Array = p.get("items", [])
 	if expanded:
-		size = Vector2(EXP_W, EXP_H)
-		custom_minimum_size = size
+		custom_minimum_size = Vector2(EXP_W, EXP_H)
+		size = custom_minimum_size
 		_face_rect = _rect(9, 9, 62, 62)
 		_place(_face_clip, 9, 9, 62, 62)
 		_place(_face_frame, 9, 9, 62, 62)
@@ -265,8 +267,9 @@ func _layout() -> void:
 		if owned > 0:
 			w += 10.0 + owned * (SLOT_F + 4.0) - 4.0
 		w += 9.0     # 오른쪽 끝 여백 (왼쪽 얼굴 여백과 비슷하게)
-		size = Vector2(w, FOLD_H)
-		custom_minimum_size = size
+		# 최소 크기를 먼저 줄여야 크기가 실제로 줄어듦 (순서가 반대면 펼친 크기로 남음)
+		custom_minimum_size = Vector2(w, FOLD_H)
+		size = custom_minimum_size
 		_face_rect = _rect(5, 5, 32, 32)
 		_place(_face_clip, 5, 5, 32, 32)
 		_place(_face_frame, 5, 5, 32, 32)

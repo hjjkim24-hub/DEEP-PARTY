@@ -63,13 +63,13 @@ func _process(delta: float) -> void:
 			var left: int = int(s.get("_ship_until")) - r + 1
 			count = tr("%d RND") % maxi(left, 1)
 		elif not awake:
-			threat = tr("THE KRAKEN SLUMBERS")
+			threat = tr("UNTIL THE KRAKEN RISES")
 			seg = Rules.KRAKEN_WAKE_ROUND
 			fill = clampi(r, 0, seg)
 			var left: int = Rules.KRAKEN_WAKE_ROUND - r + 1
 			count = tr("THIS ROUND") if left <= 1 else tr("%d RND") % left
 		else:
-			threat = tr("KRAKEN'S WRATH")
+			threat = tr("KRAKEN ATTACK")
 			seg = Rules.kraken_every(r)
 			fill = clampi(seg - int(cd) + 1, 0, seg)
 			count = tr("THIS ROUND") if int(cd) <= 1 else tr("%d RND") % int(cd)

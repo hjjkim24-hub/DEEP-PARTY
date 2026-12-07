@@ -738,10 +738,6 @@ func _environment() -> void:
 	env.ssao_intensity = 2.6
 	env.ssao_power = 1.6
 	env.ssao_detail = 0.8
-	# 간접광 (틈 · 바닥에 고이는 빛, Forward+ 에서만)
-	env.ssil_enabled = true
-	env.ssil_radius = 4.0
-	env.ssil_intensity = 0.7
 	# 물속 뿌연 빛 (Forward+ 에서만 보임): 햇빛이 물 속에서 기둥처럼 비침
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.0055
@@ -2248,9 +2244,13 @@ func _pose_coil(c: Dictionary, t: float) -> void:
 	m.set_shader_parameter("wtime", t * 0.25 + ph)
 	# 솟아오르는 동안: 곧게 뻗지 않고 둥글게 말렸다 풀렸다 하며 흐물흐물 꿈틀
 	var w: float = c.get("w", 0.0)
-	m.set_shader_parameter("wiggle", 0.42 * w)
-	m.set_shader_parameter("wig_t", t * 4.2 + ph * 2.0)
-	m.set_shader_parameter("sway", 1.4 * w)
+	# 깨어난 뒤에도 움켜쥔 채로 계속 흐물흐물 (끝은 판에 붙인 채 몸통만 물결)
+	var idle: float = c.get("idle", 0.0)
+	m.set_shader_parameter("wiggle", 0.42 * w + 0.11 * idle)
+	m.set_shader_parameter("wig_t", t * (4.2 * w + 1.6 * (1.0 - w)) + ph * 2.0)
+	m.set_shader_parameter("sway", 1.4 * w + 0.4 * idle)
+	if idle > 0.0:
+		m.set_shader_parameter("pitch", lerpf(sin(t * 0.6 + ph) * 0.12, GRIP_POSE["pitch"], g) + idle * sin(t * 0.85 + ph * 1.3) * 0.05)
 	if w > 0.0:
 		m.set_shader_parameter("curl", lerpf(0.15, GRIP_POSE["curl"], g) + w * (1.1 + 0.35 * sin(t * 1.6 + ph)))
 		m.set_shader_parameter("pitch", lerpf(sin(t * 0.6 + ph) * 0.12, GRIP_POSE["pitch"], g) + w * sin(t * 1.9 + ph) * 0.3)
@@ -2332,13 +2332,17 @@ func kraken_awaken() -> void:
 		var half_y: float = float(c["y"]) - GRIP_LEN * 0.4 * (float(c["y"]) / -GRIP_DEPTH)
 		up.tween_property(root, "position:y", half_y, 1.3).set_delay(0.15 + k * 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		var grab := create_tween()
-		grab.tween_interval(2.1 + k * 0.08)
-		grab.tween_method(func(v: float) -> void: c["g"] = v, 0.0, 1.0, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		grab.parallel().tween_method(func(v: float) -> void: c["w"] = v, 1.0, 0.0, 0.42)
-		grab.parallel().tween_property(root, "position:y", float(c["y"]), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		grab.tween_interval(1.95 + k * 0.08)
+		# 움켜쥐기: 휘감듯 넘어와 (가속) 판을 콱 → 꿈틀거림은 한 번에 멈추지 않고 서서히 잦아들며 평소 흐물거림으로
+		grab.tween_method(func(v: float) -> void: c["g"] = v, 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		grab.parallel().tween_method(func(v: float) -> void: c["w"] = v, 1.0, 0.25, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		grab.parallel().tween_property(root, "position:y", float(c["y"]), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		grab.tween_callback(func() -> void:
 			_dust(c["hit"], 1.6)
 			_impact_ring(c["hit"]))
+		grab.tween_method(func(v: float) -> void:
+			c["w"] = 0.25 * (1.0 - v)
+			c["idle"] = v, 0.0, 1.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await up.finished
 
 

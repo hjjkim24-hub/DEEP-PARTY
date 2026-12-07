@@ -545,9 +545,14 @@ func _cam_follow_ok(p: Dictionary) -> bool:
 	return not _free_view or _ctl(p) == "me"
 
 
+## TAB / [내 말]: 내 말로 카메라를 옮기되 확 당기지 않음 (가장 가까운 줌에서 휠 14 칸 물러난 거리)
 func _focus_my_pawn() -> void:
 	_free_view = false
-	focus_on(_my_pawn())
+	var me := _my_pawn()
+	if me.is_empty():
+		return
+	_follow = null
+	_move_camera((me["node"] as Node3D).position, clampf(ZOOM_MIN * pow(1.0 / 0.88, 14), ZOOM_MIN, world.zoom_max), 0.8)
 	_focused = true
 
 
@@ -668,9 +673,6 @@ func _build_ui() -> void:
 	_cmd_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_cmd_bar.visible = false
 	root.add_child(_cmd_bar)
-	_cmd_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 30)
-	_cmd_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_cmd_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_item_btn = HudStyle.key_button("E", tr("ITEMS"))
 	_item_btn.pressed.connect(func() -> void:
 		if _awaiting_roll and not _turn_pawn.is_empty():
@@ -1252,6 +1254,11 @@ func _update_play_ui() -> void:
 		_item_btn.disabled = n_items == 0
 		HudStyle.key_text(_item_btn, tr("ITEMS") + "  %d / %d" % [n_items, Rules.BAG_SIZE])
 		_help_btn.visible = _cmd_bar.visible and not _turn_pawn.is_empty() and _can_help(_turn_pawn)
+		# 매번 정확히 화면 가운데 아래로 (버튼이 늘었다 줄었다 해도 가운데가 안 틀어지게)
+		if _cmd_bar.visible:
+			var vs := _root.size
+			_cmd_bar.size = _cmd_bar.get_combined_minimum_size()
+			_cmd_bar.position = Vector2(round((vs.x - _cmd_bar.size.x) * 0.5), vs.y - _cmd_bar.size.y - 30.0)
 	if _steps_label.visible and not _turn_pawn.is_empty():
 		var wp: Vector3 = (_turn_pawn["node"] as Node3D).position + Vector3(0, 3.0, 0)
 		if not _camera.is_position_behind(wp):
@@ -1292,7 +1299,8 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	if _cam_follow_ok(p):
 		_follow = null
 		if _cam_follow_ok(p):
-			_move_camera(node.position + Vector3(0, 1.3, 0), 1.25, 0.6)
+			# 내 차례는 조금 물러서서 (주변 칸과 갈림길이 보이게)
+			_move_camera(node.position + Vector3(0, 1.3, 0), 1.6 if _ctl(p) == "me" else 1.25, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	# 주사위 굴리기 전: 아이템을 쓸 수 있음 (순간이동서를 쓰면 이번 차례는 이동으로 끝)
@@ -3252,10 +3260,143 @@ func _heal(p: Dictionary, n: int) -> void:
 	_pop(p["chip"])
 	if int(p["hearts"]) > before:
 		Audio.play("add")
-		_float_text(p, "+%d" % (int(p["hearts"]) - before), Color("ff8fa3"), HEART_TEX)
+		Audio.play("aura")
+		_heal_fx(p, int(p["hearts"]) - before)
+		_float_text(p, "+%d" % (int(p["hearts"]) - before), Color("ff8fa3"), HudStyle.HEART)
 	else:
 		_float_text(p, tr("FULL"), Color("ff8fa3"), HEART_TEX)
 	await get_tree().create_timer(0.6, false).timeout
+
+
+## 하트 회복 연출: 발밑에 붉은 빛 고리가 퍼지고, 몸을 감싸는 빛기둥 · 위로 감아 오르는 빛 알갱이,
+##   머리 위로 루비 하트가 떠올라 반짝이며 사라짐, 몸에 잠깐 따뜻한 빛
+func _heal_fx(p: Dictionary, n: int) -> void:
+	var node: Node3D = p["node"]
+	var pos := node.position
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	# 발밑 고리
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.5
+	tm.rings = 40
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	rm.albedo_color = Color(1.0, 0.35, 0.42, 0.9)
+	ring.material_override = rm
+	ring.position.y = 0.05
+	ring.scale = Vector3(0.4, 1.0, 0.4)
+	root.add_child(ring)
+	# 빛기둥 (아래가 진하고 위로 갈수록 사라지는 원통)
+	var col := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.6
+	cm.height = 2.6
+	cm.cap_top = false
+	cm.cap_bottom = false
+	col.mesh = cm
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.0))
+	g.add_point(0.25, Color(1, 1, 1, 0.55))
+	g.set_color(1, Color(1, 1, 1, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 1)
+	gt.fill_to = Vector2(0, 0)
+	gt.width = 4
+	gt.height = 64
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cmat.albedo_texture = gt
+	cmat.albedo_color = Color(1.0, 0.45, 0.5, 0.0)
+	col.material_override = cmat
+	col.position.y = 1.3
+	root.add_child(col)
+	# 감아 오르는 빛 알갱이
+	var cp := CPUParticles3D.new()
+	cp.amount = 40
+	cp.lifetime = 1.3
+	cp.one_shot = true
+	cp.explosiveness = 0.15
+	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	cp.emission_ring_axis = Vector3.UP
+	cp.emission_ring_radius = 0.55
+	cp.emission_ring_inner_radius = 0.35
+	cp.emission_ring_height = 0.1
+	cp.direction = Vector3.UP
+	cp.spread = 12.0
+	cp.gravity = Vector3(0, 1.2, 0)
+	cp.initial_velocity_min = 0.6
+	cp.initial_velocity_max = 1.4
+	cp.orbit_velocity_min = 0.35
+	cp.orbit_velocity_max = 0.6
+	cp.scale_amount_min = 0.5
+	cp.scale_amount_max = 1.1
+	var q := QuadMesh.new()
+	q.size = Vector2(0.12, 0.12)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pm.vertex_color_use_as_albedo = true
+	pm.albedo_texture = world._soft_dot()
+	q.material = pm
+	cp.mesh = q
+	var cg := Gradient.new()
+	cg.set_color(0, Color(1.0, 0.85, 0.7, 1.0))
+	cg.add_point(0.4, Color(1.0, 0.4, 0.5, 0.9))
+	cg.set_color(1, Color(1.0, 0.3, 0.4, 0.0))
+	cp.color_ramp = cg
+	root.add_child(cp)
+	cp.emitting = true
+	# 머리 위 루비 하트 (얻은 개수만큼)
+	var hearts := []
+	for k in n:
+		var sp := Sprite3D.new()
+		sp.texture = HudStyle.HEART
+		sp.pixel_size = 0.0045
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.no_depth_test = true
+		sp.render_priority = 5
+		sp.position = Vector3((k - (n - 1) * 0.5) * 0.45, 1.5, 0)
+		sp.scale = Vector3.ONE * 0.2
+		sp.modulate.a = 0.0
+		root.add_child(sp)
+		hearts.append(sp)
+	# 잠깐 따뜻한 빛
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(1.0, 0.45, 0.5)
+	lt.omni_range = 3.5
+	lt.light_energy = 0.0
+	lt.position = Vector3(0, 1.0, 0)
+	root.add_child(lt)
+	var t := create_tween().set_parallel(true)
+	t.tween_property(ring, "scale", Vector3(2.4, 1.0, 2.4), 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(rm, "albedo_color:a", 0.0, 0.8)
+	t.tween_property(cmat, "albedo_color:a", 0.75, 0.25)
+	t.tween_property(cmat, "albedo_color:a", 0.0, 0.7).set_delay(0.45)
+	t.tween_property(lt, "light_energy", 2.5, 0.2)
+	t.tween_property(lt, "light_energy", 0.0, 0.8).set_delay(0.3)
+	for k in hearts.size():
+		var sp: Sprite3D = hearts[k]
+		var d := 0.15 + k * 0.12
+		t.tween_property(sp, "modulate:a", 1.0, 0.15).set_delay(d)
+		t.tween_property(sp, "scale", Vector3.ONE * 1.15, 0.25).set_delay(d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(sp, "scale", Vector3.ONE, 0.2).set_delay(d + 0.25)
+		t.tween_property(sp, "position:y", 2.25, 1.0).set_delay(d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		t.tween_property(sp, "modulate:a", 0.0, 0.35).set_delay(d + 0.8)
+	t.chain().tween_interval(0.5)
+	t.chain().tween_callback(root.queue_free)
 
 
 # ── 효과 컷씬 (2026-12-04): 공격 · 회복 · 동전 등은 카메라가 다가가 장면으로 보여 줌 ─────
@@ -4397,26 +4538,59 @@ func _expire_coin_mods(r: int) -> void:
 ## 들를 때마다 가끔 트로피가 진열됨 (다른 상품은 나중에)
 ## 나무 가게가 문을 여는 화면: 차양이 내려오고 간판이 흔들리고 덧문이 양쪽으로 열려요
 func _open_shop(p: Dictionary) -> void:
+	# 상인의 진열장: 먹색 판 + 놋쇠 액자, 위에 명조 "상 점", 가운데 진열 카드 4 장, 아래 설명 줄 · 가방 · 닫기
 	var dim := _modal_dim()
-	dim.color = Color(0, 0.03, 0.03, 0.0)
-	create_tween().tween_property(dim, "color:a", 0.55, 0.25)
+	dim.color = Color(0, 0.02, 0.025, 0.0)
+	create_tween().tween_property(dim, "color:a", 0.7, 0.25)
 	var stall := Control.new()
 	stall.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stall.size = Vector2(1240, 960)
+	stall.size = Vector2(1240, 860)
 	dim.add_child(stall)
 	var vp := get_viewport().get_visible_rect().size
-	var sc := minf(vp.x / 1320.0, vp.y / 1020.0)
+	var sc := minf(vp.x / 1320.0, vp.y / 920.0)
 	stall.scale = Vector2.ONE * sc
 	stall.position = (vp - stall.size * sc) * 0.5
-
-	# 나무 벽 + 진열 칸 (덧문 뒤에 숨어 있다가 열림)
-	var wall_box := Control.new()
-	wall_box.clip_contents = true
-	wall_box.position = Vector2(70, 230)
-	wall_box.size = Vector2(1100, 690)
-	wall_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stall.add_child(wall_box)
-	wall_box.add_child(_tex_rect(SHOP_TEX["wall"], Vector2.ZERO, Vector2(1100, 690)))
+	stall.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, stall.size)
+		# 판: 위는 짙은 바다빛, 아래로 갈수록 먹색
+		var top := Color(0.05, 0.11, 0.12, 0.97)
+		var bot := Color(0.015, 0.035, 0.04, 0.98)
+		stall.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([top, top, bot, bot]))
+		# 등불빛 (위 가운데가 따뜻하게)
+		for k in 8:
+			stall.draw_circle(Vector2(r.size.x * 0.5, 60), 520.0 - k * 55.0, Color(0.95, 0.65, 0.3, 0.012 + k * 0.004))
+		stall.draw_rect(r, Color(HudStyle.BRASS, 0.85), false, 2.0)
+		stall.draw_rect(r.grow(-10), Color(HudStyle.BRASS, 0.3), false, 1.0)
+		for c in [[Vector2(-5, -5), 1.0, 1.0], [Vector2(r.end.x + 5, -5), -1.0, 1.0], [Vector2(-5, r.end.y + 5), 1.0, -1.0], [r.end + Vector2(5, 5), -1.0, -1.0]]:
+			var o: Vector2 = c[0]
+			stall.draw_line(o, o + Vector2(c[1] * 26.0, 0), HudStyle.BRASS_HI, 2.0)
+			stall.draw_line(o, o + Vector2(0, c[2] * 26.0), HudStyle.BRASS_HI, 2.0)
+		# 제목 아래 선 · 진열대 선반 선
+		stall.draw_line(Vector2(380, 132), Vector2(600, 132), Color(HudStyle.BRASS, 0.7), 1.0)
+		stall.draw_line(Vector2(640, 132), Vector2(860, 132), Color(HudStyle.BRASS, 0.7), 1.0)
+		var m := Vector2(620, 132)
+		stall.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -5), m + Vector2(5, 0), m + Vector2(0, 5), m + Vector2(-5, 0)]), HudStyle.BRASS_HI)
+		stall.draw_rect(Rect2(60, 642, 1120, 3), Color(HudStyle.BRASS, 0.35), true)
+		stall.draw_rect(Rect2(60, 645, 1120, 10), Color(0, 0, 0, 0.35), true))
+	var title := HudStyle.label(tr("SHOP"), 52, HudStyle.BONE_HI, HudStyle.SERIF)
+	var tf := FontVariation.new()
+	tf.base_font = HudStyle.SERIF
+	tf.spacing_glyph = 16
+	title.add_theme_font_override("font", tf)
+	title.add_theme_constant_override("shadow_outline_size", 10)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.position = Vector2(0, 40)
+	title.size = Vector2(1240, 70)
+	stall.add_child(title)
+	var cap := HudStyle.label(tr("THE DROWNED MERCHANT"), 15, Color(HudStyle.BRASS_HI, 0.85), HudStyle.SERIF)
+	var cf := FontVariation.new()
+	cf.base_font = HudStyle.SERIF
+	cf.spacing_glyph = 4
+	cap.add_theme_font_override("font", cf)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.position = Vector2(0, 144)
+	cap.size = Vector2(1240, 22)
+	stall.add_child(cap)
 	_shop_buy = null
 	# 진열칸 4개: 들를 때마다 아이템 7가지 중 4가지가 무작위로 진열됨 (모두 같은 _rng → 온라인도 같은 진열)
 	var stock: Array = Rules.ITEM_ORDER.duplicate()
@@ -4426,133 +4600,117 @@ func _open_shop(p: Dictionary) -> void:
 		stock = force_shop_stock.duplicate()
 		force_shop_stock = []
 	stock.sort_custom(func(a: String, b: String) -> bool: return Rules.ITEM_ORDER.find(a) < Rules.ITEM_ORDER.find(b))
-	# 사진 위에 마우스를 올리면 아래 계산대에 설명
-	var desc_ref := [null]
-	# 설명 말풍선: 마우스를 올린 아이템 바로 위에 뜸
-	var tip := PanelContainer.new()
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.1, 0.055, 0.02, 0.95)
-	tsb.border_color = Color(0.95, 0.75, 0.4)
-	tsb.set_border_width_all(3)
-	tsb.set_corner_radius_all(14)
-	tsb.content_margin_left = 18
-	tsb.content_margin_right = 18
-	tsb.content_margin_top = 10
-	tsb.content_margin_bottom = 12
-	tsb.shadow_color = Color(0, 0, 0, 0.5)
-	tsb.shadow_size = 10
-	tip.add_theme_stylebox_override("panel", tsb)
-	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tip.z_index = 20
-	tip.visible = false
-	var tipv := VBoxContainer.new()
-	tipv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tipv.add_theme_constant_override("separation", 4)
-	tip.add_child(tipv)
-	var tip_t := Label.new()
-	tip_t.add_theme_font_size_override("font_size", 24)
-	tip_t.add_theme_color_override("font_color", Color(1.0, 0.86, 0.5))
-	tipv.add_child(tip_t)
-	var tip_d := Label.new()
-	tip_d.autowrap_mode = TextServer.AUTOWRAP_WORD    # 낱말 단위로만 줄바꿈 (한국어가 글자 중간에서 끊기지 않게)
-	tip_d.custom_minimum_size = Vector2(340, 0)
-	tip_d.add_theme_font_size_override("font_size", 21)
-	tip_d.add_theme_color_override("font_color", Color(1.0, 0.97, 0.9))
-	tipv.add_child(tip_d)
+	# 아래 설명 줄 (마우스를 올린 물건의 자세한 설명)
+	var msg_text := tr("Point at an item for details · use items with the E key before you roll")
+	if shop_price_mult > 1:
+		msg_text = tr("Prices are doubled at every shop — the kraken scared the merchants!")
+	var msg := HudStyle.label(msg_text, 19, Color(HudStyle.BONE, 0.85), HudStyle.SERIF)
+	msg.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg.position = Vector2(90, 672)
+	msg.size = Vector2(1060, 60)
+	if shop_price_mult > 1:
+		msg.add_theme_color_override("font_color", Color(0.95, 0.55, 0.5))
+	stall.add_child(msg)
 	var bag_ref := [null]
+	var coins_ref := [null]
 	_shop_buys = []
+	var cards := []
 	var refresh := func() -> void:
 		var full := (p["items"] as Array).size() >= Rules.BAG_SIZE
 		for bb in _shop_buys:
 			var bt: Button = bb[0]
 			bt.disabled = full or int(p["coins"]) < int(bb[2])
-			bt.text = "BAG FULL" if full else "BUY"
+			HudStyle.key_text(bt, tr("BAG FULL") if full else tr("BUY"))
 		if bag_ref[0]:
 			(bag_ref[0] as Label).text = tr("Bag %d/%d") % [(p["items"] as Array).size(), Rules.BAG_SIZE]
+		if coins_ref[0]:
+			(coins_ref[0] as Label).text = str(int(p["coins"]))
 	for k in stock.size():
-		var x := 45.0 + k * 260.0
-		var y := 130.0
-		wall_box.add_child(_tex_rect(SHOP_TEX["slot"], Vector2(x + 15, y), Vector2(200, 190)))
 		var gid: String = stock[k]
 		var it: Dictionary = Rules.ITEMS[gid]
 		var cost: int = int(it["price"]) * shop_price_mult
-		var ic := _icon(ITEM_TEX[gid], 176)
-		ic.position = Vector2(x + 27, y + 7)
-		ic.size = Vector2(176, 176)
-		ic.mouse_filter = Control.MOUSE_FILTER_STOP
-		wall_box.add_child(ic)
-		var nm := Label.new()
-		nm.text = String(it["title"])
+		var card := Control.new()
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.position = Vector2(70 + k * 280, 196)
+		card.size = Vector2(260, 440)
+		card.set_meta("hover", false)
+		stall.add_child(card)
+		cards.append(card)
+		card.draw.connect(func() -> void:
+			var r := Rect2(Vector2.ZERO, card.size)
+			var on: bool = card.get_meta("hover")
+			if on:
+				for i in 5:
+					card.draw_rect(r.grow(3.0 + i * 4.0), Color(HudStyle.BRASS, 0.05), true)
+			var tc := Color(0.07, 0.17, 0.19, 0.97)
+			var bc := Color(0.02, 0.05, 0.06, 0.98)
+			card.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([tc, tc, bc, bc]))
+			var ctr := Vector2(r.size.x * 0.5, 108)
+			for i in 6:
+				card.draw_circle(ctr, 92.0 - i * 13.0, Color(0.35, 0.6, 0.62, 0.03 + i * 0.012))
+			var line := HudStyle.BRASS_HI if on else Color(HudStyle.BRASS, 0.7)
+			card.draw_rect(r, line, false, 1.5 if on else 1.0)
+			card.draw_rect(r.grow(-6), Color(line, 0.3), false, 1.0)
+			card.draw_line(Vector2(30, 212), Vector2(r.size.x - 30, 212), Color(HudStyle.BRASS, 0.35), 1.0)
+			var m := Vector2(r.size.x * 0.5, 212)
+			card.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)]), Color(HudStyle.BRASS, 0.85)))
+		var ic := HudStyle.tex(ITEM_TEX[gid], Vector2(176, 176))
+		ic.position = Vector2(42, 22)
+		card.add_child(ic)
+		var nm := HudStyle.label(tr(String(it["title"])), 20, HudStyle.BONE_HI, HudStyle.SERIF)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		# 이름표: 짙은 나무색 명판 위에 밝은 글씨 (나무 무늬 위에서도 또렷하게)
-		nm.position = Vector2(x + 10, y + 192)
-		nm.size = Vector2(210, 36)
-		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		nm.add_theme_font_size_override("font_size", 22)
-		nm.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
-		nm.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.01))
-		nm.add_theme_constant_override("outline_size", 6)
-		var plate := StyleBoxFlat.new()
-		plate.bg_color = Color(0.13, 0.07, 0.03, 0.9)
-		plate.border_color = Color(0.55, 0.38, 0.18)
-		plate.set_border_width_all(2)
-		plate.set_corner_radius_all(8)
-		nm.add_theme_stylebox_override("normal", plate)
-		wall_box.add_child(nm)
-		var tag := _tex_rect(SHOP_TEX["tag"], Vector2(x + 45, y + 266), Vector2(140, 52))
-		wall_box.add_child(tag)
+		nm.position = Vector2(8, 224)
+		nm.size = Vector2(244, 30)
+		nm.clip_text = true
+		card.add_child(nm)
+		var sl := HudStyle.label(tr(String(it.get("short", ""))), 15, Color(HudStyle.BONE, 0.78), HudStyle.SERIF)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sl.position = Vector2(14, 256)
+		sl.size = Vector2(232, 44)
+		card.add_child(sl)
+		var wh := HudStyle.label(tr(String(it.get("when", "Before your roll"))), 13, Color(HudStyle.BRASS_HI, 0.8), HudStyle.SERIF)
+		wh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wh.position = Vector2(8, 302)
+		wh.size = Vector2(244, 20)
+		card.add_child(wh)
 		var price := HBoxContainer.new()
 		price.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price.alignment = BoxContainer.ALIGNMENT_CENTER
-		price.position = Vector2(x + 75, y + 266)
-		price.size = Vector2(100, 52)
-		price.add_theme_constant_override("separation", 6)
-		wall_box.add_child(price)
-		price.add_child(_icon(COIN_TEX, 24))
-		var pl := Label.new()
-		pl.text = str(cost)
-		pl.add_theme_font_size_override("font_size", 22)
-		pl.add_theme_color_override("font_color", Color(0.75, 0.08, 0.06) if shop_price_mult > 1 else Color(0.28, 0.16, 0.08))
+		price.add_theme_constant_override("separation", 8)
+		price.position = Vector2(0, 330)
+		price.size = Vector2(260, 34)
+		card.add_child(price)
+		price.add_child(HudStyle.tex(HudStyle.COIN, Vector2(26, 26)))
+		var pl := HudStyle.label(str(cost), 26, Color(0.95, 0.5, 0.45) if shop_price_mult > 1 else HudStyle.GOLD_NUM, HudStyle.OLD)
+		pl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		price.add_child(pl)
-		var buy := _wood_button("BUY", Vector2(180, 56))
-		buy.position = Vector2(x + 25, y + 328)
-		wall_box.add_child(buy)
-		# 늘 보이는 한 줄 요약 (무엇을 하는지)
-		var sl := Label.new()
-		sl.text = String(it.get("short", ""))
-		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		sl.clip_text = true
-		sl.position = Vector2(x + 10, y + 230)
-		sl.size = Vector2(210, 30)
-		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sl.add_theme_font_size_override("font_size", 17)
-		sl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
-		var splate := StyleBoxFlat.new()
-		splate.bg_color = Color(0.07, 0.035, 0.012, 0.82)
-		splate.set_corner_radius_all(6)
-		sl.add_theme_stylebox_override("normal", splate)
-		wall_box.add_child(sl)
+		if shop_price_mult > 1:
+			var x2 := HudStyle.label("×%d" % shop_price_mult, 15, Color(0.95, 0.5, 0.45), HudStyle.SERIF)
+			x2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			price.add_child(x2)
+		var buy := HudStyle.key_button(str(k + 1), tr("BUY"), true)
+		buy.set_meta("sfx", "equip")
+		card.add_child(buy)
+		buy.position = Vector2(55, 378)
+		buy.ready.connect(func() -> void: buy.position.x = (260 - buy.size.x) * 0.5, CONNECT_ONE_SHOT)
 		_shop_buys.append([buy, gid, cost])
 		if _shop_buy == null:
 			_shop_buy = buy
-		var tip_x := x + 115.0
-		var tip_y := y
+		var long_txt := _keep_words(tr(String(it["text"])))
 		var show_desc := func() -> void:
-			tip_t.text = tr(String(it["title"]))
-			tip_d.text = _keep_words(tr(String(it["text"]))) + "\n" + tr("When to use: %s") % tr(String(it.get("when", "Before your roll")))
-			tip.size = Vector2.ZERO
-			tip.visible = true
-			await get_tree().process_frame
-			if is_instance_valid(tip):
-				# 진열장 밖(가게 전체 기준)에 띄워서 위가 잘리지 않게
-				tip.position = wall_box.position + Vector2(clampf(tip_x - tip.size.x * 0.5, 0.0, 1100.0 - tip.size.x), maxf(-wall_box.position.y + 4.0, tip_y - tip.size.y - 6.0))
+			card.set_meta("hover", true)
+			card.queue_redraw()
+			msg.text = long_txt
 		var hide_desc := func() -> void:
-			tip.visible = false
-		ic.mouse_entered.connect(show_desc)
+			card.set_meta("hover", false)
+			card.queue_redraw()
+			msg.text = msg_text
+		card.mouse_entered.connect(show_desc)
+		card.mouse_exited.connect(hide_desc)
 		buy.mouse_entered.connect(show_desc)
-		ic.mouse_exited.connect(hide_desc)
-		buy.mouse_exited.connect(hide_desc)
 		buy.pressed.connect(func() -> void:
 			if buy.disabled:
 				return
@@ -4562,114 +4720,70 @@ func _open_shop(p: Dictionary) -> void:
 			_refresh_chip(p)
 			_pop(p["chip"])
 			Audio.play("equip")
+			# 산 물건: 그림이 반짝 커졌다 돌아옴
+			ic.pivot_offset = ic.size * 0.5
+			var bt := create_tween()
+			bt.tween_property(ic, "scale", Vector2.ONE * 1.15, 0.08)
+			bt.tween_property(ic, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
 			refresh.call())
-	# 덧문 두 짝
-	var left := _tex_rect(SHOP_TEX["shutter"], Vector2.ZERO, Vector2(550, 690))
-	var right := _tex_rect(SHOP_TEX["shutter"], Vector2(550, 0), Vector2(550, 690))
-	right.flip_h = true
-	left.flip_h = false
-	wall_box.add_child(left)
-	wall_box.add_child(right)
-	var awn_shadow := _tex_rect(SHOP_TEX["awning_shadow"], Vector2(-70, 60), Vector2(1240, 120))
-	awn_shadow.modulate.a = 0.0
-	wall_box.add_child(awn_shadow)
-
-	# 계산대 + 안내 + 닫기
-	stall.add_child(_tex_rect(SHOP_TEX["counter"], Vector2(30, 780), Vector2(1180, 180)))
-	stall.add_child(tip)
-	var msg_text := "Point at an item for details · use items with the USE ITEM button before you roll"
-	if shop_price_mult > 1:
-		msg_text = "Prices are doubled at every shop — the kraken scared the merchants!"
-	var msg := _outlined_label(msg_text, 30)
-	msg.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
-	msg.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02))
-	msg.add_theme_constant_override("outline_size", 10)
-	msg.position = Vector2(30, 806)
-	msg.size = Vector2(1180, 48)
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stall.add_child(msg)
-	desc_ref[0] = msg
-	var bag_l := _outlined_label("", 28)
-	bag_l.add_theme_color_override("font_color", Color(1.0, 0.88, 0.58))
-	bag_l.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02))
-	bag_l.add_theme_constant_override("outline_size", 9)
-	bag_l.position = Vector2(860, 890)
-	bag_l.size = Vector2(300, 40)
-	stall.add_child(bag_l)
+	# 아래: 내 동전 · 가방 · 닫기
+	var foot := HBoxContainer.new()
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 36)
+	foot.position = Vector2(0, 760)
+	foot.size = Vector2(1240, 56)
+	stall.add_child(foot)
+	var purse := HBoxContainer.new()
+	purse.add_theme_constant_override("separation", 8)
+	purse.add_child(HudStyle.tex(HudStyle.COIN, Vector2(28, 28)))
+	var coins_l := HudStyle.label(str(int(p["coins"])), 26, HudStyle.GOLD_NUM, HudStyle.OLD)
+	coins_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	purse.add_child(coins_l)
+	foot.add_child(purse)
+	var bag_l := HudStyle.label("", 20, Color(HudStyle.BONE, 0.85), HudStyle.SERIF)
+	foot.add_child(bag_l)
 	bag_ref[0] = bag_l
-	refresh.call()
-	var close := _wood_button("CLOSE", Vector2(250, 74))
-	close.position = Vector2(495, 870)
+	var close := HudStyle.key_button("ESC", tr("CLOSE"))
 	close.set_meta("sfx", "back")
-	stall.add_child(close)
-	# 차양 · 간판
-	var awn := _tex_rect(SHOP_TEX["awning"], Vector2(0, -260), Vector2(1240, 210))
-	stall.add_child(awn)
-	var board_sign := _tex_rect(SHOP_TEX["sign"], Vector2(400, -220), Vector2(440, 190))
-	board_sign.pivot_offset = Vector2(220, 0)
-	stall.add_child(board_sign)
-	var sh := HBoxContainer.new()
-	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sh.alignment = BoxContainer.ALIGNMENT_CENTER
-	sh.add_theme_constant_override("separation", 14)
-	sh.position = Vector2(0, 62)
-	sh.size = Vector2(440, 120)
-	board_sign.add_child(sh)
-	var title := Label.new()
-	title.text = "SHOP"
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.add_theme_font_size_override("font_size", 64)
-	# 나무 간판 위에 또렷하게: 흰 글씨 + 짙은 갈색 굵은 테두리 + 그림자
-	title.add_theme_color_override("font_color", Color(1.0, 0.98, 0.93))
-	title.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03))
-	title.add_theme_constant_override("outline_size", 16)
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-	title.add_theme_constant_override("shadow_offset_x", 0)
-	title.add_theme_constant_override("shadow_offset_y", 5)
-	sh.add_child(title)
-
-	var lamps := []
-	for lx in [24.0, 1116.0]:
-		var glow := _tex_rect(SHOP_TEX["glow"], Vector2(lx - 130, 230), Vector2(360, 360))
-		var add_mat := CanvasItemMaterial.new()
-		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		glow.material = add_mat
-		glow.modulate = Color(1, 1, 1, 0.0)
-		stall.add_child(glow)
-		var lamp := _tex_rect(SHOP_TEX["lantern"], Vector2(lx, -200), Vector2(100, 173))
-		lamp.pivot_offset = Vector2(50, 0)
-		stall.add_child(lamp)
-		lamps.append([lamp, glow])
+	foot.add_child(close)
+	coins_ref[0] = coins_l
+	refresh.call()
 	_shop_panel = dim
 	_shop_close = close
 	_shop_open = true
 	close.pressed.connect(_close_shop)
-	# 문 여는 연출
+	# 키보드: 1~4 사기, ESC 닫기 (내가 고를 때만)
+	if _ctl(p) == "me" and not _is_auto(p):
+		var keys := Control.new()
+		keys.set_script(preload("res://scripts/ui/key_relay.gd"))
+		stall.add_child(keys)
+		keys.key_pressed.connect(func(code: int) -> void:
+			if not _shop_open:
+				return
+			if code == KEY_ESCAPE:
+				_close_shop()
+			elif code >= KEY_1 and code <= KEY_4:
+				var i := code - KEY_1
+				if i < _shop_buys.size():
+					var bb: Button = _shop_buys[i][0]
+					if not bb.disabled:
+						bb.pressed.emit())
+	# 여는 연출: 판이 살짝 올라오며 나타나고, 카드가 하나씩 떠오름
 	Audio.play("toast")
+	stall.modulate.a = 0.0
+	stall.position.y += 30.0 * sc
+	for k in cards.size():
+		(cards[k] as Control).modulate.a = 0.0
+		(cards[k] as Control).position.y += 24.0
 	var t := create_tween()
-	t.tween_property(awn, "position:y", 150.0, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(board_sign, "position:y", 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.12)
-	t.parallel().tween_property(awn_shadow, "modulate:a", 1.0, 0.4).set_delay(0.2)
-	for lg in lamps:
-		t.parallel().tween_property(lg[0], "position:y", 300.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.2)
-		t.parallel().tween_property(lg[1], "modulate:a", 0.55, 0.5).set_delay(0.35)
+	t.tween_property(stall, "modulate:a", 1.0, 0.25)
+	t.parallel().tween_property(stall, "position:y", stall.position.y - 30.0 * sc, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for k in cards.size():
+		var cd: Control = cards[k]
+		t.parallel().tween_property(cd, "modulate:a", 1.0, 0.25).set_delay(0.15 + k * 0.07)
+		t.parallel().tween_property(cd, "position:y", cd.position.y - 24.0, 0.3).set_delay(0.15 + k * 0.07).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func() -> void: Audio.play("tab"))
-	t.tween_property(left, "position:x", -560.0, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	t.parallel().tween_property(right, "position:x", 1110.0, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	var swing := board_sign.create_tween().set_loops(3)
-	swing.tween_property(board_sign, "rotation", 0.05, 0.35).set_trans(Tween.TRANS_SINE)
-	swing.tween_property(board_sign, "rotation", -0.04, 0.35).set_trans(Tween.TRANS_SINE)
-	# 등불: 살랑 흔들리고 불빛이 깜빡임
-	for lg in lamps:
-		var lamp: Control = lg[0]
-		var glow: Control = lg[1]
-		var sway := lamp.create_tween().set_loops()
-		sway.tween_property(lamp, "rotation", 0.06, 0.9).set_trans(Tween.TRANS_SINE)
-		sway.tween_property(lamp, "rotation", -0.06, 0.9).set_trans(Tween.TRANS_SINE)
-		var flick := glow.create_tween().set_loops()
-		flick.tween_property(glow, "modulate:a", 0.45, 0.13).set_delay(0.9)
-		flick.tween_property(glow, "modulate:a", 0.6, 0.18)
-		flick.tween_property(glow, "modulate:a", 0.5, 0.25)
 	await t.finished
 	shot_hint = "45_shop"
 	_shop_p = p
@@ -5559,19 +5673,30 @@ func _auction(p: Dictionary) -> void:
 	var back := Panel.new()
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = Color(0.07, 0.015, 0.03, 0.98)
-	bsb.border_color = Color(0.95, 0.74, 0.34)
-	bsb.set_border_width_all(4)
-	bsb.set_corner_radius_all(26)
+	bsb.bg_color = Color(0.045, 0.02, 0.025, 0.98)
+	bsb.border_color = Color(HudStyle.BRASS, 0.85)
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(4)
 	bsb.shadow_color = Color(0, 0, 0, 0.6)
 	bsb.shadow_size = 28
 	bsb.anti_aliasing = true
 	back.add_theme_stylebox_override("panel", bsb)
 	back.size = stage.size
 	stage.add_child(back)
+	# 안쪽 얇은 놋쇠 선 (액자처럼 두 겹)
+	var inner_line := Panel.new()
+	inner_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ils := StyleBoxFlat.new()
+	ils.bg_color = Color(0, 0, 0, 0)
+	ils.border_color = Color(HudStyle.BRASS, 0.3)
+	ils.set_border_width_all(1)
+	inner_line.add_theme_stylebox_override("panel", ils)
+	inner_line.position = Vector2(10, 10)
+	inner_line.size = stage.size - Vector2(20, 20)
+	stage.add_child(inner_line)
 	# 무대 바닥 빛 (가운데 아래가 은은하게 밝음)
 	var floor_glow := _tex_rect(SHOP_TEX["glow"], Vector2(240, 330), Vector2(800, 520))
-	floor_glow.modulate = Color(1.0, 0.55, 0.35, 0.35)
+	floor_glow.modulate = Color(0.9, 0.55, 0.32, 0.22)
 	var addm := CanvasItemMaterial.new()
 	addm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	floor_glow.material = addm
@@ -5591,45 +5716,39 @@ func _auction(p: Dictionary) -> void:
 	var plaque := PanelContainer.new()
 	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.2, 0.09, 0.03, 0.95)
-	psb.border_color = Color(0.95, 0.74, 0.34)
-	psb.set_border_width_all(3)
-	psb.set_corner_radius_all(12)
+	psb.bg_color = Color(HudStyle.INK, 0.92)
+	psb.border_color = Color(HudStyle.BRASS, 0.8)
+	psb.set_border_width_all(1)
+	psb.border_width_top = 2
+	psb.border_width_bottom = 2
+	psb.set_corner_radius_all(2)
 	psb.content_margin_left = 22
 	psb.content_margin_right = 22
 	psb.content_margin_top = 6
 	psb.content_margin_bottom = 8
 	plaque.add_theme_stylebox_override("panel", psb)
-	var nm := Label.new()
-	nm.text = String(info["title"])
+	var nm := HudStyle.label(tr(String(info["title"])), 30, HudStyle.BONE_HI, HudStyle.SERIF)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nm.add_theme_font_size_override("font_size", 32)
-	nm.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
 	plaque.add_child(nm)
 	stage.add_child(plaque)
 	plaque.position = Vector2(150, 516)
 	plaque.custom_minimum_size = Vector2(430, 0)
 	var ds_box := PanelContainer.new()
 	ds_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ds_box.add_theme_stylebox_override("panel", _auc_box(Color(0.0, 0.0, 0.0, 0.45), Color(1, 0.85, 0.5, 0.18)))
+	ds_box.add_theme_stylebox_override("panel", _auc_box(Color(0.0, 0.0, 0.0, 0.35), Color(HudStyle.BRASS, 0.18)))
 	ds_box.position = Vector2(140, 578)
 	ds_box.size = Vector2(450, 0)
 	ds_box.custom_minimum_size = Vector2(450, 0)
-	var ds := Label.new()
-	ds.text = _keep_words(tr(String(info["text"])))
+	var ds := HudStyle.label(_keep_words(tr(String(info["text"]))), 18, Color(HudStyle.BONE, 0.88), HudStyle.SERIF)
 	ds.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD
 	ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ds.add_theme_font_size_override("font_size", 20)
-	ds.add_theme_color_override("font_color", Color(1.0, 0.97, 0.9))
-	ds.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	ds.add_theme_constant_override("outline_size", 6)
 	ds_box.add_child(ds)
 	stage.add_child(ds_box)
 	# 오른쪽: 내 입찰 칸 / 안내
 	var side_box := PanelContainer.new()
 	side_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	side_box.add_theme_stylebox_override("panel", _auc_box(Color(0.0, 0.0, 0.0, 0.42), Color(1, 0.82, 0.45, 0.35), 22, 24))
+	side_box.add_theme_stylebox_override("panel", _auc_box(Color(HudStyle.INK, 0.72), Color(HudStyle.BRASS, 0.45), 22, 24))
 	side_box.position = Vector2(650, 170)
 	side_box.custom_minimum_size = Vector2(490, 440)
 	stage.add_child(side_box)
@@ -5637,14 +5756,10 @@ func _auction(p: Dictionary) -> void:
 	side.add_theme_constant_override("separation", 14)
 	side.alignment = BoxContainer.ALIGNMENT_CENTER
 	side_box.add_child(side)
-	var status := Label.new()
+	var status := HudStyle.label("", 24, HudStyle.BONE_HI, HudStyle.SERIF)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.custom_minimum_size = Vector2(440, 0)
-	status.add_theme_font_size_override("font_size", 26)
-	status.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85))
-	status.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	status.add_theme_constant_override("outline_size", 7)
 	side.add_child(status)
 	var me_box := VBoxContainer.new()
 	me_box.add_theme_constant_override("separation", 12)
@@ -5687,75 +5802,49 @@ func _auction(p: Dictionary) -> void:
 	val.position = Vector2(4, 4)
 	val.size = Vector2(1272, 110)
 	stage.add_child(val)
-	# 금 현판: 바깥 금판 + 안쪽 얇은 테두리선 + 짙은 자줏빛 글씨 · 양옆 장식
-	var banner := PanelContainer.new()
+	# 제목: 금판 대신 명조 "경 매" + 아래 작은 머리글, 양옆 가는 놋쇠 선과 마름모
+	var banner := VBoxContainer.new()
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gsb := StyleBoxFlat.new()
-	gsb.bg_color = Color(0.92, 0.7, 0.3)
-	gsb.border_color = Color(0.55, 0.32, 0.08)
-	gsb.set_border_width_all(3)
-	gsb.set_corner_radius_all(12)
-	gsb.set_content_margin_all(6)
-	gsb.shadow_color = Color(0, 0, 0, 0.55)
-	gsb.shadow_size = 12
-	gsb.shadow_offset = Vector2(0, 4)
-	gsb.anti_aliasing = true
-	banner.add_theme_stylebox_override("panel", gsb)
-	var inner := PanelContainer.new()
-	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var isb := StyleBoxFlat.new()
-	isb.bg_color = Color(1.0, 0.82, 0.42)
-	isb.border_color = Color(0.6, 0.36, 0.1, 0.85)
-	isb.set_border_width_all(2)
-	isb.set_corner_radius_all(8)
-	isb.content_margin_left = 30
-	isb.content_margin_right = 30
-	isb.content_margin_top = 0
-	isb.content_margin_bottom = 4
-	isb.anti_aliasing = true
-	inner.add_theme_stylebox_override("panel", isb)
-	banner.add_child(inner)
-	var brow := HBoxContainer.new()
-	brow.add_theme_constant_override("separation", 18)
-	brow.alignment = BoxContainer.ALIGNMENT_CENTER
-	inner.add_child(brow)
-	for k in 3:
-		if k == 1:
-			var bt := Label.new()
-			bt.text = "AUCTION"
-			bt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			bt.add_theme_font_size_override("font_size", 50)
-			bt.add_theme_color_override("font_color", Color(0.36, 0.06, 0.1))
-			bt.add_theme_constant_override("outline_size", 0)
-			bt.add_theme_color_override("font_shadow_color", Color(1.0, 0.95, 0.75, 0.7))
-			bt.add_theme_constant_override("shadow_offset_x", 0)
-			bt.add_theme_constant_override("shadow_offset_y", 2)
-			bt.set_meta("pirate_done", true)    # 금박 · 굵은 테두리 자동 재질을 빼고 깔끔한 글씨로
-			bt.add_theme_font_override("font", PirateFonts.title())
-			brow.add_child(bt)
-		else:
-			var orn := Label.new()
-			orn.text = "✦"
-			orn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-			orn.add_theme_font_size_override("font_size", 26)
-			orn.add_theme_color_override("font_color", Color(0.55, 0.2, 0.08))
-			orn.add_theme_constant_override("outline_size", 0)
-			brow.add_child(orn)
+	banner.add_theme_constant_override("separation", 0)
+	var bt := HudStyle.label(tr("AUCTION"), 46, HudStyle.BONE_HI, HudStyle.SERIF)
+	var btf := FontVariation.new()
+	btf.base_font = HudStyle.SERIF
+	btf.spacing_glyph = 14
+	bt.add_theme_font_override("font", btf)
+	bt.add_theme_constant_override("shadow_outline_size", 10)
+	bt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_child(bt)
+	var rule := Control.new()
+	rule.custom_minimum_size = Vector2(520, 14)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.draw.connect(func() -> void:
+		var w := rule.size.x
+		var y := 7.0
+		rule.draw_line(Vector2(0, y), Vector2(w * 0.5 - 14, y), Color(HudStyle.BRASS, 0.7), 1.0)
+		rule.draw_line(Vector2(w * 0.5 + 14, y), Vector2(w, y), Color(HudStyle.BRASS, 0.7), 1.0)
+		var c := Vector2(w * 0.5, y)
+		rule.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)]), HudStyle.BRASS_HI))
+	banner.add_child(rule)
+	var bcap := HudStyle.label(tr("SEALED-BID AUCTION"), 14, Color(HudStyle.BRASS_HI, 0.85), HudStyle.SERIF)
+	var bcf := FontVariation.new()
+	bcf.base_font = HudStyle.SERIF
+	bcf.spacing_glyph = 4
+	bcap.add_theme_font_override("font", bcf)
+	bcap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_child(bcap)
 	stage.add_child(banner)
-	var sub := _outlined_label("Everyone bids in secret. Highest bid wins!", 23)
-	sub.add_theme_color_override("font_color", Color(1.0, 0.94, 0.82))
-	sub.add_theme_color_override("font_outline_color", Color(0.1, 0.0, 0.0))
-	sub.add_theme_constant_override("outline_size", 8)
+	var sub := HudStyle.label(tr("Everyone bids in secret. Highest bid wins!"), 18, Color(HudStyle.BONE, 0.8), HudStyle.SERIF)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stage.add_child(sub)
 	await get_tree().process_frame
 	banner.position = Vector2((1280 - banner.size.x) * 0.5, -120)
 	sub.size = Vector2(1280, 30)
-	sub.position = Vector2(0, 124)
+	sub.position = Vector2(0, 128)
 	sub.modulate.a = 0.0
 	# 열리는 연출: 현판이 내려오고 커튼이 양옆으로 걷힘 → 조명 켜짐
 	Audio.play("tab")
 	var op := create_tween()
-	op.tween_property(banner, "position:y", 16.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	op.tween_property(banner, "position:y", 22.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	op.tween_callback(func() -> void: Audio.play("whoosh"))
 	op.tween_property(curtains[0], "position:x", -556.0, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	op.parallel().tween_property(curtains[1], "position:x", 1192.0, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -5831,14 +5920,72 @@ func _auction(p: Dictionary) -> void:
 				await get_tree().create_timer(0.22, false).timeout
 		await _auction_card_flip(slots[int(q["slot"])], int(bids.get(int(q["slot"]), 0)), k == reveal.size() - 1)
 		await get_tree().create_timer(0.5, false).timeout
-	# 제일 많이 건 사람 (같으면 앞 순서)
-	var win: Dictionary = {}
-	var top := 0
-	for q in bidders:
-		var b2 := int(bids.get(int(q["slot"]), 0))
-		if b2 > top:
-			top = b2
-			win = q
+	# 제일 많이 건 사람. 같은 금액이 둘 이상이면 그 사람들끼리 다시 입찰 (최대 3 번, 그래도 같으면 앞 순서)
+	var tops := _auction_top(bidders, bids)
+	var top: int = tops[0]
+	var tied: Array = tops[1]
+	var again := 0
+	while tied.size() > 1 and again < 3:
+		again += 1
+		var names := []
+		for q in tied:
+			names.append(String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"])))
+		status.text = _keep_words(tr("TIE at %d coins! %s bid again.") % [top, tr(" & ").join(PackedStringArray(names))])
+		status.add_theme_color_override("font_color", HudStyle.BRASS_HI)
+		var tie_st: Control = await _auction_stamp(stage, tr("TIE"), Color(0.85, 0.7, 0.35))
+		await get_tree().create_timer(1.1, false).timeout
+		create_tween().tween_property(tie_st, "modulate:a", 0.0, 0.3).finished.connect(tie_st.queue_free)
+		status.add_theme_color_override("font_color", HudStyle.BONE_HI)
+		# 동점자 팻말을 다시 생각 중으로
+		for q in tied:
+			_auction_card_reset(slots[int(q["slot"])])
+		var order2 := tied.duplicate()
+		order2.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _ctl(a) == "me" and _ctl(b) != "me")
+		# CPU 는 모든 PC 가 같은 순서로 미리 정함 (_rng)
+		for q in tied:
+			if bool(q["cpu"]):
+				bids[int(q["slot"])] = _cpu_rebid(q, item, top)
+				_auction_card_sealed(slots[int(q["slot"])])
+		for q in order2:
+			if bool(q["cpu"]):
+				continue
+			var slot2 := int(q["slot"])
+			var b3 := 0
+			match _ctl(q):
+				"me":
+					if _is_auto(q):
+						var keep3 := _use_aux(q)
+						b3 = _cpu_rebid(q, item, top)
+						_rng = keep3
+						await get_tree().create_timer(0.8, false).timeout
+					else:
+						status.text = tr("Raise or match the tied bid - PASS to drop out.")
+						b3 = await _bid_input(me_box, q, top)
+					_put_dec(q, b3)
+				"proxy":
+					var keep4 := _use_aux(q)
+					b3 = _cpu_rebid(q, item, top)
+					_rng = keep4
+					_put_dec(q, b3)
+				_:
+					status.text = tr("Waiting for the others…")
+					b3 = int(await _get_dec(q))
+			bids[slot2] = clampi(b3, 0, int(q["coins"]))
+			_auction_card_sealed(slots[slot2])
+			Audio.play("snap")
+		for c in me_box.get_children():
+			c.queue_free()
+		status.text = tr("Opening the bids…")
+		await get_tree().create_timer(0.6, false).timeout
+		var rev2 := tied.duplicate()
+		rev2.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(bids.get(int(a["slot"]), 0)) < int(bids.get(int(b["slot"]), 0)))
+		for k in rev2.size():
+			await _auction_card_flip(slots[int(rev2[k]["slot"])], int(bids.get(int(rev2[k]["slot"]), 0)), k == rev2.size() - 1)
+			await get_tree().create_timer(0.45, false).timeout
+		tops = _auction_top(tied, bids)
+		top = tops[0]
+		tied = tops[1]
+	var win: Dictionary = tied[0] if not tied.is_empty() else {}
 	shot_hint = "72_auction_sold"
 	if win.is_empty():
 		status.text = _keep_words(tr("No bids! The item sinks back into the deep."))
@@ -5863,6 +6010,48 @@ func _auction(p: Dictionary) -> void:
 	dim.queue_free()
 
 
+## [최고 금액, 그 금액을 건 사람들 (앉은 순서)] — 아무도 안 걸었으면 [0, []]
+func _auction_top(who: Array, bids: Dictionary) -> Array:
+	var top := 0
+	for q in who:
+		top = maxi(top, int(bids.get(int(q["slot"]), 0)))
+	var out := []
+	if top > 0:
+		for q in who:
+			if int(bids.get(int(q["slot"]), 0)) == top:
+				out.append(q)
+	return [top, out]
+
+
+## CPU 재입찰: 원래 매긴 값어치가 동점 금액보다 많이 낮으면 포기, 아니면 조금 올려 부름
+func _cpu_rebid(q: Dictionary, item: String, tie: int) -> int:
+	var coins := int(q["coins"])
+	var v := _cpu_bid(q, item)
+	if v < int(tie * 0.85) or coins < tie:
+		return 0
+	return clampi(maxi(v, tie) + _rng.randi_range(0, 3), tie, coins)
+
+
+## 동점 뒤 다시 입찰: 팻말을 '…' 생각 중으로 되돌림
+func _auction_card_reset(cd: Dictionary) -> void:
+	cd["sealed"] = false
+	var slot: PanelContainer = cd["slot"]
+	for ch in slot.get_children():
+		ch.queue_free()
+	slot.add_theme_stylebox_override("panel", _paddle(Color(0.04, 0.02, 0.02, 0.9), Color(1, 1, 1, 0.14)))
+	var think := Label.new()
+	think.text = "…"
+	think.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	think.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	think.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	think.add_theme_font_size_override("font_size", 30)
+	think.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
+	slot.add_child(think)
+	var pulse := think.create_tween().set_loops()
+	pulse.tween_property(think, "modulate:a", 0.3, 0.5)
+	pulse.tween_property(think, "modulate:a", 1.0, 0.5)
+
+
 ## 경매 무대 3D: 대리석 받침대 + 붉은 벨벳 방석 + 그 위에서 천천히 도는 아이템 + 위에서 비추는 조명
 func _auction_stage_3d(item: String) -> Control:
 	var holder := Control.new()
@@ -5877,7 +6066,7 @@ func _auction_stage_3d(item: String) -> Control:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.7, 0.55, 0.55)
+	env.ambient_light_color = Color(0.45, 0.4, 0.4)
 	env.ambient_light_energy = 0.35
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
@@ -5893,19 +6082,19 @@ func _auction_stage_3d(item: String) -> Control:
 	key.transform = Transform3D(Basis.looking_at(Vector3(0, 1.0, 0) - kp, Vector3.UP), kp)
 	vp.add_child(key)
 	var fill := DirectionalLight3D.new()
-	fill.light_color = Color(0.9, 0.4, 0.45)
+	fill.light_color = Color(0.55, 0.35, 0.3)
 	fill.light_energy = 0.35
 	fill.transform = Transform3D(Basis.looking_at(Vector3(1, -0.3, -1), Vector3.UP), Vector3.ZERO)
 	vp.add_child(fill)
 	var marble := StandardMaterial3D.new()
-	marble.albedo_color = Color(0.78, 0.74, 0.7)
+	marble.albedo_color = Color(0.32, 0.3, 0.29)   # 짙은 돌
 	marble.roughness = 0.35
 	var gold := StandardMaterial3D.new()
-	gold.albedo_color = Color(0.95, 0.72, 0.3)
+	gold.albedo_color = Color(0.72, 0.55, 0.26)
 	gold.metallic = 0.85
 	gold.roughness = 0.3
 	var velvet := StandardMaterial3D.new()
-	velvet.albedo_color = Color(0.55, 0.05, 0.1)
+	velvet.albedo_color = Color(0.24, 0.03, 0.06)
 	velvet.roughness = 0.9
 	velvet.rim_enabled = true
 	velvet.rim = 0.5
@@ -5971,8 +6160,8 @@ func _auc_box(bg: Color, border: Color, mx := 16, my := 10) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(14)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
 	sb.content_margin_left = mx
 	sb.content_margin_right = mx
 	sb.content_margin_top = my
@@ -5988,10 +6177,10 @@ func _auction_card(q: Dictionary) -> Dictionary:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.custom_minimum_size = Vector2(259, 90)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.1, 0.045, 0.05, 0.96)
-	sb.border_color = Color(0.78, 0.6, 0.32, 0.9)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(14)
+	sb.bg_color = Color(HudStyle.INK, 0.95)
+	sb.border_color = Color(HudStyle.BRASS, 0.6)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
 	sb.content_margin_top = 6
@@ -6073,10 +6262,11 @@ func _auction_card(q: Dictionary) -> Dictionary:
 	n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if bool(q.get("custom_name", false)) else Node.AUTO_TRANSLATE_MODE_INHERIT
 	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	n.custom_minimum_size = Vector2(80, 0)
-	n.add_theme_font_size_override("font_size", 20)
-	n.add_theme_color_override("font_color", Color(1, 0.98, 0.94))
-	n.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	n.add_theme_constant_override("outline_size", 4)
+	n.set_meta("pirate_done", true)
+	n.add_theme_font_override("font", HudStyle.SERIF)
+	n.add_theme_font_size_override("font_size", 18)
+	n.add_theme_color_override("font_color", HudStyle.BONE_HI)
+	n.add_theme_constant_override("outline_size", 0)
 	nv.add_child(n)
 	# 이름 밑 내 색 밑줄
 	var ul := ColorRect.new()
@@ -6232,7 +6422,7 @@ func _auction_card_win(cd: Dictionary) -> void:
 
 
 ## 큰 도장 (낙찰! / 유찰): 위에서 쾅 찍히고 무대가 흔들림
-func _auction_stamp(stage: Control, text: String, col: Color) -> void:
+func _auction_stamp(stage: Control, text: String, col: Color) -> Control:
 	var st := PanelContainer.new()
 	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
@@ -6248,10 +6438,12 @@ func _auction_stamp(stage: Control, text: String, col: Color) -> void:
 	var l := Label.new()
 	l.text = text
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	l.add_theme_font_size_override("font_size", 96)
+	l.set_meta("pirate_done", true)
+	l.add_theme_font_override("font", HudStyle.SERIF)
+	l.add_theme_font_size_override("font_size", 84)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color(0.12, 0.02, 0.02))
-	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_constant_override("outline_size", 6)
 	st.add_child(l)
 	stage.add_child(st)
 	await get_tree().process_frame
@@ -6272,6 +6464,7 @@ func _auction_stamp(stage: Control, text: String, col: Color) -> void:
 	for k in 6:
 		sh.tween_property(stage, "position", p0 + Vector2(randf_range(-10, 10), randf_range(-8, 8)) * (1.0 - k / 6.0), 0.035)
 	sh.tween_property(stage, "position", p0, 0.04)
+	return st
 
 
 ## 낙찰 금화가 카드에서 튀어 오름
@@ -6296,18 +6489,19 @@ func _gold_button(text: String, size_: Vector2, font := 22) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = size_
+	b.set_meta("pirate_done", true)
+	b.add_theme_font_override("font", HudStyle.SERIF)
 	b.add_theme_font_size_override("font_size", font)
 	b.add_theme_constant_override("outline_size", 0)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b.add_theme_color_override(k, Color(0.22, 0.08, 0.0))
-	for st in [["normal", Color(0.88, 0.64, 0.24)], ["hover", Color(1.0, 0.78, 0.36)], ["pressed", Color(0.7, 0.48, 0.16)]]:
+		b.add_theme_color_override(k, HudStyle.BONE_HI)
+	for st in [["normal", Color(0.24, 0.16, 0.06, 0.95), 0.75], ["hover", Color(0.34, 0.23, 0.09, 0.98), 1.0], ["pressed", Color(0.16, 0.1, 0.04, 0.98), 0.9]]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = st[1]
-		sb.border_color = Color(1.0, 0.92, 0.6)
-		sb.set_border_width_all(2)
-		sb.border_width_bottom = 5
-		sb.border_color = Color(0.55, 0.32, 0.08) if st[0] == "pressed" else Color(1.0, 0.9, 0.58)
-		sb.set_corner_radius_all(12)
+		sb.border_color = Color(HudStyle.BRASS_HI, st[2])
+		sb.set_border_width_all(1)
+		sb.border_width_bottom = 2
+		sb.set_corner_radius_all(3)
 		sb.anti_aliasing = true
 		b.add_theme_stylebox_override(st[0], sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -6315,13 +6509,12 @@ func _gold_button(text: String, size_: Vector2, font := 22) -> Button:
 
 
 ## 내 입찰: 큰 금화 숫자 + [-5][-1][+1][+5][전부] + [안 걸기][걸기]
-func _bid_input(box: VBoxContainer, q: Dictionary) -> int:
+func _bid_input(box: VBoxContainer, q: Dictionary, min_bid := 0) -> int:
 	var coins := int(q["coins"])
 	_auc_bid = -1
 	_auc_amount = 0
-	var cap := _outlined_label("Your bid", 28)
-	cap.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85))
-	cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	var cap := HudStyle.label(tr("Your bid") if min_bid <= 0 else tr("Re-bid (at least %d)") % min_bid, 24, Color(HudStyle.BRASS_HI, 0.95), HudStyle.SERIF)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(cap)
 	var show := HBoxContainer.new()
 	show.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -6335,17 +6528,12 @@ func _bid_input(box: VBoxContainer, q: Dictionary) -> int:
 	amt.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
 	show.add_child(amt)
 	amt.pivot_offset = Vector2(40, 45)
-	var have := Label.new()
-	have.text = tr("You have %d coins") % coins
+	var have := HudStyle.label(tr("You have %d coins") % coins, 18, Color(HudStyle.BONE, 0.85), HudStyle.SERIF)
 	have.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	have.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	have.add_theme_font_size_override("font_size", 21)
-	have.add_theme_color_override("font_color", Color(1, 0.95, 0.85))
-	have.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	have.add_theme_constant_override("outline_size", 5)
 	box.add_child(have)
 	var set_amt := func(n: int) -> void:
-		_auc_amount = clampi(n, 0, coins)
+		_auc_amount = clampi(n, mini(min_bid, coins), coins)
 		amt.text = str(_auc_amount)
 		var t := amt.create_tween()
 		t.tween_property(amt, "scale", Vector2(1.12, 1.12), 0.05)
@@ -6369,8 +6557,8 @@ func _bid_input(box: VBoxContainer, q: Dictionary) -> int:
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
 	row2.add_theme_constant_override("separation", 16)
 	box.add_child(row2)
-	var pass_b := _glass_button("PASS")
-	pass_b.custom_minimum_size = Vector2(170, 62)
+	var pass_b := _gold_button(tr("PASS"), Vector2(170, 62), 20)
+	(pass_b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = Color(HudStyle.INK, 0.9)
 	pass_b.set_meta("sfx", "back")
 	pass_b.pressed.connect(func() -> void: _auc_bid = 0)
 	row2.add_child(pass_b)
@@ -6378,7 +6566,7 @@ func _bid_input(box: VBoxContainer, q: Dictionary) -> int:
 	bid_b.set_meta("sfx", "snap")
 	bid_b.pressed.connect(func() -> void: _auc_bid = _auc_amount)
 	row2.add_child(bid_b)
-	set_amt.call(mini(5, coins))
+	set_amt.call(mini(maxi(5, min_bid), coins))
 	while _auc_bid < 0 and is_inside_tree():
 		amt.text = str(_auc_amount)
 		await get_tree().process_frame
