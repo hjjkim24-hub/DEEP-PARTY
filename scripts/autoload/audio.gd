@@ -97,6 +97,7 @@ func _ready() -> void:
 		_players.append(p)
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
+	_music.finished.connect(_on_music_finished)
 	add_child(_music)
 	_amb = AudioStreamPlayer.new()
 	_amb.bus = "SFX"
@@ -133,6 +134,8 @@ func play_music(fade_time: float = 0.0, track: String = "menu") -> void:
 		return
 	_stopping = false
 	_track = track
+	if not (track in ONE_SHOT):
+		_base_track = track
 	if _music_tween:
 		_music_tween.kill()
 	var path: String = TRACKS.get(track, "")
@@ -164,6 +167,18 @@ func play_music(fade_time: float = 0.0, track: String = "menu") -> void:
 
 var _hurry := false
 var _hurry_tw: Tween
+## 한 번만 나오는 곡(크라켄 등장)이 끝나면 돌아갈 곡
+var _base_track := "menu"
+
+
+func _on_music_finished() -> void:
+	# 한 번만 나오는 곡이 끝났는데 아무도 다음 곡을 안 틀었으면 → 원래 곡으로 (음악이 뚝 끊기지 않게)
+	if _stopping:
+		return
+	if _track in ONE_SHOT and _base_track != "":
+		play_music(1.5, _base_track)
+	elif not (_track in ONE_SHOT) and _track != "":
+		_music.play()
 
 
 ## 미니게임 막판: 음악이 점점 빨라짐 (on=false 면 원래 빠르기로)

@@ -72,10 +72,13 @@ func _game_loop() -> void:
 				await _skip_turn(p)
 				await _net_sync()
 				continue
+			_cpu_speed(p)
 			await _play_turn(p)
 			if _over():
+				Engine.time_scale = 1.0
 				break
 			await _tile_effect(p)
+			Engine.time_scale = 1.0
 			await _net_sync()
 			if _over():
 				break
@@ -86,6 +89,13 @@ func _game_loop() -> void:
 	_over()
 	_highlight_chip({})
 	await _show_results()
+
+
+## 혼자 하는 판: CPU 차례는 빠르게 (사람이 기다리는 시간 줄이기). 온라인은 모두 같은 빠르기
+func _cpu_speed(p: Dictionary) -> void:
+	if _online or GameState.debug_autoplay or not _is_auto(p) or _ctl(p) == "me":
+		return
+	Engine.time_scale = Rules.CPU_TURN_SPEED
 
 
 ## 가운데 위: 라운드 수만 (크라켄 안내 문구는 없앰)
@@ -182,7 +192,9 @@ func _kraken_phase(r: int) -> void:
 		# 첫 차례가 끝나면 등장 음악을 서서히 내리고 원래 음악으로 (배로 끌려갔으면 배 음악이 이미 나옴)
 		if Audio.current_track() == "kraken_wake":
 			await Audio.stop_music(1.5)
-			Audio.play_music(2.0, "board")
+			Audio.play_music(2.0, "ship" if world.on_ship else "board")
+		elif Audio.current_track() == "":
+			Audio.play_music(1.5, "ship" if world.on_ship else "board")
 		return
 	# 크라켄의 배 위: 공격 없음. 때가 되면 섬으로 돌아가고, 그때부터 다음 크라켄 차례를 다시 셈
 	if world.on_ship:
@@ -250,22 +262,22 @@ func _kraken_strikes(r: int) -> void:
 func _mass_strike(targets: Array) -> void:
 	for t in targets:
 		_strike_due.erase(t)
-	_move_camera(world.overview, world.overview_zoom * 0.85, 0.9)
-	await get_tree().create_timer(0.9, false).timeout
+	_move_camera(world.overview, world.overview_zoom * 0.85, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
 	Audio.play("kraken_rumble")
 	_shake_camera(0.3, 1.2)
-	await _banner(tr("TENTACLE STORM"), "", 0.6)
+	await _banner(tr("TENTACLE STORM"), "", 0.4)
 	for t in targets:
-		world.tentacle_strike(t, _rng.randf_range(0.0, 0.9))
+		world.tentacle_strike(t, _rng.randf_range(0.0, 0.45))
 	# 솟구침(0.5) + 젖힘(0.35) + 내려침(0.22) 뒤 쾅쾅쾅
 	Audio.play("kraken_rise")
 	await get_tree().create_timer(1.1, false).timeout
 	Audio.play("kraken_slam")
 	_shake_camera(1.0, 1.1)
-	await get_tree().create_timer(0.5, false).timeout
+	await get_tree().create_timer(0.3, false).timeout
 	Audio.play("kraken_slam")
 	shot_hint = "49b_kraken_strike"
-	await get_tree().create_timer(0.8, false).timeout
+	await get_tree().create_timer(0.5, false).timeout
 	var hit := []
 	for q in _alive_pawns():
 		if targets.has(int(q["tile"])):
@@ -276,8 +288,9 @@ func _mass_strike(targets: Array) -> void:
 	for q in hit:
 		if _over():
 			return
-		focus_on(q, 0.6)
-		await get_tree().create_timer(0.6, false).timeout
+		_follow = null
+		_move_camera((q["node"] as Node3D).position, 1.0, 0.45)   # 맞은 말은 자유 시점이어도 보여 줌
+		await get_tree().create_timer(0.45, false).timeout
 		await _damage(q, 1)
 	_follow = null
 
@@ -308,6 +321,7 @@ func _expire_effects(r: int) -> void:
 	if _surge_until >= 0 and _surge_until <= r:
 		_surge_until = -1
 		shop_price_mult = 1
+		_clear_surge_signs()
 
 
 ## 크라켄이 사나워짐 (10 · 20 라운드): 으르렁 + 화면 흔들림 + 알림
@@ -346,7 +360,7 @@ func _kraken_turn(r: int) -> void:
 	Audio.play("kraken_rumble")
 	Audio.play("roar")
 	_shake_camera(0.4, 1.0)
-	await get_tree().create_timer(0.9, false).timeout
+	await get_tree().create_timer(0.6, false).timeout
 	await _kraken_card(a)
 	match a:
 		"barrage":
@@ -366,7 +380,7 @@ const KRAKEN_CARDS := {
 	"spines": {"title": "POISON SPINES", "art": preload("res://textures/ui/kraken/art_spines.png"),
 		"text": "Turns random spaces into poison spine spaces that instantly hurt players who land on them."},
 	"surge": {"title": "SHOP PANIC", "art": preload("res://textures/ui/kraken/art_surge.png"),
-		"text": "The frightened merchant doubles shop prices for 3 rounds."},
+		"text": "Frightened merchants double the prices at EVERY shop for 3 rounds."},
 	"ship": {"title": "THE KRAKEN'S SHIP", "art": preload("res://textures/ui/kraken/art_ship.png"),
 		"text": "Portals open beneath every player, dropping them onto the kraken's flying ship for 5 rounds."},
 }
@@ -497,7 +511,7 @@ func _kraken_card(a: String) -> void:
 	Audio.play("card_draw")
 	var t0 := create_tween()
 	t0.tween_property(dim, "color:a", 0.55, 0.3)
-	t0.parallel().tween_method(func(f: float) -> void: place.call(-f * 1.2, f), 0.0, 1.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t0.parallel().tween_method(func(f: float) -> void: place.call(-f * 1.2, f), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await t0.finished
 	# 2) 반시계로 빠르게 돌다가 점점 느려져 뽑힌 카드가 맨 앞에 딱 멈춤
 	var start := -1.2
@@ -511,9 +525,9 @@ func _kraken_card(a: String) -> void:
 		var slot := int(floor(sp / (TAU / k_n)))
 		if slot != last_slot[0]:
 			last_slot[0] = slot
-			Audio.play("card_pass", 40), start, target, 3.0).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+			Audio.play("card_pass", 40), start, target, 1.6).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	await spin_t.finished
-	await get_tree().create_timer(0.25, false).timeout
+	await get_tree().create_timer(0.12, false).timeout
 	# 3) 나머지는 흩어지고, 뽑힌 카드만 앞으로 크게
 	var pick: Panel = cards[chosen]
 	var gather := create_tween().set_parallel(true)
@@ -521,11 +535,11 @@ func _kraken_card(a: String) -> void:
 		if k == chosen:
 			continue
 		var c: Panel = cards[k]
-		gather.tween_property(c, "modulate:a", 0.0, 0.35)
-		gather.tween_property(c, "scale", c.scale * 0.8, 0.35)
-	gather.tween_property(pick, "position", center - size * 0.5, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "rotation", 0.0, 0.4)
+		gather.tween_property(c, "modulate:a", 0.0, 0.25)
+		gather.tween_property(c, "scale", c.scale * 0.8, 0.25)
+	gather.tween_property(pick, "position", center - size * 0.5, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "rotation", 0.0, 0.28)
 	await gather.finished
 	# 오라 (카드 뒤에서 일렁임)
 	var aura := ColorRect.new()
@@ -587,20 +601,20 @@ func _kraken_card(a: String) -> void:
 	t2.add_theme_color_override("font_color", Color(0.8, 0.92, 0.84))
 	t2.add_theme_constant_override("line_spacing", 4)
 	# 4) 잠깐 뜸 들였다가 천천히 뒤집힘 + 오라가 웅웅 피어오름
-	await get_tree().create_timer(0.45, false).timeout
+	await get_tree().create_timer(0.2, false).timeout
 	Audio.play("card_flip")
 	var flip := create_tween()
-	flip.tween_property(pick, "scale:x", 0.05, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	flip.tween_property(pick, "scale:x", 0.05, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	flip.tween_callback(func() -> void:
 		pick.visible = false
 		front.visible = true
 		Audio.play("aura")
 		_shake_camera(0.25, 0.5))
-	flip.tween_property(front, "scale:x", 1.0, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	flip.tween_property(front, "scale:x", 1.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	flip.parallel().tween_method(func(f: float) -> void: am.set_shader_parameter("strength", f), 0.0, 1.0, 0.9)
 	await flip.finished
 	shot_hint = "60_kraken_card_" + a
-	await get_tree().create_timer(2.8, false).timeout
+	await get_tree().create_timer(1.7, false).timeout
 	var out := create_tween()
 	out.tween_property(holder, "modulate:a", 0.0, 0.3)
 	await out.finished
@@ -612,7 +626,7 @@ func _kraken_barrage(r: int) -> void:
 	var n := mini(Rules.KRAKEN_TARGETS_MAX, int(Rules.KRAKEN_TARGETS_BASE + Rules.KRAKEN_TARGETS_GROW * (_attacks - 1)))
 	await _kraken_aim(n, r + 1)
 	shot_hint = "60_kraken_barrage"
-	await get_tree().create_timer(0.8, false).timeout
+	await get_tree().create_timer(0.4, false).timeout
 
 
 ## 2) 적은 칸을 2 라운드 동안 독가시 칸으로 (상점 · 포털 · 미니게임 칸도 바뀔 수 있음)
@@ -643,22 +657,52 @@ func _kraken_spines(r: int) -> void:
 	await get_tree().create_timer(0.8, false).timeout
 
 
-## 4) 6 라운드 동안 상점 가격 2 배
+## 4) 몇 라운드 동안 모든 상점 가격 2 배: 판 전체를 보며 상점마다 차례로 'x2' 표지가 붙음
 func _kraken_surge(r: int) -> void:
 	var shops: Array = world.spaces_of_kind("shop")
-	if shops.size() > 0:
-		var sp: Vector3 = world.spaces[int(shops[0])]["pos"]
-		_move_camera(sp + Vector3(0, 0.5, 0), 1.8, 0.8)
-		await get_tree().create_timer(0.8, false).timeout
-		for t in shops:
-			world.bubbles_at(world.spaces[int(t)]["pos"], 18, 0.8, true)
-		Audio.play("splash")
-		Audio.play("coins")
-		_shake_camera(0.4, 0.5)
 	shop_price_mult = Rules.KRAKEN_SURGE_MULT
 	_surge_until = r + Rules.KRAKEN_SURGE_ROUNDS
+	if shops.size() > 0:
+		_follow = null
+		_move_camera(world.overview, world.overview_zoom * 0.9, 0.6)
+		await get_tree().create_timer(0.6, false).timeout
+		_shake_camera(0.4, 0.5)
+		Audio.play("splash")
+		for t in shops:
+			world.bubbles_at(world.spaces[int(t)]["pos"], 18, 0.8, true)
+			_surge_sign(int(t))
+			Audio.play("coins", 30)
+			await get_tree().create_timer(0.18, false).timeout
 	shot_hint = "60_kraken_surge"
-	await get_tree().create_timer(0.8, false).timeout
+	await get_tree().create_timer(0.7, false).timeout
+
+
+var _surge_signs: Array = []
+
+
+## 상점 위에 떠 있는 빨간 'x2' 가격표 (대혼란이 끝나면 치움)
+func _surge_sign(t: int) -> void:
+	var l := Label3D.new()
+	l.text = "x%d" % Rules.KRAKEN_SURGE_MULT
+	l.font_size = 160
+	l.pixel_size = 0.01
+	l.outline_size = 36
+	l.modulate = Color(1.0, 0.22, 0.12)
+	l.outline_modulate = Color(0.16, 0.03, 0.02)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = false
+	l.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 3.4, 0)
+	world.add_child(l)
+	l.scale = Vector3.ONE * 0.2
+	create_tween().tween_property(l, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_surge_signs.append(l)
+
+
+func _clear_surge_signs() -> void:
+	for l in _surge_signs:
+		if is_instance_valid(l):
+			(l as Node).queue_free()
+	_surge_signs.clear()
 
 
 ## 3) 크라켄의 배: 모두의 발밑에 포탈이 열려 밤하늘을 나는 배로 떨어짐 → Rules.SHIP_ROUNDS 라운드 뒤 섬으로
@@ -871,20 +915,16 @@ func _quadrant_reveal(picks: Array, apply: Callable) -> void:
 		var sz := 1.0 if qi >= 2 else -1.0
 		var qc := Vector3(mid.x + sx * quarter.x, 0, mid.y + sz * quarter.y)
 		# 카메라가 구역에 도착한 뒤에 이름을 바꿈 (이동 중엔 글자를 지워 둠)
-		_move_camera(qc, world.overview_zoom * 0.8, 0.75)
-		_cine_caption(bars, "", "")
-		await get_tree().create_timer(0.7, false).timeout
-		_cine_caption(bars, tr(QUAD_NAMES[qi]), tr("1 space") if g.size() == 1 else tr("%d spaces") % g.size())
-		await get_tree().create_timer(0.35, false).timeout
+		_move_camera(qc, world.overview_zoom * 0.8, 0.45)
+		await get_tree().create_timer(0.45, false).timeout
 		# 그 구역 칸을 가까운 순서(왼쪽 → 오른쪽)로
 		g.sort_custom(func(a: int, b: int) -> bool: return (world.spaces[a]["pos"] as Vector3).x < (world.spaces[b]["pos"] as Vector3).x)
 		for t in g:
 			apply.call(t)
-			await get_tree().create_timer(0.16, false).timeout
-		await get_tree().create_timer(0.6, false).timeout
-	_cine_caption(bars, "", "")
-	_move_camera(world.overview, world.overview_zoom * 0.85, 0.8)
-	await get_tree().create_timer(0.85, false).timeout
+			await get_tree().create_timer(0.1, false).timeout
+		await get_tree().create_timer(0.3, false).timeout
+	_move_camera(world.overview, world.overview_zoom * 0.85, 0.5)
+	await get_tree().create_timer(0.5, false).timeout
 	_cine_bars(false, bars)
 
 

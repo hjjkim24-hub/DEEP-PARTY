@@ -168,6 +168,19 @@ func _tick(delta: float) -> void:
 	_keg.scale = Vector3.ONE * (1.15 + sin(_t3 * 9.0) * 0.03)
 	if fmod(_t3, 0.5) < delta:
 		sfx("tick", 40)
+	# 넘기기: 손님 화면에서 닿았으면 손님이 알려 줌 (방장이 조금 너그럽게 확인)
+	if _no_pass <= 0.0 and is_client() and walkers.has(net_me) and _alive().has(net_me):
+		var mw: Dictionary = walkers[net_me]
+		for s in _alive():
+			if s == net_me or (s != _holder and net_me != _holder):
+				continue
+			var dm: Vector3 = (walkers[s].get("vis", walkers[s]["pos"]) as Vector3) - (mw["pos"] as Vector3)
+			dm.y = 0.0
+			if dm.length() < PASS_R and _claim_t <= 0.0:
+				_claim_t = 0.25
+				net_input("tp", [_holder, s if net_me == _holder else net_me])
+				break
+	_claim_t = maxf(0.0, _claim_t - delta)
 	# 넘기기: 닿으면 (방장 PC 가 판정)
 	if _no_pass <= 0.0 and not is_client():
 		for s in _alive():
@@ -180,6 +193,23 @@ func _tick(delta: float) -> void:
 				break
 	if _fuse <= 0.0 and not is_client():
 		net_call("_boom")
+
+
+var _claim_t := 0.0
+
+
+## 손님: "내 화면에선 닿았어" → 방장이 지금도 화약통 주인이 같고 가까우면 넘김
+func _net_input(_slot: int, action: String, args: Array) -> void:
+	if action != "tp" or args.size() < 2 or _holder < 0 or _no_pass > 0.0:
+		return
+	var from := int(args[0])
+	var to := int(args[1])
+	if from != _holder or to == _holder or not walkers.has(to) or not (to in _alive()):
+		return
+	var d: Vector3 = (walkers[to]["pos"] as Vector3) - (walkers[from]["pos"] as Vector3)
+	d.y = 0.0
+	if d.length() < PASS_R * 2.2:
+		net_call("_pass", [to])
 
 
 func _pass(to: int) -> void:

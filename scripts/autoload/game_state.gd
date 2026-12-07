@@ -260,7 +260,7 @@ func goto_scene(path: String) -> void:
 	_loading_layer.visible = true
 	await tree.process_frame
 	await tree.process_frame
-	if ResourceLoader.load_threaded_request(path) == OK:
+	if ResourceLoader.load_threaded_request(path, "", true) == OK:   # 하위 리소스도 여러 스레드로
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await tree.process_frame
 	var ps := ResourceLoader.load_threaded_get(path) as PackedScene

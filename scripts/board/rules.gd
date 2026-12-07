@@ -6,6 +6,7 @@ extends RefCounted
 
 const START_COINS := 10
 const TROPHIES_TO_WIN := 5
+const CPU_TURN_SPEED := 1.6        ## 혼자 하는 판에서 CPU 차례 연출 빠르기 (사람 차례 · 미니게임 · 경매는 그대로)
 const ROUND_LIMIT := 30            ## 이때까지 아무도 못 모으면 트로피 → 동전 순으로 우승
 
 const START_BONUS := 3             ## START 광장을 지나가거나 멈추면
@@ -81,20 +82,20 @@ const SHIELD_PRICE := 5             ## 상점: 다음 피해 한 번 막기
 const BAG_SIZE := 3
 const ITEM_ORDER := ["potion", "shield", "dice", "bear_trap", "conch", "oxygen", "net"]   ## 순간이동 두루마리는 뺌 (2026-12-03)
 const ITEMS := {
-	"potion": {"price": 10, "title": "POTION", "text": "Use it to get back 1 heart."},
-	"shield": {"price": 5, "title": "BARNACLE SHIELD", "text": "Use it to raise a shield that blocks the next hit. Breaks after one block."},
-	"dice": {"price": 7, "title": "EXTRA DIE", "text": "Use it to roll an extra 1-3 die this turn."},
-	"scroll": {"price": 20, "title": "TELEPORT SCROLL", "text": "Use it to jump to any space right away. You can't roll the dice that turn."},
-	"conch": {"price": 3, "title": "TRAP-FINDER CONCH", "text": "Use it to find hidden bear traps and disarm one of them."},
-	"oxygen": {"price": 15, "title": "OXYGEN TANK", "text": "Just keep it in your bag. When you'd lose your last heart, you stay at 1 heart instead."},
-	"bear_trap": {"price": 8, "title": "BEAR TRAP", "text": "Use it to secretly hide a trap on any space. Whoever stops on it loses 1 heart and misses a turn."},
-	"net": {"price": 8, "title": "FISHING NET", "text": "Use it to throw a net over a player. Their next roll is only 1-3."},
+	"potion": {"short": "Heal +1 heart", "when": "Before your roll", "price": 10, "title": "POTION", "text": "Use it to get back 1 heart (up to the max of 3). Handy right before a kraken strike."},
+	"shield": {"short": "Blocks the next hit", "when": "Before your roll", "price": 5, "title": "BARNACLE SHIELD", "text": "Raise a barnacle shield that blocks the next hit of any kind (tentacles, harpoons, cannons, traps). Breaks after one block."},
+	"dice": {"short": "Roll an extra 1-3", "when": "Before your roll", "price": 7, "title": "EXTRA DIE", "text": "Roll an extra 1-3 die this turn and add it to your move. Good for reaching a shop, pearl clam or safe space."},
+	"scroll": {"short": "Warp to any space", "when": "Before your roll", "price": 20, "title": "TELEPORT SCROLL", "text": "Use it to jump to any space right away. You can't roll the dice that turn."},
+	"conch": {"short": "Find & disarm a trap", "when": "Before your roll", "price": 3, "title": "TRAP-FINDER CONCH", "text": "Blow the conch to reveal every hidden bear trap for a moment, then disarm one of your choice."},
+	"oxygen": {"short": "Survive one fatal hit", "when": "Automatic (keep in bag)", "price": 15, "title": "OXYGEN TANK", "text": "Works on its own while it sits in your bag. When you would lose your last heart, you stay at 1 heart instead and the tank is used up."},
+	"bear_trap": {"short": "Hidden trap: -1 heart & skip", "when": "Before your roll", "price": 8, "title": "BEAR TRAP", "text": "Secretly hide a trap on any space (only you can see it). Whoever stops on it loses 1 heart and misses a turn. In 2v2 it never catches your teammate."},
+	"net": {"short": "Target rolls only 1-3", "when": "Before your roll", "price": 8, "title": "FISHING NET", "text": "Throw a net over a rival. Their next roll is only 1-3, so they can't run far from danger."},
 	# ── 경매에서만 나오는 특수 아이템 (price = CPU 가 매기는 값어치) ──
-	"golden_dice": {"price": 12, "auction": true, "title": "GOLDEN DIE", "text": "Use it to pick your own roll (1-6) this turn."},
-	"diving_bell": {"price": 18, "auction": true, "title": "DIVING BELL", "text": "Use it to hide in a diving bell. Nothing can hurt you until your next turn."},
-	"kraken_horn": {"price": 15, "auction": true, "title": "KRAKEN HORN", "text": "Use it to call a tentacle down on a player's space right now. Everyone standing there loses 1 heart."},
-	"mermaid_tear": {"price": 16, "auction": true, "title": "MERMAID'S TEAR", "text": "Use it to get back 2 hearts."},
-	"pirate_hook": {"price": 10, "auction": true, "title": "PIRATE HOOK", "text": "Use it to steal a random item from a player's bag. If their bag is empty, steal 8 coins instead."},
+	"golden_dice": {"short": "Pick your own roll", "when": "Before your roll", "price": 12, "auction": true, "title": "GOLDEN DIE", "text": "Use it to pick your own roll (1-6) this turn."},
+	"diving_bell": {"short": "Untouchable for a turn", "when": "Before your roll", "price": 18, "auction": true, "title": "DIVING BELL", "text": "Use it to hide in a diving bell. Nothing can hurt you until your next turn."},
+	"kraken_horn": {"short": "Tentacle strike on a player", "when": "Before your roll", "price": 15, "auction": true, "title": "KRAKEN HORN", "text": "Use it to call a tentacle down on a player's space right now. Everyone standing there loses 1 heart."},
+	"mermaid_tear": {"short": "Heal +2 hearts", "when": "Before your roll", "price": 16, "auction": true, "title": "MERMAID'S TEAR", "text": "Use it to get back 2 hearts."},
+	"pirate_hook": {"short": "Steal an item (or 8 coins)", "when": "Before your roll", "price": 10, "auction": true, "title": "PIRATE HOOK", "text": "Use it to steal a random item from a player's bag. If their bag is empty, steal 8 coins instead."},
 }
 ## 경매 칸: 올라오는 특수 아이템 (무작위 하나)
 const AUCTION_ITEMS := ["golden_dice", "diving_bell", "kraken_horn", "mermaid_tear", "pirate_hook"]

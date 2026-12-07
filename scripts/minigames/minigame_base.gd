@@ -439,7 +439,10 @@ func _score_text(p: Dictionary) -> String:
 
 
 ## 공동 순위 판정 값: 같은 값이면 공동 순위 (동시에 탈락 · 동시에 도착). NAN = 공동 순위 없음 (기본)
-func _tie_key(_p: Dictionary) -> float:
+func _tie_key(p: Dictionary) -> float:
+	# 기본: 점수가 같으면 공동 순위 (같은 보상). 탈락 · 도착 순서로 가리는 미니게임은 따로 정함
+	if scores.has(int(p["slot"])):
+		return float(scores[int(p["slot"])])
 	return NAN
 
 

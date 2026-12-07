@@ -48,13 +48,26 @@ static func batch(root: Node3D, owners: Array, cell: float = 18.0) -> Dictionary
 		cand += 1
 	var merged := {}     # MeshInstance3D → 합쳐진 면 수
 	var made := 0
+	# 메시 자료는 여기(주 스레드)서 꺼내 두고, 무거운 합치기 계산은 여러 스레드로 나눠서 (로딩 단축)
+	var jobs: Array = []
 	for key in groups:
 		var items: Array = groups[key]
 		if items.size() < MIN_GROUP:
 			continue
-		var am := _merge(items)
-		if am == null:
+		for it in items:
+			it.append((it[0] as MeshInstance3D).mesh.surface_get_arrays(int(it[1])))
+		jobs.append([key, items, []])
+	var task := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		(jobs[i][2] as Array).append(_merge(jobs[i][1])), jobs.size(), -1, true, "batch merge")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for jb in jobs:
+		var key: String = jb[0]
+		var items: Array = jb[1]
+		var res = (jb[2] as Array)[0] if not (jb[2] as Array).is_empty() else null
+		if res == null:
 			continue
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, res[0], [], {}, res[1])
 		var out := MeshInstance3D.new()
 		out.mesh = am
 		out.material_override = mats[key]
@@ -248,7 +261,8 @@ static func _bake_col(m: Material, vc: Variant) -> Color:
 	return out
 
 
-static func _merge(items: Array) -> ArrayMesh:
+## 여러 메시를 하나로 (계산만 함: 작업 스레드에서 돌아감) → [배열, 플래그] / 없으면 null
+static func _merge(items: Array) -> Variant:
 	var V := PackedVector3Array()
 	var N := PackedVector3Array()
 	var T := PackedFloat32Array()
@@ -269,7 +283,7 @@ static func _merge(items: Array) -> ArrayMesh:
 	var C3 := PackedFloat32Array()
 	for it in items:
 		var mi: MeshInstance3D = it[0]
-		var a: Array = mi.mesh.surface_get_arrays(int(it[1]))
+		var a: Array = it[4]
 		parts.append([it[3], a, it[2]])
 		any_col = any_col or a[Mesh.ARRAY_COLOR] != null or std
 		any_tan = any_tan or a[Mesh.ARRAY_TANGENT] != null
@@ -282,14 +296,21 @@ static func _merge(items: Array) -> ArrayMesh:
 		var base := V.size()
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var n = a[Mesh.ARRAY_NORMAL]
-		for k in v.size():
-			V.append(xf * v[k])
+		V.append_array(xf * v)   # 한 번에 (엔진 안에서) 옮김 — 한 점씩 돌리면 느림
+		var cnt := v.size()
 		if n != null:
-			for k in v.size():
-				N.append((nb * (n as PackedVector3Array)[k]).normalized())
+			var sc := xf.basis.get_scale()
+			if absf(sc.x - sc.y) < 0.0005 and absf(sc.y - sc.z) < 0.0005 and absf(sc.x) > 0.00001:
+				# 고르게 늘린 경우: 한 번에 돌리고 크기만 맞춤 (빠름)
+				N.append_array(Transform3D(nb * absf(sc.x), Vector3.ZERO) * (n as PackedVector3Array))
+			else:
+				for k in cnt:
+					N.append((nb * (n as PackedVector3Array)[k]).normalized())
 		else:
-			for k in v.size():
-				N.append(Vector3.UP)
+			var up := PackedVector3Array()
+			up.resize(cnt)
+			up.fill(Vector3.UP)
+			N.append_array(up)
 		if any_tan:
 			var t = a[Mesh.ARRAY_TANGENT]
 			for k in v.size():
@@ -307,47 +328,70 @@ static func _merge(items: Array) -> ArrayMesh:
 			var gc := _grain_code(sm0.get_shader_parameter("grain"))
 			var ax := 0 if gc < 0.3 and gc >= 0.0 else (1 if gc < 0.7 and gc >= 0.0 else 2)
 			var u2 := Vector2(float(bc0.r8 * 256 + bc0.g8), float(bc0.b8 * 4 + ax))
-			for k in v.size():
-				U2.append(u2)
+			var u2a := PackedVector2Array()
+			u2a.resize(cnt)
+			u2a.fill(u2)
+			U2.append_array(u2a)
 		if any_col:
 			var col = a[Mesh.ARRAY_COLOR]
 			if std:
 				var m0: Material = pt[2]
 				if col == null:
-					var bc := _bake_col(m0, null)
-					for k in v.size():
-						C.append(bc)
+					var bca := PackedColorArray()
+					bca.resize(cnt)
+					bca.fill(_bake_col(m0, null))
+					C.append_array(bca)
 				else:
 					for k in v.size():
 						C.append(_bake_col(m0, (col as PackedColorArray)[k]))
+			elif col != null:
+				C.append_array(col as PackedColorArray)
 			else:
-				for k in v.size():
-					C.append((col as PackedColorArray)[k] if col != null else Color.WHITE)
+				var wa := PackedColorArray()
+				wa.resize(cnt)
+				wa.fill(Color.WHITE)
+				C.append_array(wa)
 		if any_uv:
 			var uv = a[Mesh.ARRAY_TEX_UV]
-			for k in v.size():
-				U.append((uv as PackedVector2Array)[k] if uv != null else Vector2.ZERO)
+			if uv != null:
+				U.append_array(uv as PackedVector2Array)
+			else:
+				var za := PackedVector2Array()
+				za.resize(cnt)
+				U.append_array(za)
 		if bat:
 			var o := xf.origin
 			var oid := fposmod(sin(o.dot(Vector3(12.9898, 78.233, 37.719))) * 43758.5453, 1.0)
 			var bx := xf.basis.x
 			var by := xf.basis.y
 			var bz := xf.basis.z
-			for k in v.size():
-				var ln: Vector3 = (n as PackedVector3Array)[k] if n != null else Vector3.UP
-				C0.append_array([v[k].x, v[k].y, v[k].z, oid])
-				C1.append_array([bx.x, bx.y, bx.z, ln.x])
-				C2.append_array([by.x, by.y, by.z, ln.y])
-				C3.append_array([bz.x, bz.y, bz.z, ln.z])
+			var b0 := C0.size()
+			C0.resize(b0 + cnt * 4)
+			C1.resize(b0 + cnt * 4)
+			C2.resize(b0 + cnt * 4)
+			C3.resize(b0 + cnt * 4)
+			var nn: PackedVector3Array = n if n != null else PackedVector3Array()
+			for k in cnt:
+				var j := b0 + k * 4
+				var vk := v[k]
+				var ln: Vector3 = nn[k] if n != null else Vector3.UP
+				C0[j] = vk.x; C0[j + 1] = vk.y; C0[j + 2] = vk.z; C0[j + 3] = oid
+				C1[j] = bx.x; C1[j + 1] = bx.y; C1[j + 2] = bx.z; C1[j + 3] = ln.x
+				C2[j] = by.x; C2[j + 1] = by.y; C2[j + 2] = by.z; C2[j + 3] = ln.y
+				C3[j] = bz.x; C3[j + 1] = bz.y; C3[j + 2] = bz.z; C3[j + 3] = ln.z
 		var idx = a[Mesh.ARRAY_INDEX]
 		if idx != null:
 			var ii: PackedInt32Array = idx
 			if flip:
 				for k in range(0, ii.size(), 3):
 					I.append_array([base + ii[k], base + ii[k + 2], base + ii[k + 1]])
+			elif base == 0:
+				I.append_array(ii)
 			else:
-				for k in ii.size():
-					I.append(base + ii[k])
+				var off := ii.duplicate()
+				for k in off.size():
+					off[k] += base
+				I.append_array(off)
 		else:
 			for k in range(0, v.size(), 3):
 				if flip:
@@ -378,9 +422,7 @@ static func _merge(items: Array) -> ArrayMesh:
 		var f := Mesh.ARRAY_CUSTOM_RGBA_FLOAT
 		flags = (f << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (f << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) \
 				| (f << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (f << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, flags)
-	return am
+	return [arr, flags]
 
 
 ## owner 의 스크립트 변수들이 붙잡고 있는 노드는 합치지 않음 (나중에 움직이거나 재질을 바꿀 수 있으니)

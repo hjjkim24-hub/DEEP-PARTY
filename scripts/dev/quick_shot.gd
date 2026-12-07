@@ -659,6 +659,9 @@ func _run() -> void:
 		return
 	# shopview: 상점 연 화면 한 장 (소라 포함 진열)
 	if "shopview" in _want:
+		if OS.get_environment("QS_LANG") != "":
+			Settings.language = OS.get_environment("QS_LANG")
+			Settings.apply_language()
 		GameState.debug_autoplay = false
 		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
 		GameState.selected_board = "sunken_island"

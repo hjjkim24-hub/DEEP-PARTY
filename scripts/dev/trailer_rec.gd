@@ -15,6 +15,16 @@ func _process(_d: float) -> void:
 				(c as CanvasItem).visible = false
 
 
+## 연출 카메라를 a → b 로 천천히 미끄러지듯 (돌리 · 팬)
+func _dolly(fa: Vector3, la: Vector3, fb: Vector3, lb: Vector3, time: float) -> void:
+	_g._cine = 1.0
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void:
+		var f := fa.lerp(fb, v)
+		var l := la.lerp(lb, v)
+		_g._cine_xf = Transform3D(Basis.looking_at(l - f, Vector3.UP), f), 0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
 func _mark(n: String) -> void:
 	print("MARK %s %d" % [n, Engine.get_frames_drawn()])
 
@@ -69,6 +79,18 @@ func _ready() -> void:
 	GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2, "team": "B", "hat": "crown"}
 	GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5, "team": "A", "hat": "beanie", "accessory": "scarf"}
 	GameState.players[3] = {"kind": "cpu", "level": 1, "color": 7, "team": "B", "hat": "party_hat", "accessory": "pearl_necklace"}
+	if sc == "loadtime":
+		var t0 := Time.get_ticks_msec()
+		GameState.goto_scene("res://scenes/board.tscn")
+		while _g == null or not ("hold_loop" in _g):
+			await get_tree().process_frame
+			_g = get_tree().current_scene
+		print("LOAD scene_ready %d ms" % (Time.get_ticks_msec() - t0))
+		while not _g._intro_done:
+			await get_tree().process_frame
+		print("LOAD intro_done %d ms" % (Time.get_ticks_msec() - t0))
+		get_tree().quit(0)
+		return
 	Engine.time_scale = 8.0
 	get_tree().change_scene_to_file("res://scenes/board.tscn")
 	while _g == null or not ("hold_loop" in _g):
@@ -84,18 +106,16 @@ func _ready() -> void:
 			# 잔잔한 섬: 두 각도로 천천히 훑은 뒤 → 크라켄이 깨어남
 			_g._move_camera(w.overview, w.overview_zoom * 0.8, 0.01)
 			var c: Vector3 = w.spaces[w.start_index]["pos"]
-			_g._cinematic(c + Vector3(-26.0, 12.0, 26.0), c + Vector3(-4.0, 0, -6.0), 1.0, 0.01)
+			_dolly(c + Vector3(-26.0, 12.0, 26.0), c + Vector3(-4.0, 0, -6.0), c + Vector3(-26.0, 12.0, 26.0), c + Vector3(-4.0, 0, -6.0), 0.01)
 			await _wait(1.0)
 			Engine.time_scale = 1.0
 			_mark("calm")
-			_g._cinematic(c + Vector3(-10.0, 7.5, 21.0), c + Vector3(3.0, 0, -9.0), 1.0, 3.8)
-			await _wait(3.6)
+			_dolly(c + Vector3(-26.0, 12.0, 26.0), c + Vector3(-4.0, 0, -6.0), c + Vector3(-9.0, 7.0, 19.0), c + Vector3(4.0, 0, -9.0), 3.8)
+			await _wait(3.7)
 			# 두 번째 각도: 반대쪽에서 낮게, 말들 쪽으로 미끄러지듯
-			_g._cinematic(c + Vector3(16.0, 3.2, -6.0), c + Vector3(0, 0.6, 0), 1.0, 0.01)
-			await _wait(0.1)
 			_mark("calm2")
-			_g._cinematic(c + Vector3(7.0, 2.2, -2.5), c + Vector3(-1.0, 0.7, 0.5), 1.0, 3.2)
-			await _wait(3.0)
+			_dolly(c + Vector3(15.0, 3.4, -7.0), c + Vector3(0, 0.6, 0), c + Vector3(6.5, 2.0, -1.5), c + Vector3(-1.5, 0.8, 1.0), 3.3)
+			await _wait(3.2)
 			# 앞부분(음악 끊기 · 카메라 이동)은 빨리, 솟아오르기 직전부터 제 속도
 			Engine.time_scale = 8.0
 			_g._kraken_wakes()
@@ -178,7 +198,19 @@ func _ready() -> void:
 			Engine.time_scale = 1.0
 			_mark("start")
 			_g.rig_kraken = "barrage"
-			await _g._kraken_turn(1)
+			var kd := [false]
+			var kt := func() -> void:
+				await _g._kraken_turn(1)
+				kd[0] = true
+			kt.call()
+			# 카드가 뒤집혀 '촉수 폭풍'이 보이고 조금 뒤까지만 제 속도, 칸 표시 연출은 빨리 감기
+			while String(_g.shot_hint) != "60_kraken_card_barrage" and not kd[0]:
+				await get_tree().process_frame
+			await _wait(1.6)
+			_mark("card_end")
+			Engine.time_scale = 8.0
+			while not kd[0]:
+				await get_tree().process_frame
 			_mark("marked")
 			var tg3: Array = w.danger_tiles()
 			var q3: Dictionary = _g._pawns[1]
@@ -206,9 +238,13 @@ func _ready() -> void:
 			await _wait(1.0)
 			Engine.time_scale = 1.0
 			_mark("start")
-			await _g._eel(me3)
-			await _wait(0.5)
+			_g._eel(me3)
+			while String(_g.shot_hint) != "66_eel_zap":
+				await get_tree().process_frame
+			await _wait(1.6)
 			_mark("end")
+			get_tree().quit(0)
+			return
 		"chance":
 			var me4: Dictionary = _g._my_pawn()
 			var ch: int = w.spaces_of_kind("chance")[2]
@@ -220,9 +256,17 @@ func _ready() -> void:
 			Engine.time_scale = 1.0
 			_mark("start")
 			_g.rig_card = "harpoon"
-			await _g._draw_card(me4)
-			await _wait(0.5)
+			var cd := [false]
+			var cf := func() -> void:
+				await _g._draw_card(me4)
+				cd[0] = true
+			cf.call()
+			while String(_g.shot_hint) != "64b_harpoon_hit" and not cd[0]:
+				await get_tree().process_frame
+			await _wait(1.3)
 			_mark("end")
+			get_tree().quit(0)
+			return
 		"auction":
 			_g.force_auction_item = "diving_bell"
 			for p in _g._pawns:
@@ -239,9 +283,12 @@ func _ready() -> void:
 			await _wait(6.6)
 			Engine.time_scale = 1.0
 			_mark("start")
-			while not done[0]:
+			while String(_g.shot_hint) != "72_auction_sold" and not done[0]:
 				await get_tree().process_frame
+			await _wait(1.4)
 			_mark("end")
+			get_tree().quit(0)
+			return
 		"cannon":
 			await _g._kraken_ship(1)
 			var me: Dictionary = _g._my_pawn()
@@ -272,7 +319,10 @@ func _ready() -> void:
 			await _wait(2.0)
 			Engine.time_scale = 1.0
 			_mark("start")
-			await _g._helm(me2)
+			_g._helm(me2)
+			await _wait(4.9)
 			_mark("end")
+			get_tree().quit(0)
+			return
 	await _wait(0.5)
 	get_tree().quit(0)

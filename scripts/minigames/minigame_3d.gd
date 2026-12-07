@@ -677,15 +677,18 @@ func _land_squash(w: Dictionary, n: Node3D, delta: float) -> void:
 
 
 func _step_puppet(w: Dictionary, delta: float) -> void:
-	var pos: Vector3 = w["pos"]
+	# 판정(pos)은 받은 최신 자리 그대로 → 내 화면과 상대 화면의 '닿았다'가 어긋나지 않게.
+	# 보이는 말(vis)만 부드럽게 따라감
 	var goal: Vector3 = w["net_pos"]
 	goal.y = walk_y
-	var np := pos.lerp(goal, clampf(delta * 12.0, 0.0, 1.0))
+	var pos: Vector3 = w.get("vis", w["pos"])
+	var np := pos.lerp(goal, clampf(delta * 18.0, 0.0, 1.0))
 	if pos.distance_to(goal) > 4.0:
 		np = goal   # 너무 멀면 순간이동 (밀려남 · 부활 등)
 	var vel := (np - pos) / maxf(delta, 0.001)
 	vel.y = 0.0
-	w["pos"] = np
+	w["vis"] = np
+	w["pos"] = goal
 	w["vel"] = vel
 	w["face"] = lerp_angle(float(w["face"]), float(w.get("net_face", w["face"])), clampf(delta * 12.0, 0.0, 1.0))
 	var spd := vel.length()

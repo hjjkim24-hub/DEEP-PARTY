@@ -132,6 +132,9 @@ var _dialog_buttons: Array = []
 var _dialog_panel: Control
 var _dialog_choice := -1
 var _picking_tile := false
+var _pick_drag := false
+## 플레이어가 직접 끌거나 줌해서 보고 있는 중: 남의 차례가 와도 카메라를 빼앗지 않음
+var _free_view := false
 var _pick_allowed: Array = []   ## 비어 있지 않으면 이 칸들만 고를 수 있음 (덫 해체)
 var _picked_tile := -1
 var _hover_tile := -1
@@ -525,11 +528,19 @@ func _move_camera(focus: Vector3, zoom: float, time: float) -> void:
 
 ## 이 말을 가까이 보기 (차례마다 부름)
 func focus_on(p: Dictionary, time: float = 0.9) -> void:
+	if not _cam_follow_ok(p):
+		return
 	_follow = null
 	_move_camera((p["node"] as Node3D).position, 1.0, time)
 
 
+## 내가 화면을 끌거나 줌해서 자유롭게 보는 중이면, 남의 말 차례에 카메라를 그 말로 데려가지 않음
+func _cam_follow_ok(p: Dictionary) -> bool:
+	return not _free_view or _ctl(p) == "me"
+
+
 func _focus_my_pawn() -> void:
+	_free_view = false
 	focus_on(_my_pawn())
 	_focused = true
 
@@ -550,19 +561,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mb:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = mb.pressed
-		elif mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			if _cam_tween:
-				_cam_tween.kill()
-			_zoom = clampf(_zoom * (0.88 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88), ZOOM_MIN, world.zoom_max)
+		else:
+			_cam_wheel(mb)
 	var mm := event as InputEventMouseMotion
 	if mm and _dragging:
-		if _cam_tween:
-			_cam_tween.kill()
-		_follow = null
-		var k := 0.02 * _zoom
-		_focus += Vector3(-mm.relative.x * k, 0, -mm.relative.y * k)
-		_focus.x = clampf(_focus.x, world.view_center.x - world.half_w, world.view_center.x + world.half_w)
-		_focus.z = clampf(_focus.z, world.view_center.z - world.half_d, world.view_center.z + world.half_d)
+		_cam_pan(mm.relative)
+
+
+## 휠 줌 (칸 고르기 중에도 쓰도록 따로 뺌)
+func _cam_wheel(mb: InputEventMouseButton) -> bool:
+	if not (mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN)):
+		return false
+	if _cam_tween:
+		_cam_tween.kill()
+	_free_view = true
+	_zoom = clampf(_zoom * (0.88 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88), ZOOM_MIN, world.zoom_max)
+	return true
+
+
+func _cam_pan(rel: Vector2) -> void:
+	if _cam_tween:
+		_cam_tween.kill()
+	_follow = null
+	_free_view = true
+	var k := 0.02 * _zoom
+	_focus += Vector3(-rel.x * k, 0, -rel.y * k)
+	_focus.x = clampf(_focus.x, world.view_center.x - world.half_w, world.view_center.x + world.half_w)
+	_focus.z = clampf(_focus.z, world.view_center.z - world.half_d, world.view_center.z + world.half_d)
 
 
 # ── 화면 UI ──────────────────────────────────────────────────
@@ -1220,10 +1245,14 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	_highlight_chip(p)
 	await _turn_banner(p)
 	var node: Node3D = p["node"]
+	if _ctl(p) == "me":
+		_free_view = false   # 내 차례가 오면 다시 내 말로
 	# 말과 머리 위 주사위가 같이 잘 보이게
-	_follow = null
-	_move_camera(node.position + Vector3(0, 1.3, 0), 1.25, 0.8)
-	await get_tree().create_timer(0.85, false).timeout
+	if _cam_follow_ok(p):
+		_follow = null
+		if _cam_follow_ok(p):
+			_move_camera(node.position + Vector3(0, 1.3, 0), 1.25, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	# 주사위 굴리기 전: 아이템을 쓸 수 있음 (순간이동서를 쓰면 이번 차례는 이동으로 끝)
 	if _is_remote(p):
@@ -1323,7 +1352,8 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	_pop(_steps_label)
 	await get_tree().create_timer(0.45, false).timeout
 	_dice.hide_dice()
-	_follow = node
+	if _cam_follow_ok(p):
+		_follow = node
 	while _steps_left > 0 and not _game_over:
 		var opts := _next_options(p)
 		var nxt: int = opts[0]
@@ -1351,7 +1381,8 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 			await _offer_trophy(p)
 			if _steps_left > 0 and not _game_over:
 				_steps_label.visible = true
-				_follow = node
+				if _cam_follow_ok(p):
+					_follow = node
 	await get_tree().create_timer(0.2, false).timeout
 	_steps_label.visible = false
 	Audio.play("add")
@@ -1382,7 +1413,8 @@ func _back_to_dice(p: Dictionary) -> void:
 	var node: Node3D = p["node"]
 	_follow = null
 	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.5)
-	_move_camera(node.position + Vector3(0, 1.3, 0), 1.25, 0.6)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 1.3, 0), 1.25, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 
@@ -1543,7 +1575,8 @@ func _item_pop(p: Dictionary, id: String) -> void:
 	var base := node.position + Vector3(0, 2.3, 0)
 	m.position = base
 	_follow = null
-	_move_camera(node.position + Vector3(0, 1.6, 0), 1.0, 0.5)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 1.6, 0), 1.0, 0.5)
 	var t := create_tween()
 	t.tween_property(m, "scale", Vector3.ONE * 0.85, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_property(m, "rotation:y", TAU * 0.75, 1.2).set_trans(Tween.TRANS_SINE)
@@ -1832,7 +1865,8 @@ func _choose(p: Dictionary, opts: Array, forced: int) -> int:
 	_choice = -1
 	_forced_next = forced
 	_follow = null
-	_move_camera((p["node"] as Node3D).position, 1.25, 0.5)
+	if _cam_follow_ok(p):
+		_move_camera((p["node"] as Node3D).position, 1.25, 0.5)
 	for t in opts:
 		var a := PathArrow.new()
 		a.tile = int(t)
@@ -1847,7 +1881,8 @@ func _choose(p: Dictionary, opts: Array, forced: int) -> int:
 	for a in _arrows:
 		(a as Node).queue_free()
 	_arrows.clear()
-	_follow = p["node"]
+	if _cam_follow_ok(p):
+		_follow = p["node"]
 	return _choice
 
 
@@ -1928,7 +1963,7 @@ func _pop(c: Control) -> void:
 func _turn_banner(p: Dictionary) -> void:
 	var mine := not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot
 	var text := tr("YOUR TURN!") if mine else tr("%s'S TURN!") % tr(String(p["name"]))
-	await _banner(text, "", 1.0)
+	await _banner(text, "", 0.6)
 
 
 ## 화면 가운데 큰 글씨 (뿅 나타났다 사라짐)
@@ -2052,7 +2087,8 @@ func _float_text(p: Dictionary, text: String, col: Color, icon: Texture2D) -> vo
 func _offer_trophy(p: Dictionary) -> void:
 	var node: Node3D = p["node"]
 	_follow = null
-	_move_camera(node.position + Vector3(0, 1.0, 0), 1.15, 0.5)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 1.0, 0), 1.15, 0.5)
 	await get_tree().create_timer(0.55, false).timeout
 	if int(p["coins"]) < Rules.TROPHY_PRICE:
 		shot_hint = "41_trophy_poor"
@@ -2314,7 +2350,8 @@ func _spring_trap(p: Dictionary, tile: int) -> void:
 		_trap_marks.erase(tile)
 	var node: Node3D = p["node"]
 	_follow = null
-	_move_camera(node.position + Vector3(0, 0.8, 0), 0.9, 0.5)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 0.8, 0), 0.9, 0.5)
 	await get_tree().create_timer(0.5, false).timeout
 	var tr_ := world.bear_trap()
 	var root: Node3D = tr_["root"]
@@ -2342,7 +2379,8 @@ func _skip_turn(p: Dictionary) -> void:
 	_highlight_chip(p)
 	var node: Node3D = p["node"]
 	_follow = null
-	_move_camera(node.position + Vector3(0, 0.8, 0), 1.0, 0.6)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 0.8, 0), 1.0, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	var mine := not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot
 	await _banner(tr("YOU SKIP A TURN") if mine else tr("%s SKIPS A TURN") % tr(String(p["name"])), "", 0.9)
@@ -2908,7 +2946,8 @@ func _helm(p: Dictionary) -> void:
 	await _banner(tr("HARD TURN!"), tr("Everyone else slid and spilled %d coins.") % Rules.HELM_SPILL, 1.2)
 	focus_on(p, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
-	_follow = p["node"]
+	if _cam_follow_ok(p):
+		_follow = p["node"]
 
 
 ## 걸 동전 고르기 (−5 −1 [금액] +1 +5 · 최소 · 절반 · 전부 → 돌리기). 자동이면 가진 돈의 25~70%
@@ -3479,7 +3518,8 @@ func _eliminate(p: Dictionary) -> void:
 	p["alive"] = false
 	var node: Node3D = p["node"]
 	_follow = null
-	_move_camera(node.position + Vector3(0, 1.0, 0), 1.2, 0.6)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 1.0, 0), 1.2, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	await world.tentacle_drag(node)
 	_refresh_chip(p)
@@ -3533,11 +3573,13 @@ func _warp_to(p: Dictionary, b: int) -> void:
 	t2.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t2.tween_property(node, "position", spot, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	await t2.finished
-	_follow = node
+	if _cam_follow_ok(p):
+		_follow = node
 
 
 ## 미니게임 (아직 미니게임이 없어서 순위는 운으로 정함). trophy=true 면 1등이 트로피
 func _run_minigame(lander: Dictionary, trophy: bool) -> void:
+	Engine.time_scale = 1.0   # CPU 차례 중에 열려도 사람은 제 속도로
 	Audio.play("start")
 	await _banner(tr("TROPHY MINIGAME!") if trophy else tr("MINIGAME!"), "", 0.9)
 	var order: Array
@@ -3838,7 +3880,7 @@ func _card_popup(c: Dictionary) -> void:
 	Audio.play("card_draw")
 	var t0 := create_tween()
 	t0.tween_property(dim, "color:a", 0.5, 0.3)
-	t0.parallel().tween_method(func(f: float) -> void: place.call(-f * 1.2, f), 0.0, 1.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t0.parallel().tween_method(func(f: float) -> void: place.call(-f * 1.2, f), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await t0.finished
 	# 2) 돌다가 느려져 멈춤 (카드가 스칠 때마다 스윽)
 	var start := -1.2
@@ -3852,9 +3894,9 @@ func _card_popup(c: Dictionary) -> void:
 		var slot := int(floor(sp / (TAU / k_n)))
 		if slot != last_slot[0]:
 			last_slot[0] = slot
-			Audio.play("card_pass", 40), start, target, 2.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+			Audio.play("card_pass", 40), start, target, 1.5).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	await spin_t.finished
-	await get_tree().create_timer(0.25, false).timeout
+	await get_tree().create_timer(0.12, false).timeout
 	# 3) 뽑힌 카드만 앞으로
 	var pick: TextureRect = cards[chosen]
 	var gather := create_tween().set_parallel(true)
@@ -3862,12 +3904,12 @@ func _card_popup(c: Dictionary) -> void:
 		if k == chosen:
 			continue
 		var cd: TextureRect = cards[k]
-		gather.tween_property(cd, "modulate:a", 0.0, 0.35)
-		gather.tween_property(cd, "scale", cd.scale * 0.8, 0.35)
-	gather.tween_property(pick, "position", center - size * 0.5, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "rotation", 0.0, 0.4)
-	gather.tween_property(pick, "modulate", Color.WHITE, 0.3)
+		gather.tween_property(cd, "modulate:a", 0.0, 0.25)
+		gather.tween_property(cd, "scale", cd.scale * 0.8, 0.25)
+	gather.tween_property(pick, "position", center - size * 0.5, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "rotation", 0.0, 0.28)
+	gather.tween_property(pick, "modulate", Color.WHITE, 0.22)
 	await gather.finished
 	# 앞면: 양피지 + 제목 · 그림 · 설명
 	var front := TextureRect.new()
@@ -3957,17 +3999,17 @@ func _card_popup(c: Dictionary) -> void:
 	t2.size = box.size - Vector2(24, 12)
 	box.add_child(t2)
 	# 4) 잠깐 뜸 들였다 천천히 뒤집힘
-	await get_tree().create_timer(0.4, false).timeout
+	await get_tree().create_timer(0.2, false).timeout
 	Audio.play("card_flip")
 	var flip := create_tween()
-	flip.tween_property(pick, "scale:x", 0.05, 0.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	flip.tween_property(pick, "scale:x", 0.05, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	flip.tween_callback(func() -> void:
 		pick.visible = false
 		front.visible = true)
-	flip.tween_property(front, "scale:x", 1.0, 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	flip.tween_property(front, "scale:x", 1.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await flip.finished
 	shot_hint = "42_card_" + id
-	await get_tree().create_timer(2.6, false).timeout
+	await get_tree().create_timer(1.8, false).timeout
 	var t3 := create_tween()
 	t3.tween_property(holder, "modulate:a", 0.0, 0.3)
 	await t3.finished
@@ -4156,7 +4198,8 @@ func _spawn_coin_spaces(p: Dictionary, kind: String) -> void:
 	await get_tree().create_timer(1.6, false).timeout
 	focus_on(p, 0.8)
 	await get_tree().create_timer(0.8, false).timeout
-	_follow = p["node"]
+	if _cam_follow_ok(p):
+		_follow = p["node"]
 
 
 func _set_coin_mod(i: int, kind: String) -> void:
@@ -4340,12 +4383,12 @@ func _open_shop(p: Dictionary) -> void:
 		plate.set_corner_radius_all(8)
 		nm.add_theme_stylebox_override("normal", plate)
 		wall_box.add_child(nm)
-		var tag := _tex_rect(SHOP_TEX["tag"], Vector2(x + 45, y + 232), Vector2(140, 52))
+		var tag := _tex_rect(SHOP_TEX["tag"], Vector2(x + 45, y + 266), Vector2(140, 52))
 		wall_box.add_child(tag)
 		var price := HBoxContainer.new()
 		price.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price.alignment = BoxContainer.ALIGNMENT_CENTER
-		price.position = Vector2(x + 75, y + 232)
+		price.position = Vector2(x + 75, y + 266)
 		price.size = Vector2(100, 52)
 		price.add_theme_constant_override("separation", 6)
 		wall_box.add_child(price)
@@ -4356,8 +4399,24 @@ func _open_shop(p: Dictionary) -> void:
 		pl.add_theme_color_override("font_color", Color(0.75, 0.08, 0.06) if shop_price_mult > 1 else Color(0.28, 0.16, 0.08))
 		price.add_child(pl)
 		var buy := _wood_button("BUY", Vector2(180, 56))
-		buy.position = Vector2(x + 25, y + 296)
+		buy.position = Vector2(x + 25, y + 328)
 		wall_box.add_child(buy)
+		# 늘 보이는 한 줄 요약 (무엇을 하는지)
+		var sl := Label.new()
+		sl.text = String(it.get("short", ""))
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		sl.clip_text = true
+		sl.position = Vector2(x + 10, y + 230)
+		sl.size = Vector2(210, 30)
+		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sl.add_theme_font_size_override("font_size", 17)
+		sl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+		var splate := StyleBoxFlat.new()
+		splate.bg_color = Color(0.07, 0.035, 0.012, 0.82)
+		splate.set_corner_radius_all(6)
+		sl.add_theme_stylebox_override("normal", splate)
+		wall_box.add_child(sl)
 		_shop_buys.append([buy, gid, cost])
 		if _shop_buy == null:
 			_shop_buy = buy
@@ -4365,12 +4424,13 @@ func _open_shop(p: Dictionary) -> void:
 		var tip_y := y
 		var show_desc := func() -> void:
 			tip_t.text = tr(String(it["title"]))
-			tip_d.text = _keep_words(tr(String(it["text"])))
+			tip_d.text = _keep_words(tr(String(it["text"]))) + "\n" + tr("When to use: %s") % tr(String(it.get("when", "Before your roll")))
 			tip.size = Vector2.ZERO
 			tip.visible = true
 			await get_tree().process_frame
 			if is_instance_valid(tip):
-				tip.position = Vector2(clampf(tip_x - tip.size.x * 0.5, 0.0, 1100.0 - tip.size.x), tip_y - tip.size.y - 6.0)
+				# 진열장 밖(가게 전체 기준)에 띄워서 위가 잘리지 않게
+				tip.position = wall_box.position + Vector2(clampf(tip_x - tip.size.x * 0.5, 0.0, 1100.0 - tip.size.x), maxf(-wall_box.position.y + 4.0, tip_y - tip.size.y - 6.0))
 		var hide_desc := func() -> void:
 			tip.visible = false
 		ic.mouse_entered.connect(show_desc)
@@ -4400,10 +4460,10 @@ func _open_shop(p: Dictionary) -> void:
 
 	# 계산대 + 안내 + 닫기
 	stall.add_child(_tex_rect(SHOP_TEX["counter"], Vector2(30, 780), Vector2(1180, 180)))
-	wall_box.add_child(tip)
-	var msg_text := "Point at an item to see what it does"
+	stall.add_child(tip)
+	var msg_text := "Point at an item for details · use items with the USE ITEM button before you roll"
 	if shop_price_mult > 1:
-		msg_text = "The kraken scared the merchant — prices are doubled!"
+		msg_text = "Prices are doubled at every shop — the kraken scared the merchants!"
 	var msg := _outlined_label(msg_text, 30)
 	msg.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
 	msg.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02))
@@ -4861,7 +4921,17 @@ func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: Str
 
 
 func _on_pick_input(event: InputEvent) -> void:
+	# 칸 고르는 동안에도 휠로 줌, 오른쪽 / 가운데 버튼 끌기로 화면 이동
+	var wb := event as InputEventMouseButton
+	if wb and _cam_wheel(wb):
+		return
+	if wb and (wb.button_index == MOUSE_BUTTON_RIGHT or wb.button_index == MOUSE_BUTTON_MIDDLE):
+		_pick_drag = wb.pressed
+		return
 	var mm := event as InputEventMouseMotion
+	if mm and _pick_drag:
+		_cam_pan(mm.relative)
+		return
 	if mm:
 		var best := -1
 		var bd := 70.0
@@ -5094,20 +5164,20 @@ func _intro() -> void:
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 0.0, 0.7)
 	t.parallel().tween_property(_title, "modulate:a", 1.0, 0.7)
-	await get_tree().create_timer(1.8, false).timeout
+	await get_tree().create_timer(1.15, false).timeout
 	# 2) 판 속으로 쑥
 	Audio.play("bubbles")
 	create_tween().tween_property(_title, "modulate:a", 0.0, 0.5)
 	var me: Dictionary = _my_pawn()
-	_move_camera(me["spot"], 1.0, 2.6)
+	_move_camera(me["spot"], 1.0, 1.7)
 	await _cam_tween.finished
 	# 3) START 광장 전체를 비추고, 말을 하나씩 손으로 내려놓듯
 	_move_camera(world.spaces[world.start_index]["pos"], 1.35, 0.7)
-	await get_tree().create_timer(0.55, false).timeout
+	await get_tree().create_timer(0.35, false).timeout
 	for i in _pawns.size():
 		_drop_pawn(_pawns[i])
-		await get_tree().create_timer(0.32, false).timeout
-	await get_tree().create_timer(0.9, false).timeout
+		await get_tree().create_timer(0.2, false).timeout
+	await get_tree().create_timer(0.5, false).timeout
 	_intro_done = true
 	_my_pawn_btn.visible = true
 	_after_intro()
@@ -5140,6 +5210,7 @@ func _after_intro() -> void:
 
 func _exit_to_menu(from_host: bool = false) -> void:
 	get_tree().paused = false
+	Engine.time_scale = 1.0
 	Audio.play_ambience("", -60.0, 0.4)
 	if _fade.color.a > 0.5 and not _intro_done and not from_host:
 		return
@@ -5246,7 +5317,8 @@ func _pearl(p: Dictionary) -> void:
 	var pot := int(_pearl_pot.get(t, 0))
 	var node: Node3D = p["node"]
 	_follow = null
-	_move_camera(node.position + Vector3(0, 1.2, 0), 1.1, 0.6)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 1.2, 0), 1.1, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	if pot <= 0:
 		await _banner(tr("EMPTY CLAM"), tr("The pearl is still growing…"), 0.9)
@@ -5287,6 +5359,7 @@ var _auc_amount := 0
 
 
 func _auction(p: Dictionary) -> void:
+	Engine.time_scale = 1.0   # CPU 차례 중에 열려도 사람은 제 속도로
 	var item: String = Rules.AUCTION_ITEMS[_rng.randi() % Rules.AUCTION_ITEMS.size()]
 	if force_auction_item != "":
 		item = force_auction_item
