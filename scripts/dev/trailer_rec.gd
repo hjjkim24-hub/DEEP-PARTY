@@ -6,7 +6,12 @@ extends Node
 var _g: Node
 
 
+var _keep_hud := false
+
+
 func _process(_d: float) -> void:
+	if _keep_hud:
+		return
 	# 영상에는 상태창(구석 정보창 · 라운드 · 내 말 버튼)을 안 보임
 	if _g and is_instance_valid(_g) and "_chips" in _g:
 		for k in ["_chips", "_round_label", "_my_pawn_btn"]:
@@ -72,7 +77,8 @@ func _ready() -> void:
 		_mark("end")
 		get_tree().quit(0)
 		return
-	GameState.debug_autoplay = true
+	GameState.debug_autoplay = sc != "hud"
+	_keep_hud = sc == "hud"
 	GameState.selected_mode = GameState.Mode.TEAM_2V2
 	GameState.selected_board = "sunken_island"
 	GameState.players[0] = {"kind": "human", "color": 0, "team": "A", "hat": "top_hat", "accessory": "sunglasses", "nick": "Captain"}
@@ -102,6 +108,55 @@ func _ready() -> void:
 	await _wait(1.0)
 	var w: Node = _g.world
 	match sc:
+		"hud":
+			# 점검용: 내 차례 (주사위 · 버튼 · 구석 정보창이 다 보이는 상태) 화면 저장
+			Engine.time_scale = 1.0
+			for k in ["_chips", "_round_label", "_my_pawn_btn"]:
+				var c = _g.get(k)
+				if c is CanvasItem:
+					(c as CanvasItem).visible = true
+			await _wait(7.0)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/hud_board.png")
+			# 시안용: 말 초상화 (구석 정보창 안의 작은 화면) 저장
+			var k := 0
+			for p in _g._pawns:
+				var ch: Node = p.get("chip")
+				if ch == null:
+					continue
+				for vp in ch.find_children("*", "SubViewport", true, false):
+					(vp as SubViewport).get_texture().get_image().save_png("/tmp/mock/por_%d.png" % int(p["slot"]))
+					k += 1
+					break
+			print("PORTRAITS ", k)
+			print("HUDSHOT saved")
+			# 차례 알림 · 가방 서랍도 한 장씩
+			var me: Dictionary = _g._pawns[0]
+			me["items"] = ["potion", "shield", "net"]
+			me["coins"] = 24
+			_g._refresh_chip(me)
+			_g._turn_banner(_g._pawns[1])
+			await _wait(0.35)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/hud_banner.png")
+			await _wait(1.6)
+			_g._open_bag(me)
+			await _wait(0.8)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/hud_bag.png")
+			for d in _g._popup_root.get_children():
+				if d is BagDrawer:
+					d.queue_free()
+			_g._bag_open = false
+			# 내 차례 · 주사위 전 상태를 잠깐 흉내 (명령줄 · 펼친 상태창 확인용)
+			_g._turn_pawn = me
+			_g._highlight_chip(me)
+			_g._awaiting_roll = true
+			await _wait(0.6)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/hud_turn.png")
+			get_tree().quit(0)
+			return
 		"wake":
 			# 잔잔한 섬: 두 각도로 천천히 훑은 뒤 → 크라켄이 깨어남
 			_g._move_camera(w.overview, w.overview_zoom * 0.8, 0.01)

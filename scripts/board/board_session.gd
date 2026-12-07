@@ -122,6 +122,12 @@ var _popup_root: Control
 var _rng := RandomNumberGenerator.new()
 var _round := 0
 var _round_label: Label
+var _voyage: VoyageLog
+var _cmd_bar: HBoxContainer
+var _roll_btn: Button
+var _vignette: Control
+var _face_vps: Node
+var _crew_cards: Array = []
 var _game_over := false
 var _winner: Dictionary = {}
 var _trophy_next_round := Rules.TROPHY_FIRST_ROUND
@@ -557,6 +563,31 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not _intro_done:
 		return
+	var ke := event as InputEventKey
+	if ke and ke.pressed and not ke.echo and not _bag_open:
+		var used := true
+		match ke.keycode:
+			KEY_SPACE:
+				used = _awaiting_roll
+				if used:
+					_hit_dice()
+			KEY_E:
+				used = _awaiting_roll and not _turn_pawn.is_empty() and not _item_btn.disabled
+				if used:
+					_open_bag(_turn_pawn)
+			KEY_H:
+				used = _help_btn.visible
+				if used:
+					_open_help(_turn_pawn)
+			KEY_TAB:
+				used = _my_pawn_btn.visible
+				if used:
+					_focus_my_pawn()
+			_:
+				used = false
+		if used:
+			get_viewport().set_input_as_handled()
+			return
 	var mb := event as InputEventMouseButton
 	if mb:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -613,6 +644,8 @@ func _build_ui() -> void:
 	_screen_marker = Control.new()
 	_screen_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_screen_marker)
+	_vignette = _make_vignette()
+	root.add_child(_vignette)
 
 	# 주사위 누르는 곳 (주사위 위에 투명하게 겹쳐 둠)
 	_dice_btn = Button.new()
@@ -628,28 +661,33 @@ func _build_ui() -> void:
 	_click_hint = _outlined_label("CLICK!", 30)
 	_click_hint.visible = false
 	root.add_child(_click_hint)
-	# [아이템 사용]: 내 차례 · 주사위 굴리기 전에만 보임 (화면 아래 가운데)
-	_item_btn = _glass_button("USE ITEM")
-	_item_btn.custom_minimum_size = Vector2(230, 60)
-	_item_btn.visible = false
-	root.add_child(_item_btn)
-	_item_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
-	_item_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_item_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# 아래 가운데 명령줄: [E 아이템] [SPACE 주사위를 던진다] [H 팀원 돕기] — 내 차례 · 주사위 전에만
+	_cmd_bar = HBoxContainer.new()
+	_cmd_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cmd_bar.add_theme_constant_override("separation", 14)
+	_cmd_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cmd_bar.visible = false
+	root.add_child(_cmd_bar)
+	_cmd_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 30)
+	_cmd_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_cmd_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_item_btn = HudStyle.key_button("E", tr("ITEMS"))
 	_item_btn.pressed.connect(func() -> void:
 		if _awaiting_roll and not _turn_pawn.is_empty():
 			_open_bag(_turn_pawn))
+	_cmd_bar.add_child(_item_btn)
+	_roll_btn = HudStyle.key_button("SPACE", tr("ROLL THE DIE"), true)
+	_roll_btn.set_meta("sfx", "tick")
+	_roll_btn.pressed.connect(func() -> void:
+		if _awaiting_roll and not _bag_open:
+			_hit_dice())
+	_cmd_bar.add_child(_roll_btn)
 	# [팀원 돕기] (2:2): 하트 1개나 아이템 하나를 팀원에게 (한 차례에 한 번)
-	_help_btn = _glass_button("HELP TEAMMATE")
-	_help_btn.custom_minimum_size = Vector2(250, 60)
-	_help_btn.visible = false
-	root.add_child(_help_btn)
-	_help_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
-	_help_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_help_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_help_btn = HudStyle.key_button("H", tr("HELP TEAMMATE"))
 	_help_btn.pressed.connect(func() -> void:
 		if _awaiting_roll and not _turn_pawn.is_empty():
 			_open_help(_turn_pawn))
+	_cmd_bar.add_child(_help_btn)
 	_steps_label = _outlined_label("", 64)
 	_steps_label.visible = false
 	root.add_child(_steps_label)
@@ -666,16 +704,18 @@ func _build_ui() -> void:
 	_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_chips)
 	_chips.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	const CORNERS := [Control.PRESET_TOP_LEFT, Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT]
+	# 장부형 상태창: A 팀 왼쪽 위 · B 팀 오른쪽 위로 쌓음 (지금 차례만 펼침)
+	_crew_cards.clear()
 	for p: Dictionary in _pawns:
-		var i := clampi(int(p["slot"]), 0, 3)    # 자리 번호 (1P~4P) 대로 모서리
-		var right := i % 2 == 1
-		var chip := _make_chip(p, right)
-		p["chip"] = chip
-		_chips.add_child(chip)
-		chip.set_anchors_and_offsets_preset(CORNERS[mini(i, 3)], Control.PRESET_MODE_MINSIZE, 22)
-		chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN if right else Control.GROW_DIRECTION_END
-		chip.grow_vertical = Control.GROW_DIRECTION_BEGIN if i >= 2 else Control.GROW_DIRECTION_END
+		var team := String(p.get("team", ""))
+		var right := team == "B" if team != "" else int(p["slot"]) % 2 == 1
+		var card := CrewCard.new()
+		card.setup(p, right, _face_tex(p), ITEM_TEX, TROPHY_TEX)
+		p["chip"] = card
+		_chips.add_child(card)
+		_crew_cards.append(card)
+	_chips.resized.connect(_layout_crew)
+	_highlight_chip({})
 
 	# 메뉴는 ESC (왼쪽 위 메뉴 버튼은 없앰 — 그 자리는 1 번 플레이어)
 	var pl := CanvasLayer.new()
@@ -705,15 +745,18 @@ func _build_ui() -> void:
 	root.add_child(_round_label)
 	_round_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 22)
 	_round_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_round_label.modulate.a = 0.0     # 보이는 건 항해 일지 (이 글은 보임 여부 · 글 내용만 씀)
+	_voyage = VoyageLog.new()
+	_voyage.setup(self)
+	root.add_child(_voyage)
 
-	_my_pawn_btn = _glass_button("MY PAWN")
-	_my_pawn_btn.custom_minimum_size = Vector2(180, 60)
+	_my_pawn_btn = HudStyle.key_button("TAB", tr("MY PAWN"))
 	_my_pawn_btn.pressed.connect(_focus_my_pawn)
 	root.add_child(_my_pawn_btn)
-	# 오른쪽 가운데 (네 모서리는 플레이어 정보)
-	_my_pawn_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
+	# 오른쪽 아래 구석
+	_my_pawn_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
 	_my_pawn_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_my_pawn_btn.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_my_pawn_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_my_pawn_btn.visible = false
 
 	_popup_root = Control.new()
@@ -1055,13 +1098,31 @@ func _portrait(p: Dictionary) -> Control:
 	holder.add_child(ring)
 	ring.position = Vector2(5, 5)
 	ring.size = Vector2(FACE_PX - 10, FACE_PX - 10)
+	var vp := _make_face_vp(p)
+	holder.add_child(vp)
+	var tr_ := TextureRect.new()
+	tr_.texture = vp.get_texture()
+	tr_.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	holder.add_child(tr_)
+	# 머리가 판 위로 살짝 튀어나오게 (모자까지 보이게)
+	tr_.position = Vector2(-8, -14)
+	tr_.size = Vector2(FACE_PX + 16, FACE_PX + 16)
+	p["face_vp"] = vp
+	# 한 번 찍고 나면 멈춤 (꾸미기가 바뀌면 다시 찍음)
+	_freeze_face.call_deferred(vp)
+	return holder
+
+
+## 말 얼굴만 찍는 작은 화면 (모자 · 꾸미기 그대로)
+func _make_face_vp(p: Dictionary) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(FACE_PX * 2, FACE_PX * 2)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	holder.add_child(vp)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CLEAR_COLOR
@@ -1089,19 +1150,19 @@ func _portrait(p: Dictionary) -> Control:
 	var eye := Vector3(0, 0.9, 1.05)
 	cam.transform = Transform3D(Basis.looking_at(Vector3(0, 0.83, 0) - eye, Vector3.UP), eye)   # 아직 트리 밖이라 look_at 대신
 	vp.add_child(cam)
-	var tr_ := TextureRect.new()
-	tr_.texture = vp.get_texture()
-	tr_.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	holder.add_child(tr_)
-	# 머리가 판 위로 살짝 튀어나오게 (모자까지 보이게)
-	tr_.position = Vector2(-8, -14)
-	tr_.size = Vector2(FACE_PX + 16, FACE_PX + 16)
-	p["face_vp"] = vp
-	# 한 번 찍고 나면 멈춤 (꾸미기가 바뀌면 다시 찍음)
+	return vp
+
+
+## 상태창용 얼굴 그림: 화면 밖에 둔 작은 화면에 한 번 찍어 둠
+func _face_tex(p: Dictionary) -> Texture2D:
+	if _face_vps == null:
+		_face_vps = Node.new()
+		add_child(_face_vps)
+	var vp := _make_face_vp(p)
+	_face_vps.add_child(vp)
+	p["face_vp2"] = vp
 	_freeze_face.call_deferred(vp)
-	return holder
+	return vp.get_texture()
 
 
 func _freeze_face(vp: SubViewport) -> void:
@@ -1112,47 +1173,15 @@ func _freeze_face(vp: SubViewport) -> void:
 
 
 func _refresh_chip(p: Dictionary) -> void:
-	for k in _stat_keys():
-		if p.has(k + "_label"):
-			(p[k + "_label"] as Label).text = str(p[k])
-	if p.has("heart_row"):
-		var row: Node = p["heart_row"]
-		var hp := int(p.get("hearts", 0))
-		for q in row.get_child_count():
-			var hi := row.get_child(q) as TextureRect
-			hi.modulate = Color(1, 1, 1, 1) if q < hp else Color(0.16, 0.2, 0.22, 0.75)
-	if p.has("shield_icon"):
-		(p["shield_icon"] as Control).visible = int(p.get("shield", 0)) > 0
-	if p.has("bag_box"):
-		var items: Array = p.get("items", [])
-		var bag: Node = p["bag_box"]
-		for k in bag.get_child_count():
-			var it := bag.get_child(k) as TextureRect
-			it.visible = k < items.size()
-			if k < items.size():
-				it.texture = ITEM_TEX.get(String(items[k]))
-	if p.has("chip") and not bool(p.get("alive", true)):
-		(p["chip"] as Control).modulate = Color(0.55, 0.45, 0.5, 0.75)
+	if p.has("chip") and p["chip"] is CrewCard:
+		(p["chip"] as CrewCard).refresh()
+		_layout_crew()
 
 
 ## 하트를 잃었을 때 이름표: 잃은 하트 칸이 붉게 번쩍 → 비고, 이름표가 좌우로 흔들림
 func _chip_hurt(p: Dictionary, lost_from: int, lost_to: int) -> void:
-	if not p.has("heart_row"):
-		return
-	var row: Node = p["heart_row"]
-	for q in range(lost_to, mini(lost_from, row.get_child_count())):
-		var hi := row.get_child(q) as TextureRect
-		hi.modulate = Color(2.2, 0.5, 0.5, 1)
-		var t := create_tween()
-		t.tween_property(hi, "scale", Vector2(1.5, 1.5), 0.08)
-		t.tween_property(hi, "scale", Vector2.ONE, 0.18)
-		t.tween_property(hi, "modulate", Color(0.16, 0.2, 0.22, 0.75), 0.35)
-	var chip: Control = p["chip"]
-	var x0 := chip.position.x
-	var sh := create_tween()
-	for k in 6:
-		sh.tween_property(chip, "position:x", x0 + (8.0 if k % 2 == 0 else -8.0) * (1.0 - k / 6.0), 0.04)
-	sh.tween_property(chip, "position:x", x0, 0.04)
+	if p.has("chip") and p["chip"] is CrewCard:
+		(p["chip"] as CrewCard).hurt(lost_from, lost_to)
 
 
 ## 내 말이 맞았을 때: 화면 가장자리가 붉게 번쩍
@@ -1181,15 +1210,31 @@ void fragment() {
 	t.tween_callback(cr.queue_free)
 
 
-## 지금 차례인 사람 이름표만 또렷하게
+## 지금 차례인 사람 상태창만 펼침 (차례가 없을 때는 내 것을 펼쳐 둠)
 func _highlight_chip(p: Dictionary) -> void:
+	var me := _my_pawn() if p.is_empty() else {}
 	for q in _pawns:
-		var chip: PanelContainer = q["chip"]
-		var on: bool = q == p
-		chip.modulate = Color(1, 1, 1, 1.0 if on or p.is_empty() else 0.62)
-		if not bool(q.get("alive", true)):
-			chip.modulate = Color(0.55, 0.45, 0.5, 0.6)
-		chip.add_theme_stylebox_override("panel", _chip_style(q, on))
+		if not (q.get("chip") is CrewCard):
+			continue
+		var card: CrewCard = q["chip"]
+		var open: bool = q == p or (p.is_empty() and q == me)
+		card.set_state(open, q == p)
+	_layout_crew()
+
+
+## 상태창 쌓기: 왼쪽 열 · 오른쪽 열 각각 위에서부터 (펼친 판은 '차례' 꼬리표 자리만큼 띄움)
+func _layout_crew() -> void:
+	if _chips == null:
+		return
+	var w := _chips.size.x
+	var y := {false: 22.0, true: 22.0}
+	for card: CrewCard in _crew_cards:
+		if not is_instance_valid(card):
+			continue
+		if card.expanded and card.now:
+			y[card.right] += 8.0
+		card.position = Vector2(w - 22.0 - card.size.x if card.right else 22.0, y[card.right])
+		y[card.right] += card.size.y + 8.0
 
 
 # ── 매 프레임: 주사위 버튼 · 남은 칸 숫자 · 갈림길 화살표 위치 ─────────
@@ -1200,17 +1245,13 @@ func _update_play_ui() -> void:
 		_dice_btn.size = r.size
 		_click_hint.position = Vector2(r.get_center().x - _click_hint.size.x * 0.5, r.position.y - 46.0 + sin(Time.get_ticks_msec() * 0.008) * 6.0)
 	_dice_btn.visible = _awaiting_roll and not _bag_open
-	_click_hint.visible = _awaiting_roll and not _bag_open
-	if _item_btn:
+	_click_hint.visible = false
+	if _cmd_bar:
 		var n_items := (_turn_pawn.get("items", []) as Array).size() if not _turn_pawn.is_empty() else 0
-		_item_btn.visible = _awaiting_roll and not _bag_open
+		_cmd_bar.visible = _awaiting_roll and not _bag_open
 		_item_btn.disabled = n_items == 0
-		_item_btn.text = tr("USE ITEM") + " (%d)" % n_items
-	if _help_btn:
-		var can_help := _awaiting_roll and not _bag_open and not _turn_pawn.is_empty() and _can_help(_turn_pawn)
-		_help_btn.visible = can_help
-		# 아이템 버튼 왼쪽에 나란히
-		_help_btn.position.x = _item_btn.position.x - _help_btn.size.x - 20.0
+		HudStyle.key_text(_item_btn, tr("ITEMS") + "  %d / %d" % [n_items, Rules.BAG_SIZE])
+		_help_btn.visible = _cmd_bar.visible and not _turn_pawn.is_empty() and _can_help(_turn_pawn)
 	if _steps_label.visible and not _turn_pawn.is_empty():
 		var wp: Vector3 = (_turn_pawn["node"] as Node3D).position + Vector3(0, 3.0, 0)
 		if not _camera.is_position_behind(wp):
@@ -1678,106 +1719,28 @@ func _free_net(p: Dictionary) -> void:
 		t.tween_callback(net.queue_free)
 
 
-## [아이템 사용] → 가방 창: 아이템을 고르고 [사용]
+## [E 아이템] → 아래에서 올라오는 가방 서랍: 고르고 SPACE 사용 / G 팀원에게 주기
 func _open_bag(p: Dictionary) -> void:
 	if _bag_open:
 		return
 	_bag_open = true
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(GOLD, 0.8))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
-	panel.add_child(v)
-	var title := Label.new()
-	title.text = "BAG"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", GOLD)
-	v.add_child(title)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
-	var desc := Label.new()
-	desc.text = tr("Pick an item")
-	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(600, 56)
-	desc.add_theme_font_size_override("font_size", 19)
-	v.add_child(desc)
-	var btns := HBoxContainer.new()
-	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 20)
-	v.add_child(btns)
-	var use := _glass_button("USE")
-	use.disabled = true
-	use.custom_minimum_size = Vector2(180, 56)
-	btns.add_child(use)
-	var close := _glass_button("CLOSE")
-	close.custom_minimum_size = Vector2(180, 56)
-	close.set_meta("sfx", "back")
-	btns.add_child(close)
-	var sel := [-1]
-	var cells := []
 	var items: Array = p.get("items", [])
-	for k in Rules.BAG_SIZE:
-		var cell := Button.new()
-		cell.toggle_mode = true
-		cell.focus_mode = Control.FOCUS_NONE
-		cell.custom_minimum_size = Vector2(190, 210)
-		cell.add_theme_stylebox_override("normal", _glass(Color(0.02, 0.12, 0.11, 0.85), Color(AQUA, 0.25), 2, 18))
-		cell.add_theme_stylebox_override("hover", _glass(Color(0.04, 0.2, 0.18, 0.9), Color(AQUA, 0.6), 2, 18))
-		cell.add_theme_stylebox_override("pressed", _glass(Color(0.08, 0.28, 0.22, 0.95), Color(GOLD, 1.0), 4, 18))
-		cell.add_theme_stylebox_override("disabled", _glass(Color(0.02, 0.08, 0.08, 0.6), Color(AQUA, 0.1), 1, 18))
-		row.add_child(cell)
-		cells.append(cell)
-		var cv := VBoxContainer.new()
-		cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		cv.alignment = BoxContainer.ALIGNMENT_CENTER
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(cv)
-		if k >= items.size():
-			cell.disabled = true
-			var e := Label.new()
-			e.text = "EMPTY"
-			e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			e.add_theme_color_override("font_color", Color(1, 1, 1, 0.3))
-			cv.add_child(e)
-			continue
-		var id := String(items[k])
-		var ic := _icon(ITEM_TEX[id], 130)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		cv.add_child(ic)
-		var nm := Label.new()
-		nm.text = String(Rules.ITEMS[id]["title"])
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nm.custom_minimum_size = Vector2(180, 0)
-		nm.add_theme_font_size_override("font_size", 16)
-		cv.add_child(nm)
-		var kk := k
-		cell.pressed.connect(func() -> void:
-			sel[0] = kk
-			for c in cells.size():
-				(cells[c] as Button).set_pressed_no_signal(c == kk)
-			var ok := _item_usable(p, id)
-			use.disabled = not ok
-			var why := ""
-			if not ok:
-				why = "\n" + tr("Works automatically") if id == "oxygen" else "\n" + tr("Can't use it now")
-			desc.text = _keep_words(tr(String(Rules.ITEMS[id]["text"]))) + why)
-	var done := func() -> void:
+	var ok := []
+	for id in items:
+		ok.append(_item_usable(p, String(id)))
+	var m := _mate(p) if String(p.get("team", "")) != "" else {}
+	var give := not m.is_empty() and not p.has("helped") and _can_give_item(p, m)
+	var d := BagDrawer.new()
+	d.setup(items, ok, give, ITEM_TEX)
+	_popup_root.add_child(d)
+	d.use_item.connect(func(k: int) -> void:
 		_bag_open = false
-		var t := create_tween()
-		t.tween_property(dim, "modulate:a", 0.0, 0.2)
-		t.tween_callback(dim.queue_free)
-	close.pressed.connect(done)
-	use.pressed.connect(func() -> void:
-		if sel[0] >= 0:
-			_item_req = sel[0]
-		done.call())
+		_item_req = k)
+	d.give_item.connect(func(k: int) -> void:
+		_bag_open = false
+		_help_req = "item:%d" % k)
+	d.closed.connect(func() -> void: _bag_open = false)
 	shot_hint = "69_bag"
-	await _show_modal(panel)
 
 
 ## CPU 갈림길: 트로피가 있으면 대개 트로피 쪽으로. 그 밖엔 남은 걸음으로 멈출 칸을 내다보고
@@ -1962,8 +1925,103 @@ func _pop(c: Control) -> void:
 
 func _turn_banner(p: Dictionary) -> void:
 	var mine := not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot
-	var text := tr("YOUR TURN!") if mine else tr("%s'S TURN!") % tr(String(p["name"]))
-	await _banner(text, "", 0.6)
+	var who := String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))
+	var title := tr("YOUR TURN") if mine else tr("%s'S TURN") % who
+	var r = get("_round")
+	var cap := tr("ROUND %d") % int(r) if r != null and int(r) > 0 else ""
+	var team := String(p.get("team", ""))
+	var sub := ""
+	if team != "":
+		sub = tr("TEAM %s") % team
+	await _serious_banner(cap, title, sub, HudStyle.team_color(team, int(p["slot"])), 0.6)
+
+
+## 진지한 알림 띠: 작은 머리글 · 큰 명조 제목 · 놋쇠 선 · 아래 한 줄
+func _serious_banner(cap: String, title: String, sub: String, accent: Color, hold: float) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var band := Control.new()
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popup_root.add_child(band)
+	band.position = Vector2(0, vs.y * 0.5 - 80)
+	band.size = Vector2(vs.x, 160)
+	band.draw.connect(func() -> void:
+		var w := band.size.x
+		var h := band.size.y
+		var c0 := Color(HudStyle.INK, 0.0)
+		var c1 := Color(HudStyle.INK, 0.82)
+		band.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w * 0.5, 0), Vector2(w * 0.5, h), Vector2(0, h)]), PackedColorArray([c0, c1, c1, c0]))
+		band.draw_polygon(PackedVector2Array([Vector2(w * 0.5, 0), Vector2(w, 0), Vector2(w, h), Vector2(w * 0.5, h)]), PackedColorArray([c1, c0, c0, c1]))
+		for y in [0.0, h]:
+			band.draw_line(Vector2(w * 0.2, y), Vector2(w * 0.8, y), Color(HudStyle.BRASS, 0.35), 1.0)
+		band.draw_line(Vector2(w * 0.5 - 120, 116), Vector2(w * 0.5 + 120, 116), Color(HudStyle.BRASS, 0.75), 1.0)
+		band.draw_rect(Rect2(w * 0.5 - 3, 113, 6, 6), accent, true))
+	var y := 18.0
+	if cap != "":
+		var c := HudStyle.label(cap, 14, Color(HudStyle.BRASS_HI, 0.9), HudStyle.SERIF)
+		var cf := FontVariation.new()
+		cf.base_font = HudStyle.SERIF
+		cf.spacing_glyph = 5
+		c.add_theme_font_override("font", cf)
+		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.position = Vector2(0, y)
+		c.size = Vector2(vs.x, 20)
+		band.add_child(c)
+	var t := HudStyle.label(title, 46, HudStyle.BONE_HI, HudStyle.SERIF)
+	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var tf := FontVariation.new()
+	tf.base_font = HudStyle.SERIF
+	tf.spacing_glyph = 6
+	t.add_theme_font_override("font", tf)
+	t.add_theme_constant_override("shadow_outline_size", 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.position = Vector2(0, 42)
+	t.size = Vector2(vs.x, 64)
+	band.add_child(t)
+	if sub != "":
+		var sl := HudStyle.label(sub, 15, Color(accent.lightened(0.25), 0.95), HudStyle.SERIF)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sl.position = Vector2(0, 126)
+		sl.size = Vector2(vs.x, 22)
+		band.add_child(sl)
+	band.modulate.a = 0.0
+	t.position.y += 10.0
+	var tw := create_tween()
+	tw.tween_property(band, "modulate:a", 1.0, 0.18)
+	tw.parallel().tween_property(t, "position:y", t.position.y - 10.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(hold)
+	tw.tween_property(band, "modulate:a", 0.0, 0.25)
+	await tw.finished
+	band.queue_free()
+
+
+## 화면 위아래 가장자리를 살짝 어둡게 (HUD 글씨가 밝은 바닥 위에서도 읽히게)
+func _make_vignette() -> Control:
+	var v := Control.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for top in [true, false]:
+		var g := Gradient.new()
+		g.set_color(0, Color(0.0, 0.02, 0.03, 0.42))
+		g.set_color(1, Color(0.0, 0.02, 0.03, 0.0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0) if top else Vector2(0, 1)
+		gt.fill_to = Vector2(0, 1) if top else Vector2(0, 0)
+		gt.width = 4
+		gt.height = 128
+		var r := TextureRect.new()
+		r.texture = gt
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_SCALE
+		v.add_child(r)
+		if top:
+			r.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+			r.offset_bottom = 170
+		else:
+			r.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			r.offset_top = -150
+	return v
 
 
 ## 화면 가운데 큰 글씨 (뿅 나타났다 사라짐)
