@@ -64,7 +64,7 @@ func _game_loop() -> void:
 		if r > 1:
 			_pearls_grow()
 		shot_hint = "39_round_%d" % r
-		await _banner(tr("FINAL ROUND!") if r == limit else tr("ROUND %d") % r, "", 0.8)
+		await _serious_banner(tr("VOYAGE"), tr("FINAL ROUND") if r == limit else tr("ROUND %d") % r, "", HudStyle.CRIMSON if r == limit else HudStyle.BRASS, 0.9)
 		for p in _pawns:
 			if not bool(p["alive"]):
 				continue
@@ -79,6 +79,8 @@ func _game_loop() -> void:
 				break
 			await _tile_effect(p)
 			Engine.time_scale = 1.0
+			# 다음 사람으로 바로 넘기지 않고 잠깐 숨 돌림 (방금 일어난 일을 볼 시간)
+			await get_tree().create_timer(Rules.TURN_GAP, false).timeout
 			await _net_sync()
 			if _over():
 				break
@@ -527,7 +529,7 @@ func _kraken_card(a: String) -> void:
 			last_slot[0] = slot
 			Audio.play("card_pass", 40), start, target, 1.6).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	await spin_t.finished
-	await get_tree().create_timer(0.12, false).timeout
+	await get_tree().create_timer(0.45, false).timeout   # 멈춘 카드를 잠깐 보여 줌
 	# 3) 나머지는 흩어지고, 뽑힌 카드만 앞으로 크게
 	var pick: Panel = cards[chosen]
 	var gather := create_tween().set_parallel(true)
@@ -535,11 +537,11 @@ func _kraken_card(a: String) -> void:
 		if k == chosen:
 			continue
 		var c: Panel = cards[k]
-		gather.tween_property(c, "modulate:a", 0.0, 0.25)
-		gather.tween_property(c, "scale", c.scale * 0.8, 0.25)
-	gather.tween_property(pick, "position", center - size * 0.5, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "rotation", 0.0, 0.28)
+		gather.tween_property(c, "modulate:a", 0.0, 0.5)
+		gather.tween_property(c, "scale", c.scale * 0.8, 0.5)
+	gather.tween_property(pick, "position", center - size * 0.5, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "rotation", 0.0, 0.5)
 	await gather.finished
 	# 오라 (카드 뒤에서 일렁임)
 	var aura := ColorRect.new()
@@ -601,16 +603,16 @@ func _kraken_card(a: String) -> void:
 	t2.add_theme_color_override("font_color", Color(0.8, 0.92, 0.84))
 	t2.add_theme_constant_override("line_spacing", 4)
 	# 4) 잠깐 뜸 들였다가 천천히 뒤집힘 + 오라가 웅웅 피어오름
-	await get_tree().create_timer(0.2, false).timeout
+	await get_tree().create_timer(0.5, false).timeout
 	Audio.play("card_flip")
 	var flip := create_tween()
-	flip.tween_property(pick, "scale:x", 0.05, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	flip.tween_property(pick, "scale:x", 0.05, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	flip.tween_callback(func() -> void:
 		pick.visible = false
 		front.visible = true
 		Audio.play("aura")
 		_shake_camera(0.25, 0.5))
-	flip.tween_property(front, "scale:x", 1.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	flip.tween_property(front, "scale:x", 1.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	flip.parallel().tween_method(func(f: float) -> void: am.set_shader_parameter("strength", f), 0.0, 1.0, 0.9)
 	await flip.finished
 	shot_hint = "60_kraken_card_" + a

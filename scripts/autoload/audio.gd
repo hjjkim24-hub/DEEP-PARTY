@@ -48,7 +48,7 @@ const SFX_NAMES := [
 	"cannon", "explode", "whoosh", "portal", "card_spin", "card_flip", "coins", "roar", "thud", "creak",
 	"kraken_rumble", "kraken_slam", "kraken_rise", "zap", "snap",
 	"card_draw", "card_pass", "aura", "gull", "pump", "spray", "mg_start", "mg_end", "det_beep", "det_ping", "dig_sand",
-	"step", "trophy", "mark", "place", "count",
+	"step", "trophy", "mark", "place", "count", "trap_set",
 ]
 ## 소리별 음량(dB). 파일은 모두 최고점 -1dB 로 맞춰 두었으니 여기서 크기를 정함. 자주 나는 소리는 작게.
 const SFX_DB := {
@@ -59,7 +59,7 @@ const SFX_DB := {
 	"cannon": -2.0, "explode": -3.0, "whoosh": -8.0, "portal": -6.0, "card_spin": -8.0, "card_flip": -7.0,
 	"coins": -7.0, "roar": -1.0, "thud": -6.0, "creak": -9.0,
 	"kraken_rumble": -2.0, "kraken_slam": -2.0, "kraken_rise": -5.0,
-	"zap": -4.0, "snap": -3.0,
+	"zap": -4.0, "snap": -3.0, "trap_set": -4.0,
 	"card_draw": -5.0, "card_pass": -13.0, "aura": -6.0,
 	"step": -12.0, "place": -6.0, "count": -5.0, "trophy": -4.0, "mark": -7.0, "mg_start": -4.0, "mg_end": -4.0,
 }

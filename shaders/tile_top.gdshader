@@ -113,10 +113,12 @@ void fragment() {
 	// 안료: 돌결이 비쳐 보이고, 닳은 곳(가장자리 · 얼룩)은 벗겨져 돌이 드러남
 	vec3 pig = mix(tile_color.rgb, tile_color2.rgb, sd);
 	// 안료: 칸 종류가 한눈에 읽히게 진하게 · 돌결만 살짝 비침 (닳은 곳은 가장자리 쪽에만)
-	pig = pig * (0.8 + 0.32 * lum);
-	pig = mix(pig, pig * vec3(0.92, 0.95, 0.9), blot * 0.35);
+	// 실사 쪽으로: 안료를 조금 바래게(회색 쪽으로 22%) + 돌결이 더 비치고 얼룩이 짙게
+	pig = mix(vec3(dot(pig, vec3(0.299, 0.587, 0.114))), pig, 0.78);
+	pig = pig * (0.66 + 0.5 * lum);
+	pig = mix(pig, pig * vec3(0.84, 0.88, 0.82), blot * 0.5);
 	float flake = fbm(wp * 2.6 + 5.0) * 0.7 + noise(wp * 11.0) * 0.3;
-	float paint = smoothstep(0.26, 0.42, flake + 0.42 - smoothstep(0.82, 1.0, edge) * 0.6) * paint_amt;
+	float paint = smoothstep(0.3, 0.46, flake + 0.42 - smoothstep(0.78, 1.0, edge) * 0.7) * paint_amt;
 	vec3 c = mix(stone, pig, paint);
 	// 새긴 그림: 조개 회반죽 (조금 누렇고 군데군데 빠져 홈 바닥이 보임)
 	vec3 ink = mix(ink_color.rgb, ink_color2.rgb, sd);

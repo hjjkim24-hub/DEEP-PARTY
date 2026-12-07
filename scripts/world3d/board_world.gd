@@ -722,30 +722,37 @@ func _environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.26, 0.52, 0.56)
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.8
+	env.tonemap_exposure = 0.82
+	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.03, 0.22, 0.27)
 	env.fog_density = float(cfg.get("fog", 0.012))
 	env.fog_sky_affect = 0.3
 	env.glow_enabled = true
-	env.glow_intensity = 0.4
-	env.glow_bloom = 0.04
+	env.glow_intensity = 0.32
+	env.glow_bloom = 0.02
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
-	env.ssao_intensity = 2.0
+	env.ssao_intensity = 2.6
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.8
+	# 간접광 (틈 · 바닥에 고이는 빛, Forward+ 에서만)
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.7
 	# 물속 뿌연 빛 (Forward+ 에서만 보임): 햇빛이 물 속에서 기둥처럼 비침
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0045
+	env.volumetric_fog_density = 0.0055
 	env.volumetric_fog_albedo = Color(0.22, 0.5, 0.55)
 	env.volumetric_fog_anisotropy = 0.55
 	env.volumetric_fog_length = 90.0
 	env.volumetric_fog_ambient_inject = 0.15
 	env.glow_hdr_threshold = 0.9
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.1
-	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 0.94   # 장난감 같은 원색을 누르고 물속다운 색으로
+	env.adjustment_contrast = 1.1
 	we.environment = env
 	add_child(we)
 	_we = we
@@ -757,7 +764,7 @@ func _environment() -> void:
 	sun.light_angular_distance = 0.0   # (PCSS 부드러운 그림자는 무거움 → shadow_blur 로)
 	sun.shadow_enabled = true
 	sun.light_volumetric_fog_energy = 0.8
-	sun.shadow_blur = 1.4
+	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 70.0 if half_w < 30.0 else 110.0
 	add_child(sun)
 	# 그림자 쪽을 살짝 밝혀 주는 물빛 반사광
@@ -4040,65 +4047,160 @@ func _eel_den(i: int) -> void:
 		_mi(sm, rock, r[0], Basis.from_scale(r[1]), root)
 	var hole := _cyl(0.24, 0.24, 0.1, 16)
 	_mi(hole, _mat(Color(0.02, 0.02, 0.03), 1.0), Vector3(0, 0.32, 0.27), Basis(Vector3(1, 0, 0), PI / 2 - 0.35), root)
-	# 뱀장어: 굴에서 휘어져 나온 몸 (점점 가늘어지는 마디) + 머리 · 눈 · 벌린 입
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.34, 0.3, 0.2)
-	mat.roughness = 0.45
+	# 뱀장어: 굴에서 S 자로 휘어져 나온 매끈한 몸 (한 덩어리 관), 등은 짙은 올리브 · 배는 누런빛,
+	#   등줄기를 따라 낮은 지느러미, 옆구리에 푸르게 빛나는 발전 기관 점들, 넓적한 머리 · 벌린 입 · 노란 눈
+	var skin := StandardMaterial3D.new()
+	skin.vertex_color_use_as_albedo = true
+	skin.roughness = 0.32
+	skin.metallic_specular = 0.7
+	skin.rim_enabled = true
+	skin.rim = 0.35
+	skin.rim_tint = 0.6
+	var mat := StandardMaterial3D.new()       # 발전 기관 점 (공격할 때 확 밝아짐)
+	mat.albedo_color = Color(0.5, 0.85, 1.0)
 	mat.emission_enabled = true
-	mat.emission = Color(0.55, 0.9, 1.0)
-	mat.emission_energy_multiplier = 0.0
+	mat.emission = Color(0.45, 0.85, 1.0)
+	mat.emission_energy_multiplier = 0.6
 	var belly := StandardMaterial3D.new()
-	belly.albedo_color = Color(0.85, 0.55, 0.22)
+	belly.albedo_color = Color(0.55, 0.36, 0.2)
 	belly.roughness = 0.5
 	var body := Node3D.new()
 	body.position = Vector3(0, 0.32, 0.25)
 	root.add_child(body)
-	var n := 12
-	var last := Vector3.ZERO
-	for k in n:
-		var t := float(k) / (n - 1)
-		var p := Vector3(0.12 * sin(t * 4.0), 0.75 * sin(t * 1.9), 0.95 * t)
-		var r := lerpf(0.15, 0.11, t)
-		var sm := SphereMesh.new()
-		sm.radius = r
-		sm.height = r * 2.0
-		sm.radial_segments = 10
-		sm.rings = 6
-		var seg := MeshInstance3D.new()
-		seg.mesh = sm
-		seg.material_override = mat
-		seg.position = p
-		body.add_child(seg)
-		last = p
+	# 몸의 길 (굴 → 위로 솟았다가 칸 쪽으로 고개를 숙임)
+	var pts: Array[Vector3] = []
+	var rad: Array[float] = []
+	var N := 40
+	for k in N:
+		var t := float(k) / (N - 1)
+		pts.append(Vector3(0.2 * sin(t * 5.2) * (1.0 - t * 0.5), 0.9 * sin(t * 1.75) + 0.02, 1.1 * t))
+		# 굵기: 몸통 → 목은 가늘게 → 머리는 조금 넓게 → 주둥이 끝은 뭉툭
+		var r := lerpf(0.16, 0.115, smoothstep(0.0, 0.78, t))
+		if t > 0.8:
+			var h := (t - 0.8) / 0.2
+			r = lerpf(0.115, 0.135, smoothstep(0.0, 0.45, h)) * (1.0 - smoothstep(0.55, 1.0, h) * 0.62)
+		rad.append(r)
+	_mi(_eel_tube(pts, rad, 14), skin, Vector3.ZERO, Basis(), body)
+	# 등지느러미 (몸 중간부터 목까지 낮은 띠)
+	var fin := StandardMaterial3D.new()
+	fin.albedo_color = Color(0.2, 0.22, 0.14, 0.85)
+	fin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fin.roughness = 0.6
+	_mi(_eel_fin(pts, rad, 6, 32), fin, Vector3.ZERO, Basis(), body)
+	# 옆구리 발전 기관 점 (양쪽 한 줄씩)
+	for k in range(6, 32, 3):
+		var fr := _eel_frame(pts, k)
+		for sgn in [1.0, -1.0]:
+			var dot_m := SphereMesh.new()
+			dot_m.radius = 0.022
+			dot_m.height = 0.044
+			dot_m.radial_segments = 6
+			dot_m.rings = 3
+			_mi(dot_m, mat, pts[k] + (fr[1] as Vector3) * sgn * rad[k] * 0.93 - (fr[2] as Vector3) * rad[k] * 0.15, Basis(), body)
+	# 머리: 몸 끝에 붙은 아래턱(살짝 벌어짐) · 이빨 · 눈
+	var hk := N - 4
+	var hf := _eel_frame(pts, hk)
 	var head := Node3D.new()
-	head.position = last + Vector3(0, 0.02, 0.12)
-	head.rotation.x = 0.35
+	head.position = pts[hk]
+	head.basis = Basis(hf[1] as Vector3, hf[2] as Vector3, hf[0] as Vector3)    # x = 옆, y = 위, z = 앞
 	body.add_child(head)
-	var hm := SphereMesh.new()
-	hm.radius = 0.5
-	hm.height = 1.0
-	var hmi := MeshInstance3D.new()
-	hmi.mesh = hm
-	hmi.material_override = mat
-	hmi.scale = Vector3(0.24, 0.2, 0.36)
-	head.add_child(hmi)
 	var jaw := MeshInstance3D.new()
-	jaw.mesh = hm
+	var jm := SphereMesh.new()
+	jm.radius = 0.5
+	jm.height = 1.0
+	jaw.mesh = jm
 	jaw.material_override = belly
-	jaw.scale = Vector3(0.2, 0.08, 0.3)
-	jaw.position = Vector3(0, -0.08, 0.03)
+	jaw.scale = Vector3(0.2, 0.055, 0.24)
+	jaw.position = Vector3(0, -0.075, 0.06)
+	jaw.rotation.x = 0.32
 	head.add_child(jaw)
-	var eye_m := _mat(Color(0.02, 0.02, 0.02), 0.2)
-	for x in [-0.09, 0.09]:
+	var tooth := _mat(Color(0.92, 0.9, 0.82), 0.4)
+	for k in 5:
+		var x := (k - 2) * 0.03
+		_mi(_cyl(0.0, 0.009, 0.035, 4), tooth, Vector3(x, -0.04, 0.12 - absf(x) * 0.5), Basis(), head)
+	var eye := StandardMaterial3D.new()
+	eye.albedo_color = Color(0.95, 0.8, 0.2)
+	eye.emission_enabled = true
+	eye.emission = Color(1.0, 0.75, 0.15)
+	eye.emission_energy_multiplier = 0.8
+	var pupil := _mat(Color(0.02, 0.02, 0.02), 0.1)
+	for sgn in [1.0, -1.0]:
 		var em := SphereMesh.new()
-		em.radius = 0.025
-		em.height = 0.05
-		_mi(em, eye_m, Vector3(x, 0.05, 0.1), Basis(), head)
+		em.radius = 0.026
+		em.height = 0.052
+		_mi(em, eye, Vector3(sgn * 0.085, 0.045, 0.02), Basis(), head)
+		_mi(_box(Vector3(0.004, 0.034, 0.012)), pupil, Vector3(sgn * 0.108, 0.045, 0.024), Basis(), head)
 	# 평소: 천천히 고개를 흔듦
 	var sway := create_tween().set_loops()
 	sway.tween_property(body, "rotation:y", 0.18, 1.6 + i % 3 * 0.2).set_trans(Tween.TRANS_SINE)
 	sway.tween_property(body, "rotation:y", -0.18, 1.6 + i % 3 * 0.2).set_trans(Tween.TRANS_SINE)
 	eel_dens[i] = {"root": root, "body": body, "head": head, "mat": mat}
+
+
+## 곡선 위 한 점의 방향들: [앞, 옆, 위]
+func _eel_frame(pts: Array[Vector3], k: int) -> Array:
+	var a := pts[maxi(k - 1, 0)]
+	var b := pts[mini(k + 1, pts.size() - 1)]
+	var fwd := (b - a).normalized()
+	var side := fwd.cross(Vector3.UP).normalized()
+	if side.length() < 0.5:
+		side = Vector3.RIGHT
+	var up := side.cross(fwd).normalized()
+	return [fwd, side, up]
+
+
+## 뱀장어 몸: 곡선을 따라 굵기가 변하는 관 (등은 짙고 배는 누런 정점 색, 양 끝은 막음)
+func _eel_tube(pts: Array[Vector3], rad: Array[float], sides: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var back := Color(0.16, 0.17, 0.1)
+	var flank := Color(0.3, 0.29, 0.16)
+	var bel := Color(0.62, 0.45, 0.22)
+	var rings: Array = []
+	for k in pts.size():
+		var fr := _eel_frame(pts, k)
+		var ring := []
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var nrm: Vector3 = (fr[1] as Vector3) * cos(a) + (fr[2] as Vector3) * sin(a)
+			# 몸통은 옆으로 조금 납작 (뱀장어 단면)
+			var off: Vector3 = (fr[1] as Vector3) * cos(a) * rad[k] * 0.82 + (fr[2] as Vector3) * sin(a) * rad[k]
+			var upness := sin(a)
+			var col := flank.lerp(back, clampf(upness, 0, 1)) if upness > 0 else flank.lerp(bel, clampf(-upness * 1.4, 0, 1))
+			ring.append([pts[k] + off, nrm, col, Vector2(float(j) / sides, float(k) / (pts.size() - 1))])
+		rings.append(ring)
+	for k in pts.size() - 1:
+		for j in sides:
+			var q := [rings[k][j], rings[k + 1][j], rings[k + 1][j + 1], rings[k][j + 1]]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				var v: Array = q[idx]
+				st.set_normal(v[1])
+				st.set_color(v[2])
+				st.set_uv(v[3])
+				st.add_vertex(v[0])
+	st.generate_tangents()
+	return st.commit()
+
+
+## 등지느러미: 곡선 등줄기를 따라 세운 얇은 띠 (가운데가 가장 높음)
+func _eel_fin(pts: Array[Vector3], rad: Array[float], k0: int, k1: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(k0, k1):
+		var quad := []
+		for kk in [k, k + 1]:
+			var fr := _eel_frame(pts, kk)
+			var t := float(kk - k0) / (k1 - k0)
+			var h := 0.09 * sin(t * PI) + 0.015
+			var basev: Vector3 = pts[kk] + (fr[2] as Vector3) * rad[kk] * 0.9
+			quad.append([basev, basev + (fr[2] as Vector3) * h, fr[1]])
+		var a: Array = quad[0]
+		var b: Array = quad[1]
+		for v in [a[0], b[0], b[1], a[0], b[1], a[1]]:
+			st.set_normal(a[2])
+			st.add_vertex(v)
+	return st.commit()
 
 
 ## 곰덫 (쇠 받침 + 톱니 턱 두 개). jaws[0] · [1] 의 rotation:x 로 열고 닫음 (열림 0 · 닫힘 ±1.45)

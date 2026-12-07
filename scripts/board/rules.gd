@@ -6,6 +6,7 @@ extends RefCounted
 
 const START_COINS := 10
 const TROPHIES_TO_WIN := 5
+const TURN_GAP := 1.1          ## 한 사람 차례가 끝나고 다음 사람 차례까지 쉬는 시간 (초)
 const CPU_TURN_SPEED := 1.6        ## 혼자 하는 판에서 CPU 차례 연출 빠르기 (사람 차례 · 미니게임 · 경매는 그대로)
 const ROUND_LIMIT := 20            ## 이때까지 아무도 못 모으면 트로피 → 동전 순으로 우승
 

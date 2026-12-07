@@ -122,7 +122,7 @@ func _make_players() -> Array:
 			"friend":
 				if slot != GameState.my_slot:
 					pname = tr("Player %d") % (slot + 1)
-		var custom := not cpu and GameState.nick(slot) != ""
+		var custom := GameState.nick(slot) != ""      # CPU 도 방장이 이름을 붙였으면 그 이름
 		if custom:
 			pname = GameState.nick(slot)    # 꾸미기 화면에서 정한 이름
 		list.append({"slot": slot, "name": pname, "cpu": cpu, "color": GameState.player_color(slot), "look": GameState.look(slot), "custom_name": custom})

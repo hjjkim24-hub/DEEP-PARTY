@@ -421,38 +421,94 @@ func _item_node(kind: String, seed_: int) -> Node3D:
 	rr.seed = seed_ * 7 + 3
 	var root := Node3D.new()
 	world3.add_child(root)
-	var gold := std_mat(Color(0.95, 0.74, 0.3), 0.25, 0.95)
+	var gold := std_mat(Color(0.93, 0.72, 0.3), 0.22, 1.0)
+	gold.clearcoat_enabled = true
+	gold.clearcoat = 0.4
 	match kind:
 		"coins":
-			var leather := std_mat(Color(0.42, 0.24, 0.14), 0.85)
+			# 낡은 가죽 주머니: 불룩한 몸통 + 끈으로 졸라맨 목 + 벌어진 주둥이, 옆으로 쏟아진 금화와 작은 보석
+			var leather := std_mat(Color(0.36, 0.2, 0.11), 0.78)
+			leather.rim_enabled = true
+			leather.rim = 0.25
 			var s := SphereMesh.new()
-			s.radius = 0.17
-			s.height = 0.3
-			add_mesh(s, leather, Vector3(0, 0.12, 0), Basis(), root).scale = Vector3(1, 0.9, 1)
-			var tie := TorusMesh.new()
-			tie.inner_radius = 0.04
-			tie.outer_radius = 0.06
-			add_mesh(tie, std_mat(Color(0.6, 0.5, 0.3), 0.9), Vector3(0, 0.26, 0), Basis(), root)
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.05
-			cm.bottom_radius = 0.05
-			cm.height = 0.012
-			for k in 6:
-				add_mesh(cm, gold, Vector3(rr.randf_range(-0.22, 0.22), 0.01 + k * 0.004, rr.randf_range(-0.22, 0.22)), Basis(Vector3.RIGHT, rr.randf_range(-0.3, 0.3)), root)
+			s.radius = 0.18
+			s.height = 0.32
+			s.radial_segments = 20
+			s.rings = 12
+			add_mesh(s, leather, Vector3(0, 0.15, 0), Basis(), root).scale = Vector3(1.05, 0.95, 1.0)
+			var neck := CylinderMesh.new()
+			neck.top_radius = 0.075
+			neck.bottom_radius = 0.06
+			neck.height = 0.07
+			add_mesh(neck, leather, Vector3(0, 0.33, 0), Basis(), root)
+			var lip := TorusMesh.new()
+			lip.inner_radius = 0.05
+			lip.outer_radius = 0.095
+			lip.rings = 16
+			add_mesh(lip, leather, Vector3(0, 0.37, 0), Basis(), root).scale = Vector3(1, 0.5, 1)
+			var cord := TorusMesh.new()
+			cord.inner_radius = 0.058
+			cord.outer_radius = 0.072
+			add_mesh(cord, std_mat(Color(0.55, 0.44, 0.27), 0.95), Vector3(0, 0.31, 0), Basis(), root)
+			var knot := SphereMesh.new()
+			knot.radius = 0.022
+			knot.height = 0.044
+			add_mesh(knot, std_mat(Color(0.55, 0.44, 0.27), 0.95), Vector3(0.07, 0.3, 0.02), Basis(), root)
+			for k in 9:
+				var a := rr.randf_range(-0.9, 0.9)
+				var dd := rr.randf_range(0.17, 0.32)
+				_coin(gold, Vector3(cos(a) * dd + 0.05, 0.012 + (k % 3) * 0.009, sin(a) * dd), rr.randf_range(-0.35, 0.35), root)
+			_gem(Color(0.85, 0.08, 0.15), Vector3(0.27, 0.03, -0.05), 0.03, root)
 		"jewels":
-			var wood := wood_mat(Color(0.35, 0.18, 0.1), Vector3(1, 0, 0), 0.0)
-			box(Vector3(0.36, 0.2, 0.26), wood, Vector3(0, 0.1, 0), Basis(), root)
-			box(Vector3(0.38, 0.03, 0.28), gold, Vector3(0, 0.21, 0), Basis(), root)
-			for k in 4:
-				var g := SphereMesh.new()
-				g.radius = 0.04
-				g.height = 0.08
-				var gm := std_mat([Color(0.9, 0.1, 0.2), Color(0.1, 0.6, 0.95), Color(0.15, 0.85, 0.35), Color(0.7, 0.2, 0.9)][k], 0.1, 0.3)
-				gm.emission_enabled = true
-				gm.emission = gm.albedo_color * 0.4
-				add_mesh(g, gm, Vector3(-0.12 + k * 0.08, 0.25, rr.randf_range(-0.05, 0.05)), Basis(), root)
+			# 보석함: 짙은 나무 몸통 + 둥근 뚜껑(살짝 열림) + 금 테 · 모서리 장식 · 다리, 안에서 보석과 진주 목걸이가 넘침
+			var wood := wood_mat(Color(0.27, 0.12, 0.07), Vector3(1, 0, 0), 0.0)
+			box(Vector3(0.38, 0.18, 0.26), wood, Vector3(0, 0.12, 0), Basis(), root)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var ft := SphereMesh.new()
+					ft.radius = 0.025
+					ft.height = 0.05
+					add_mesh(ft, gold, Vector3(sx * 0.17, 0.025, sz * 0.11), Basis(), root)
+					box(Vector3(0.03, 0.19, 0.03), gold, Vector3(sx * 0.18, 0.12, sz * 0.12), Basis(), root)
+			box(Vector3(0.39, 0.025, 0.27), gold, Vector3(0, 0.035, 0), Basis(), root)
+			box(Vector3(0.39, 0.025, 0.27), gold, Vector3(0, 0.205, 0), Basis(), root)
+			var lid := Node3D.new()
+			lid.position = Vector3(0, 0.21, -0.13)
+			lid.rotation.x = -0.75
+			root.add_child(lid)
+			var lc := CylinderMesh.new()
+			lc.top_radius = 0.13
+			lc.bottom_radius = 0.13
+			lc.height = 0.38
+			lc.radial_segments = 16
+			var lmi := add_mesh(lc, wood, Vector3(0, 0, 0.13), Basis(Vector3.BACK, PI / 2), lid)
+			lmi.scale = Vector3(1, 1, 1)
+			box(Vector3(0.39, 0.02, 0.27), gold, Vector3(0, -0.005, 0.13), Basis(), lid)
+			# 안쪽 벨벳 + 넘치는 보석
+			box(Vector3(0.34, 0.02, 0.22), std_mat(Color(0.25, 0.03, 0.05), 1.0), Vector3(0, 0.2, 0), Basis(), root)
+			var cols := [Color(0.85, 0.06, 0.16), Color(0.08, 0.45, 0.95), Color(0.1, 0.75, 0.35), Color(0.6, 0.15, 0.85), Color(0.95, 0.75, 0.2)]
+			for k in 7:
+				_gem(cols[k % cols.size()], Vector3(rr.randf_range(-0.13, 0.13), 0.23 + rr.randf_range(0, 0.03), rr.randf_range(-0.07, 0.07)), rr.randf_range(0.025, 0.038), root)
+			# 함 밖으로 늘어진 진주 목걸이
+			var pearl := std_mat(Color(0.95, 0.93, 0.88), 0.15, 0.1)
+			pearl.rim_enabled = true
+			pearl.rim = 0.6
+			for k in 11:
+				var t := float(k) / 10.0
+				var pm := SphereMesh.new()
+				pm.radius = 0.016
+				pm.height = 0.032
+				add_mesh(pm, pearl, Vector3(0.12 + t * 0.12, 0.21 - sin(t * PI) * 0.13 - t * 0.06, 0.13 + sin(t * 3.0) * 0.04), Basis(), root)
+			for k in 3:
+				_coin(gold, Vector3(rr.randf_range(-0.3, -0.18), 0.012, rr.randf_range(-0.15, 0.15)), rr.randf_range(-0.3, 0.3), root)
 		"chest":
 			treasure_chest(0.62, 0.4, 0.42, root)
+			# 상자 둘레에 흘린 금화 · 보석
+			for k in 8:
+				var a := rr.randf_range(0, TAU)
+				_coin(gold, Vector3(cos(a) * rr.randf_range(0.38, 0.5), 0.012, sin(a) * rr.randf_range(0.28, 0.4)), rr.randf_range(-0.4, 0.4), root)
+			_gem(Color(0.1, 0.5, 0.95), Vector3(0.36, 0.03, 0.18), 0.035, root)
+			_gem(Color(0.85, 0.08, 0.15), Vector3(-0.4, 0.03, -0.1), 0.03, root)
 		"can":
 			var rust := std_mat(Color(0.45, 0.24, 0.12), 0.95, 0.3)
 			var c := CylinderMesh.new()
@@ -462,6 +518,38 @@ func _item_node(kind: String, seed_: int) -> Node3D:
 			var mi := add_mesh(c, rust, Vector3(0, 0.1, 0), Basis(Vector3.BACK, 1.3) * Basis(Vector3.RIGHT, 0.2), root)
 			mi.scale = Vector3(1.4, 1.4, 1.1)   # 찌그러짐
 	return root
+
+
+## 금화 한 닢: 얇은 원판 + 도톰한 테두리
+func _coin(gold: Material, at: Vector3, tilt: float, parent: Node3D) -> void:
+	var b := Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, randf() * TAU)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.046
+	cm.bottom_radius = 0.046
+	cm.height = 0.008
+	cm.radial_segments = 18
+	add_mesh(cm, gold, at, b, parent)
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.042
+	rim.outer_radius = 0.052
+	rim.rings = 18
+	rim.ring_segments = 4
+	add_mesh(rim, gold, at, b, parent).scale = Vector3(1, 0.45, 1)
+
+
+## 깎은 보석: 면이 보이게 각진 구 + 은은한 자체 빛
+func _gem(col: Color, at: Vector3, r: float, parent: Node3D) -> void:
+	var g := SphereMesh.new()
+	g.radius = r
+	g.height = r * 1.6
+	g.radial_segments = 6
+	g.rings = 3
+	var m := std_mat(col, 0.05, 0.2)
+	m.emission_enabled = true
+	m.emission = col * 0.35
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	add_mesh(g, m, at, Basis(Vector3.UP, randf() * TAU), parent)
 
 
 func _crab_node() -> Node3D:

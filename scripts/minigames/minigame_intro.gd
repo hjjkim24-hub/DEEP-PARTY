@@ -238,7 +238,26 @@ func _build() -> void:
 		vp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vp.volume_db = -80.0
 		frame.add_child(vp)
-		vp.finished.connect(vp.play)
+		# 끝나면 처음부터 다시: 다시 틀 때 잠깐 검게 비는 걸 마지막 장면 사진으로 가림
+		var poster := TextureRect.new()
+		poster.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		poster.stretch_mode = TextureRect.STRETCH_SCALE
+		poster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		poster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		poster.visible = false
+		frame.add_child(poster)
+		vp.finished.connect(func() -> void:
+			var vt := vp.get_video_texture()
+			if vt:
+				var img := vt.get_image()
+				if img and not img.is_empty():
+					poster.texture = ImageTexture.create_from_image(img)
+					poster.visible = true
+			vp.play()
+			for k in 6:
+				await get_tree().process_frame
+			if is_instance_valid(poster):
+				poster.visible = false)
 		vp.play.call_deferred()
 	else:
 		svc.stretch = true
@@ -499,9 +518,13 @@ func _player_card(p: Dictionary) -> Control:
 	nm.clip_text = true
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(nm)
-	var status := _ink("WAITING...", 24, Color(INK, 0.85))
-	status.clip_text = true
-	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# 대기 글: 칸 폭에 맞게 글자 크기를 줄여 잘리지 않게 (점 세 개 자리까지 재서)
+	var status := _ink("WAITING...", 22, Color(INK, 0.85))
+	var sfs := 22
+	var sf := status.get_theme_font("font")
+	while sfs > 14 and sf and sf.get_string_size(tr("WAITING") + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x > avail + 20.0:
+		sfs -= 1
+	status.add_theme_font_size_override("font_size", sfs)
 	v.add_child(status)
 	# 준비되면 찍히는 붉은 도장
 	var stamp := Control.new()
@@ -529,7 +552,7 @@ func _player_card(p: Dictionary) -> Control:
 		var b := Button.new()
 		b.text = "READY!"
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(112, 62)
+		b.custom_minimum_size = Vector2(104, 62)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.add_theme_font_size_override("font_size", 22)

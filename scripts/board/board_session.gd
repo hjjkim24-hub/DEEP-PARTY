@@ -211,7 +211,7 @@ func _setup_pawns() -> void:
 			"friend":
 				if slot != GameState.my_slot:
 					pname = tr("Player %d") % (slot + 1)
-		var custom := not cpu and GameState.nick(slot) != ""
+		var custom := GameState.nick(slot) != ""      # CPU 도 방장이 이름을 붙였으면 그 이름
 		if custom:
 			pname = GameState.nick(slot)    # 꾸미기 화면에서 정한 이름
 		list.append({"slot": slot, "name": pname, "cpu": cpu, "color": GameState.player_color(slot), "look": GameState.look(slot), "custom_name": custom})
@@ -1651,7 +1651,7 @@ func _conch(p: Dictionary) -> void:
 				add_child(mk)
 				_trap_marks[t] = mk
 	_pick_allowed = found
-	var pick: int = await _pick_tile(p, tr("Pick a trap to disarm!"), found[0], "49_pick_disarm", true)
+	var pick: int = await _pick_tile(p, tr("Pick a trap to disarm!"), found[0], "49_pick_disarm", true, tr("%s IS DISARMING A TRAP"))
 	_pick_allowed = []
 	if _traps.has(pick):
 		_traps.erase(pick)
@@ -1933,7 +1933,7 @@ func _turn_banner(p: Dictionary) -> void:
 	var sub := ""
 	if team != "":
 		sub = tr("TEAM %s") % team
-	await _serious_banner(cap, title, sub, HudStyle.team_color(team, int(p["slot"])), 0.6)
+	await _serious_banner(cap, title, sub, HudStyle.team_color(team, int(p["slot"])), 0.9)
 
 
 ## 진지한 알림 띠: 작은 머리글 · 큰 명조 제목 · 놋쇠 선 · 아래 한 줄
@@ -2386,7 +2386,7 @@ func _set_trap(p: Dictionary, count := -1) -> void:
 				guard += 1
 		_pick_block = _traps.keys()
 		_pick_quick = k > 0   # 두 번째부터는 카메라가 이미 판 전체를 보고 있음
-		var t: int = await _pick_tile(p, tr("Pick a space to hide the trap! (%d/%d)") % [k + 1, n], auto_t, "48_pick_trap", true)
+		var t: int = await _pick_tile(p, tr("Pick a space to hide the trap! (%d/%d)") % [k + 1, n], auto_t, "48_pick_trap", true, tr("%s IS SETTING A BEAR TRAP"))
 		_pick_block = []
 		_pick_quick = false
 		if t < 0:
@@ -2394,6 +2394,9 @@ func _set_trap(p: Dictionary, count := -1) -> void:
 		_traps[t] = int(p["slot"])
 		# 덫 놓은 사람 (2:2 면 같은 팀도) 화면에만 흐릿한 덫 표시. 팀원이 놓은 덫은 푸른빛
 		var mine_trap := not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot
+		if mine_trap or _my_team_trap(p):
+			_trap_set_fx(t, mine_trap)
+		await get_tree().create_timer(0.9, false).timeout   # 모두 같은 시간 기다림 (연출은 나 · 팀원만)
 		if (mine_trap or _my_team_trap(p)) and not _trap_marks.has(t):
 			var mk := Sprite3D.new()
 			mk.texture = BoardWorld.ICONS["trap"]
@@ -2403,10 +2406,54 @@ func _set_trap(p: Dictionary, count := -1) -> void:
 			mk.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 0.03, 0)
 			add_child(mk)
 			_trap_marks[t] = mk
-		Audio.play("snap")
+			mk.modulate.a = 0.0
+			create_tween().tween_property(mk, "modulate:a", 0.75, 0.3)
 		if OS.is_debug_build() and OS.get_environment("BOARD_NET_DEBUG") != "":
 			print("TRAPSET slot %d pick %d/%d tile %d traps %s" % [int(p["slot"]), k + 1, n, t, str(_traps.keys())])
 		await get_tree().create_timer(0.3, false).timeout
+
+
+## 덫 숨기기 연출 (나 · 팀원 화면만): 쇠덫이 내려앉아 모래에 반쯤 묻히고, 턱이 벌어지며 걸쇠가 철컥 → 서서히 모래 속으로
+func _trap_set_fx(t: int, mine: bool) -> void:
+	var pos: Vector3 = world.spaces[t]["pos"]
+	var tr_ := world.bear_trap()
+	var root: Node3D = tr_["root"]
+	root.position = pos + Vector3(0, 1.4, 0)
+	root.scale = Vector3.ONE * 1.5
+	root.rotation.y = randf() * TAU
+	add_child(root)
+	for j in tr_["jaws"]:
+		(j as Node3D).rotation.x = 1.42 if j == tr_["jaws"][1] else -1.42   # 닫힌 채로 내려옴
+	# 떨어지는 동안 칸 둘레에 희미한 고리
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.05
+	tm.outer_radius = 1.15
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(1.0, 0.5, 0.4, 0.0) if mine else Color(0.5, 0.85, 1.0, 0.0)
+	ring.material_override = rm
+	ring.position = pos + Vector3(0, 0.08, 0)
+	add_child(ring)
+	Audio.play("trap_set")
+	var tw := create_tween()
+	tw.tween_property(root, "position:y", pos.y + 0.02, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(rm, "albedo_color:a", 0.7, 0.25)
+	tw.tween_callback(func() -> void:
+		world.bubbles_at(pos + Vector3(0, 0.2, 0), 10, 0.7, true)
+		_shake_camera(0.12, 0.12))
+	# 턱이 천천히 벌어져 걸림 (걸쇠 철컥은 효과음 끝에)
+	tw.tween_property(tr_["jaws"][0], "rotation:x", 0.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(tr_["jaws"][1], "rotation:x", 0.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.25)
+	# 모래 속으로 가라앉으며 사라짐 → 흐릿한 표시만 남음
+	tw.tween_property(root, "position:y", pos.y - 0.25, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(rm, "albedo_color:a", 0.0, 0.4)
+	tw.tween_callback(func() -> void:
+		root.queue_free()
+		ring.queue_free())
 
 
 ## 덫에 걸림: 쇠 이빨이 철컥 → 하트 -1 + 다음 차례 쉼 (쉬는 동안 덫에 물려 있음)
@@ -2844,8 +2891,9 @@ func _cargo(p: Dictionary) -> void:
 	_dialog_open = true
 	await _show_modal(panel)
 	shot_hint = "65a_cargo_pick"
+	if _ctl(p) != "me":
+		_block(panel, p)
 	if _is_remote(p):
-		_block(panel)
 		_dialog_choice = int(await _get_dec(p))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
@@ -3116,8 +3164,9 @@ func _ask_bet(p: Dictionary, coins: int) -> int:
 	_dialog_open = true
 	await _show_modal(panel)
 	shot_hint = "62a_chest_bet"
+	if _ctl(p) != "me":
+		_block(panel, p)
 	if _is_remote(p):
-		_block(panel)
 		st["bet"] = int(await _get_dec(p))
 		refresh.call()
 		await get_tree().create_timer(0.5, false).timeout
@@ -3963,7 +4012,7 @@ func _card_popup(c: Dictionary) -> void:
 			last_slot[0] = slot
 			Audio.play("card_pass", 40), start, target, 1.5).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	await spin_t.finished
-	await get_tree().create_timer(0.12, false).timeout
+	await get_tree().create_timer(0.45, false).timeout   # 멈춘 카드를 잠깐 보여 줌
 	# 3) 뽑힌 카드만 앞으로
 	var pick: TextureRect = cards[chosen]
 	var gather := create_tween().set_parallel(true)
@@ -3971,11 +4020,11 @@ func _card_popup(c: Dictionary) -> void:
 		if k == chosen:
 			continue
 		var cd: TextureRect = cards[k]
-		gather.tween_property(cd, "modulate:a", 0.0, 0.25)
-		gather.tween_property(cd, "scale", cd.scale * 0.8, 0.25)
-	gather.tween_property(pick, "position", center - size * 0.5, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	gather.tween_property(pick, "rotation", 0.0, 0.28)
+		gather.tween_property(cd, "modulate:a", 0.0, 0.5)
+		gather.tween_property(cd, "scale", cd.scale * 0.8, 0.5)
+	gather.tween_property(pick, "position", center - size * 0.5, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	gather.tween_property(pick, "rotation", 0.0, 0.5)
 	gather.tween_property(pick, "modulate", Color.WHITE, 0.22)
 	await gather.finished
 	# 앞면: 양피지 + 제목 · 그림 · 설명
@@ -4066,14 +4115,14 @@ func _card_popup(c: Dictionary) -> void:
 	t2.size = box.size - Vector2(24, 12)
 	box.add_child(t2)
 	# 4) 잠깐 뜸 들였다 천천히 뒤집힘
-	await get_tree().create_timer(0.2, false).timeout
+	await get_tree().create_timer(0.5, false).timeout
 	Audio.play("card_flip")
 	var flip := create_tween()
-	flip.tween_property(pick, "scale:x", 0.05, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	flip.tween_property(pick, "scale:x", 0.05, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	flip.tween_callback(func() -> void:
 		pick.visible = false
 		front.visible = true)
-	flip.tween_property(front, "scale:x", 1.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	flip.tween_property(front, "scale:x", 1.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await flip.finished
 	shot_hint = "42_card_" + id
 	await get_tree().create_timer(1.8, false).timeout
@@ -4626,7 +4675,7 @@ func _open_shop(p: Dictionary) -> void:
 	_shop_p = p
 	if _is_remote(p):
 		# 다른 PC 사람의 쇼핑을 그대로 따라 보여줌
-		_block(_shop_panel)
+		_block(_shop_panel, p)
 		while _shop_open:
 			var d = await _get_dec(p)
 			if String(d) == "close":
@@ -4810,8 +4859,9 @@ func _ask(p: Dictionary, title: String, body: String, options: Array, auto_choic
 		_dialog_buttons.append(btn)
 	_dialog_open = true
 	await _show_modal(panel)
+	if _ctl(p) != "me":
+		_block(panel, p)
 	if _is_remote(p):
-		_block(panel)
 		_dialog_choice = int(await _get_dec(p))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
@@ -4827,16 +4877,43 @@ func _ask(p: Dictionary, title: String, body: String, options: Array, auto_choic
 	return _dialog_choice
 
 
-## 다른 PC 사람이 고르는 창: 보이기만 하고 누를 수 없게
-func _block(panel: Control) -> void:
-	if not is_instance_valid(panel):
+## 다른 사람(다른 PC · CPU)이 고르는 창: 보이기만 하고 누를 수 없게 + 아래에 "○○ 고르는 중…"
+##   버튼에 마우스를 올려도 커지거나 밝아지지 않음
+func _block(panel: Control, who: Dictionary = {}) -> void:
+	if not is_instance_valid(panel) or panel.has_meta("blocked"):
 		return
+	panel.set_meta("blocked", true)
 	var blk := Control.new()
 	blk.mouse_filter = Control.MOUSE_FILTER_STOP
 	blk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.add_child(blk)
 	for b in panel.find_children("*", "BaseButton", true, false):
 		(b as BaseButton).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(b as BaseButton).mouse_default_cursor_shape = Control.CURSOR_ARROW
+	if who.is_empty():
+		return
+	var box: Node = panel.get_child(0) if panel.get_child_count() > 0 else null
+	if not (box is VBoxContainer):
+		return
+	var who_name := String(who["name"]) if bool(who.get("custom_name", false)) else tr(String(who["name"]))
+	var l := HudStyle.label(tr("%s IS CHOOSING") % who_name, 18, Color(HudStyle.BRASS_HI, 0.9), HudStyle.SERIF)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
+	_dots(l)
+
+
+## 글 끝에 … 이 천천히 늘었다 줄었다 (기다리는 중 표시)
+func _dots(l: Label) -> void:
+	var base := l.text
+	var n := [0]
+	var tm := Timer.new()
+	tm.wait_time = 0.4
+	tm.autostart = true
+	l.add_child(tm)
+	tm.timeout.connect(func() -> void:
+		n[0] = (n[0] + 1) % 4
+		l.text = base + ".".repeat(n[0]))
 
 
 ## 열린 창의 버튼 누르기 (튜토리얼 자동 점검용)
@@ -4895,8 +4972,9 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 	_dialog_open = true
 	await _show_modal(panel)
 	shot_hint = "46_pick_player"
+	if _ctl(p) != "me":
+		_block(panel, p)
 	if _is_remote(p):
-		_block(panel)
 		_dialog_choice = int(await _get_dec(p))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
@@ -4921,7 +4999,7 @@ var _pick_block: Array = []   ## 고를 수 없는 칸 (이미 덫을 숨긴 칸
 var _pick_quick := false      ## 연달아 고를 때: 카메라 이동 · 기다림 생략
 
 
-func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: String = "47_pick_tile", secret: bool = false) -> int:
+func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: String = "47_pick_tile", secret: bool = false, others_text: String = "") -> int:
 	_follow = null
 	if not _pick_quick:
 		_move_camera(world.overview, world.overview_zoom * 1.06, 1.0)
@@ -4929,11 +5007,31 @@ func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: Str
 	# secret: 남이 고르는 칸은 보여 주지 않음 (곰덫)
 	var hide := secret and _ctl(p) != "me"
 	var prompt := _outlined_label(text if text != "" else tr("Click the space you want to warp to!"), 34)
-	prompt.visible = not hide
 	prompt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	prompt.position.y = 140
+	if _ctl(p) != "me":
+		# 남(다른 사람 · CPU)이 고르는 중: "○○ 님이 칸을 고르는 중…" (곰덫이면 "곰덫을 설치하는 중…")
+		var who := String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))
+		prompt.queue_free()
+		prompt = HudStyle.label((others_text if others_text != "" else tr("%s IS CHOOSING A SPACE")) % who, 24, Color(HudStyle.BRASS_HI, 0.95), HudStyle.SERIF)
+		prompt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		prompt.position.y = 150
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color(HudStyle.INK, 0.8)
+		pst.border_color = Color(HudStyle.BRASS, 0.5)
+		pst.border_width_top = 1
+		pst.border_width_bottom = 1
+		pst.content_margin_left = 28
+		pst.content_margin_right = 28
+		pst.content_margin_top = 6
+		pst.content_margin_bottom = 8
+		prompt.add_theme_stylebox_override("normal", pst)
+		_dots(prompt)
 	_popup_root.add_child(prompt)
 	if not _pick_marker:
 		var tm := TorusMesh.new()
@@ -6363,8 +6461,9 @@ func _pick_number(p: Dictionary, prompt: String) -> int:
 		row.add_child(b)
 	_dialog_open = true
 	await _show_modal(panel)
+	if _ctl(p) != "me":
+		_block(panel, p)
 	if _is_remote(p):
-		_block(panel)
 		_dialog_choice = int(await _get_dec(p))
 	elif _is_auto(p):
 		await get_tree().create_timer(1.0, false).timeout

@@ -21,7 +21,7 @@ They were mixed and edited with `tools/build_audio.py` and `tools/make_sfx_v2.py
 | ship_theme.ogg | Evil Incoming |
 | kraken_wake.ogg | Epic Boss Battle (first 26 s, filter sweep) |
 | mg_hall.ogg | Lucky Break |
-| mg_intro.ogg | Busybody |
+| mg_intro.ogg | Aquatic City Vanished (slowed, low-passed, echo — calmer variant for the minigame intro) |
 | mg_a.ogg | Going Bananas |
 | mg_c.ogg | Wakka Wakka |
 | mg_d.ogg | Gotta Keep On Movin |
@@ -38,3 +38,4 @@ They were mixed and edited with `tools/build_audio.py` and `tools/make_sfx_v2.py
 | mg_clam_snatch.ogg | Neptunian Princess |
 
 The `wind.wav` ambience is synthesized by `tools/make_ship_sfx.py`.
+The `trap_set.wav` bear-trap sound is synthesized by `tools/sfx/trap_set.py`.

@@ -141,6 +141,8 @@ var _join_btn: Button
 var _cz_pawn
 var _cz_color_name: Label
 var _cz_name: LineEdit
+var _ime_pending := ""     ## 한글 입력 중 아직 확정 안 된 글자 (포커스를 잃을 때 버려지는 걸 막음)
+var _cz_slot := -1         ## 꾸미는 자리 (-1 = 내 말 · 방장은 CPU 자리도 꾸밀 수 있음)
 var _cz_swatches: Array[Button] = []
 var _cz_tab := 0
 var _cz_tab_buttons: Array[Button] = []
@@ -670,10 +672,14 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 				v.add_child(cz)
 		"cpu_view":
 			name_l.text = tr("CPU %d") % cpu_no
+			if GameState.nick(i) != "":
+				name_l.text = GameState.nick(i)
 			name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			sub_l.text = tr(["Easy", "Normal", "Hard"][clampi(int(p.get("level", 1)), 0, 2)])
 		"cpu":
 			name_l.text = tr("CPU %d") % cpu_no
+			if GameState.nick(i) != "":
+				name_l.text = GameState.nick(i)
 			name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			sub_l.text = "Computer player"
 			var lv := _make_segmented(["Easy", "Normal", "Hard"], int(p.get("level", 1)), func(lvl: int) -> void: _lobby_set_level(i, lvl))
@@ -683,6 +689,9 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 				b.custom_minimum_size = Vector2(0, 48)
 				b.add_theme_font_size_override("font_size", 16)
 			v.add_child(lv)
+			var czc := _make_slot_button("CUSTOMIZE")
+			czc.pressed.connect(_lobby_customize_cpu.bind(i))
+			v.add_child(czc)
 			var rm := _make_slot_button("REMOVE")
 			rm.pressed.connect(_lobby_remove.bind(i))
 			rm.set_meta("tut", "remove_%d" % i)
@@ -720,6 +729,17 @@ func _make_slot_button(text: String) -> Button:
 
 
 func _lobby_customize() -> void:
+	_cz_slot = -1
+	_cz_tab = 0
+	_refresh_customize()
+	_show_page("customize")
+
+
+## 방장(혼자 할 때 포함)만: CPU 말 꾸미기 · 이름 붙이기 (같은 꾸미기 화면을 그 자리로 엶)
+func _lobby_customize_cpu(i: int) -> void:
+	if Net.is_guest():
+		return
+	_cz_slot = i
 	_cz_tab = 0
 	_refresh_customize()
 	_show_page("customize")
@@ -1248,6 +1268,7 @@ func _build_customize_page(parent: Control) -> Control:
 	_cz_name.text_changed.connect(_on_name_changed)
 	_cz_name.text_submitted.connect(func(_t: String) -> void: _cz_name.release_focus())
 	_cz_name.focus_exited.connect(_on_name_done)
+	_cz_name.gui_input.connect(func(_e: InputEvent) -> void: _track_ime.call_deferred())
 	cv.add_child(_cz_name)
 	var name_hint := Label.new()
 	name_hint.text = "Click to change your name"
@@ -1445,8 +1466,13 @@ func _select_cz_tab(i: int) -> void:
 
 
 ## 이름 고치는 중: 바로 내 자리에 반영
+## 지금 꾸미는 자리
+func _czs() -> int:
+	return GameState.my_slot if _cz_slot < 0 or GameState.players[_cz_slot].is_empty() else _cz_slot
+
+
 func _on_name_changed(t: String) -> void:
-	var me := GameState.my_slot
+	var me := _czs()
 	var n := GameState.clean_nick(t)
 	if n == "":
 		GameState.players[me].erase("nick")
@@ -1454,8 +1480,28 @@ func _on_name_changed(t: String) -> void:
 		GameState.players[me]["nick"] = n
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_IME_UPDATE:
+		_track_ime()
+
+
+## 한글 조합 중인 글자를 기억해 둠 (입력창 밖을 누르면 조합 중 글자가 사라지는 문제)
+func _track_ime() -> void:
+	if _cz_name and _cz_name.has_focus():
+		_ime_pending = DisplayServer.ime_get_text()
+
+
 ## 이름 다 고침: 저장 + 방이면 다른 사람에게도
 func _on_name_done() -> void:
+	# 조합 중이던 마지막 글자가 확정되지 않고 버려졌으면 붙여 줌
+	if _ime_pending != "" and not _cz_name.text.ends_with(_ime_pending):
+		_cz_name.text = GameState.clean_nick(_cz_name.text + _ime_pending)
+	_ime_pending = ""
+	_on_name_changed(_cz_name.text)
+	if _czs() != GameState.my_slot:      # CPU 이름: 내 설정에는 저장 안 함, 방 사람들에게만 알림
+		_net_profile_changed()
+		_refresh_lobby()
+		return
 	Settings.nickname = GameState.nick(GameState.my_slot)
 	Settings.save_settings()
 	if not GameState.my_profile.is_empty() and Net.is_guest():
@@ -1465,7 +1511,7 @@ func _on_name_done() -> void:
 
 
 func _refresh_customize() -> void:
-	var me := GameState.my_slot
+	var me := _czs()
 	if _cz_name and not _cz_name.has_focus():
 		_cz_name.text = GameState.nick(me)
 	var mine := int(GameState.players[me].get("color", 0))
@@ -1503,7 +1549,7 @@ func _refresh_customize() -> void:
 
 
 func _on_swatch_pressed(ci: int) -> void:
-	GameState.players[GameState.my_slot]["color"] = ci  # 다른 사람과 같은 색이어도 괜찮아요
+	GameState.players[_czs()]["color"] = ci  # 다른 사람과 같은 색이어도 괜찮아요
 	_refresh_customize()
 	_net_profile_changed()
 	_bg.burst_bubbles(_cz_swatches[ci].get_global_rect().get_center(), 8)
@@ -1511,16 +1557,16 @@ func _on_swatch_pressed(ci: int) -> void:
 
 func _on_item_pressed(cat: String, item_id: String) -> void:
 	Audio.play("equip")
-	GameState.equip(GameState.my_slot, cat, item_id)
+	GameState.equip(_czs(), cat, item_id)
 	_refresh_customize()
 	_net_profile_changed()
 	_bg.burst_bubbles(get_global_mouse_position(), 8)
 
 
 func _on_item_remove(cat: String) -> void:
-	if String(GameState.equipped(GameState.my_slot, cat)) != "":
+	if String(GameState.equipped(_czs(), cat)) != "":
 		Audio.play("unequip")
-	GameState.unequip(GameState.my_slot, cat)
+	GameState.unequip(_czs(), cat)
 	_refresh_customize()
 	_net_profile_changed()
 

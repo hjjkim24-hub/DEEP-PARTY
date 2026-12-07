@@ -189,6 +189,7 @@ func hurt(from_hp: int, to_hp: int) -> void:
 # ───────── 배치 ─────────
 ## 왼쪽 열 기준 좌표를 넣으면, 오른쪽 열이면 좌우를 뒤집음
 func _place(c: Control, x: float, y: float, w: float, h: float) -> void:
+	c.custom_minimum_size = Vector2(w, h)    # 최소 크기가 남아 있으면 오른쪽 열에서 옆 글자와 겹침
 	c.size = Vector2(w, h)
 	c.position = Vector2(size.x - x - w if right else x, y)
 
@@ -233,11 +234,11 @@ func _layout() -> void:
 		else:
 			_place(_troph, x, 42, 24, 24)
 			_trophs.add_theme_font_size_override("font_size", 21)
-			_place(_trophs, x + 28, 39, 40, 28)
+			_place(_trophs, x + 28, 39, _text_w(_trophs) + 4, 28)
 			x += 70.0
 		_place(_coin, x, 42, 24, 24)
 		_coins.add_theme_font_size_override("font_size", 21)
-		_place(_coins, x + 28, 39, 50, 28)
+		_place(_coins, x + 28, 39, _text_w(_coins) + 4, 28)
 		_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
 		var bx := EXP_W - 12.0 - 3 * SLOT - 2 * 6.0
 		for k in _items.size():
@@ -251,15 +252,19 @@ func _layout() -> void:
 		# 한 줄: [얼굴] 이름 · 하트 · 동전 · (가진 아이템만)
 		_name.add_theme_font_size_override("font_size", 15)
 		var nw := minf(_text_w(_name), 110.0)
-		var w := 5.0 + 32.0 + 8.0 + nw + 12.0
-		var hw := 3 * 17.0 if surv else 18.0 + 4.0 + 22.0
-		w += hw + 12.0
+		_trophs.add_theme_font_size_override("font_size", 16)
+		var tw := _text_w(_trophs)
+		var w := 5.0 + 32.0 + 8.0 + nw + 10.0
+		var hw := 3 * 17.0 - 1.0 if surv else 18.0 + 4.0 + tw
+		w += hw + 10.0
 		_coins.add_theme_font_size_override("font_size", 16)
-		var cw := 17.0 + 5.0 + maxf(_text_w(_coins), 14.0)
-		w += cw + 10.0
+		var ctw := _text_w(_coins)
+		var cw := 17.0 + 5.0 + ctw
+		w += cw
 		var owned := mini(items.size(), _items.size())
 		if owned > 0:
-			w += owned * (SLOT_F + 4.0) + 4.0
+			w += 10.0 + owned * (SLOT_F + 4.0) - 4.0
+		w += 9.0     # 오른쪽 끝 여백 (왼쪽 얼굴 여백과 비슷하게)
 		size = Vector2(w, FOLD_H)
 		custom_minimum_size = size
 		_face_rect = _rect(5, 5, 32, 32)
@@ -269,7 +274,7 @@ func _layout() -> void:
 		_face.position = Vector2(-3, -1)
 		var x := 45.0
 		_place(_name, x, 9, nw + 2, 24)
-		x += nw + 12.0
+		x += nw + 10.0
 		_ord.visible = false
 		_fx.visible = false
 		for k in _hearts.size():
@@ -277,10 +282,10 @@ func _layout() -> void:
 		if not surv:
 			_place(_troph, x, 12, 18, 18)
 			_trophs.add_theme_font_size_override("font_size", 16)
-			_place(_trophs, x + 22, 10, 22, 22)
-		x += hw + 12.0
+			_place(_trophs, x + 22, 10, tw + 2, 22)
+		x += hw + 10.0
 		_place(_coin, x, 12, 17, 17)
-		_place(_coins, x + 22, 10, cw, 22)
+		_place(_coins, x + 22, 10, ctw + 2, 22)
 		_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
 		_trophs.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
 		x += cw + 10.0
