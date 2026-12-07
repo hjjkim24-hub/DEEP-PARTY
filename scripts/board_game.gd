@@ -382,7 +382,7 @@ const KRAKEN_CARDS := {
 	"surge": {"title": "SHOP PANIC", "art": preload("res://textures/ui/kraken/art_surge.png"),
 		"text": "Frightened merchants double the prices at EVERY shop for 3 rounds."},
 	"ship": {"title": "THE KRAKEN'S SHIP", "art": preload("res://textures/ui/kraken/art_ship.png"),
-		"text": "Portals open beneath every player, dropping them onto the kraken's flying ship for 5 rounds."},
+		"text": "Portals open beneath every player, dropping them onto the kraken's flying ship for 4 rounds."},
 }
 const KRAKEN_CARD_BACK := preload("res://textures/ui/kraken/back_board.png")   ## tools/make_card_back.py
 const KCARD_NEON := Color(0.45, 1.0, 0.32)

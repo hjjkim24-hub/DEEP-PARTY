@@ -589,7 +589,7 @@ const KO := {
 	"THE KRAKEN!": "크라켄이다!",
 	"It takes your bet and bites you.": "건 동전을 빼앗기고 하트를 잃습니다.",
 	"THE KRAKEN'S SHIP": "크라켄의 배",
-	"Portals open beneath every player, dropping them onto the kraken's flying ship for 5 rounds.": "모든 플레이어의 발밑에 포탈이 열려 5라운드 동안 하늘을 나는 크라켄의 배로 떨어집니다.",
+	"Portals open beneath every player, dropping them onto the kraken's flying ship for 4 rounds.": "모든 플레이어의 발밑에 포탈이 열려 4라운드 동안 하늘을 나는 크라켄의 배로 떨어집니다.",
 	"Back to the island after %d rounds.": "%d 라운드 뒤 섬으로 돌아갑니다.",
 	"BACK TO THE ISLAND": "섬으로 귀환",
 	"Kraken's ship: back to the island after this round": "크라켄의 배: 이번 라운드가 끝나면 섬으로",

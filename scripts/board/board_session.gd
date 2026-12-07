@@ -2292,7 +2292,15 @@ func _harpoon(p: Dictionary, thrown: bool = false) -> void:
 
 # ── 곰덫 카드 ─────────────────────────────────────────────
 var _traps := {}        ## 칸 → 놓은 사람 slot (놓은 사람은 걸리지 않음)
-var _trap_marks := {}   ## 칸 → 표시 (덫을 놓은 사람의 화면에만)
+var _trap_marks := {}   ## 칸 → 표시 (덫을 놓은 사람 · 2:2 면 그 팀원의 화면에만)
+
+
+## 2:2: 내 팀원(사람이든 CPU 든)이 놓은 덫이면 나도 봄
+func _my_team_trap(owner: Dictionary) -> bool:
+	if not _team_mode():
+		return false
+	var me := _my_pawn()
+	return not me.is_empty() and me != owner and String(me.get("team", "")) != "" and me["team"] == owner["team"]
 
 
 func _set_trap(p: Dictionary, count := -1) -> void:
@@ -2326,12 +2334,13 @@ func _set_trap(p: Dictionary, count := -1) -> void:
 		if t < 0:
 			continue
 		_traps[t] = int(p["slot"])
-		# 덫 놓은 사람 화면에만 흐릿한 덫 표시
-		if not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot and not _trap_marks.has(t):
+		# 덫 놓은 사람 (2:2 면 같은 팀도) 화면에만 흐릿한 덫 표시. 팀원이 놓은 덫은 푸른빛
+		var mine_trap := not bool(p["cpu"]) and int(p["slot"]) == GameState.my_slot
+		if (mine_trap or _my_team_trap(p)) and not _trap_marks.has(t):
 			var mk := Sprite3D.new()
 			mk.texture = BoardWorld.ICONS["trap"]
 			mk.pixel_size = 0.006
-			mk.modulate = Color(1.0, 0.55, 0.45, 0.75)
+			mk.modulate = Color(1.0, 0.55, 0.45, 0.75) if mine_trap else Color(0.5, 0.85, 1.0, 0.75)
 			mk.axis = Vector3.AXIS_Y
 			mk.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 0.03, 0)
 			add_child(mk)

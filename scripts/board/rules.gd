@@ -7,7 +7,7 @@ extends RefCounted
 const START_COINS := 10
 const TROPHIES_TO_WIN := 5
 const CPU_TURN_SPEED := 1.6        ## 혼자 하는 판에서 CPU 차례 연출 빠르기 (사람 차례 · 미니게임 · 경매는 그대로)
-const ROUND_LIMIT := 30            ## 이때까지 아무도 못 모으면 트로피 → 동전 순으로 우승
+const ROUND_LIMIT := 20            ## 이때까지 아무도 못 모으면 트로피 → 동전 순으로 우승
 
 const START_BONUS := 3             ## START 광장을 지나가거나 멈추면
 
@@ -45,19 +45,19 @@ const HEARTS_MAX := 3               ## 최대 체력 3 (물약으로도 3 을 �
 ##   barrage: 많은 칸을 붉게 표시 → 다음 라운드 끝에 내려침
 ##   spines : 적은 칸을 2 라운드 동안 독가시 칸으로 (멈추면 하트 -1, 상점 · 포털 등도 바뀔 수 있음)
 ##   surge  : 3 라운드 동안 상점 가격 2 배
-##   ship   : 모두의 발밑에 포탈이 열려 하늘을 나는 '크라켄의 배'로 5 라운드 (배에선 크라켄 공격 없음).
+##   ship   : 모두의 발밑에 포탈이 열려 하늘을 나는 '크라켄의 배'로 4 라운드 (배에선 크라켄 공격 없음).
 ##            섬으로 돌아온 뒤부터 다음 크라켄 차례까지 다시 셈
 const EEL_RANGE := 2                ## 전기뱀장어 칸: 앞뒤로 이만큼(내 칸 포함 모두 5칸) 감전
 const TRAP_SKIP := 1                ## 곰덫에 걸리면 쉬는 차례 수
 const TRAP_COUNT := 3               ## 곰덫 카드 한 장으로 숨기는 덫 개수
 const KRAKEN_ATTACK_EVERY := 3     ## 3 라운드마다 크라켄 차례 (초반)
-## 크라켄이 점점 사나워짐: 이 라운드부터 차례 간격이 [2, 1] 라운드로 줄어듦
-const KRAKEN_RAGE_ROUNDS := [10, 20]
-const KRAKEN_SHIP_LAST_ROUND := 18  ## 이 라운드 뒤로는 '크라켄의 배' 가 안 나옴 (후반엔 섬에서 버텨야)
+## 크라켄이 점점 사나워짐: 이 라운드부터 차례 간격이 [2, 1] 라운드로 줄어듦 (20 라운드 판 기준)
+const KRAKEN_RAGE_ROUNDS := [8, 15]
+const KRAKEN_SHIP_LAST_ROUND := 12  ## 이 라운드 뒤로는 '크라켄의 배' 가 안 나옴 (후반엔 섬에서 버텨야)
 ## 처음 몇 라운드는 크라켄이 잠들어 있음: 모두 주사위를 이만큼 굴린 뒤(그 라운드 끝) 깨어나 바로 첫 차례
 const KRAKEN_WAKE_ROUND := 2
 const KRAKEN_ACTIONS := ["barrage", "spines", "surge", "ship"]
-const SHIP_ROUNDS := 5              ## ship: 배 위에서 보내는 라운드 수 (모두 같은 칸에 떨어져 첫 주사위 때 방향을 고름)
+const SHIP_ROUNDS := 4              ## ship: 배 위에서 보내는 라운드 수 (모두 같은 칸에 떨어져 첫 주사위 때 방향을 고름)
 const KRAKEN_CHEST_WIN := 0.5       ## 크라켄의 보물상자 룰렛: 보물상자가 나올 확률
 const CARGO_COINS_BIG := 8         ## 화물칸: 큰 동전 주머니
 const CARGO_COINS_SMALL := 3       ## 화물칸: 작은 동전 주머니
@@ -152,7 +152,7 @@ static func random_card(rng: RandomNumberGenerator, survival: bool = false) -> D
 	return deck[0]
 
 
-## r 라운드 기준 크라켄 차례 간격 (10 라운드부터 2, 20 라운드부터 1)
+## r 라운드 기준 크라켄 차례 간격 (8 라운드부터 2, 15 라운드부터 1)
 static func kraken_every(r: int) -> int:
 	if r >= int(KRAKEN_RAGE_ROUNDS[1]):
 		return 1
