@@ -32,11 +32,13 @@ varying float vcup;                  // 빨판 안쪽(0) ~ 테두리(1)
 float theta(float u) {
 	return pitch + curl * segs * (0.4 * u + 0.5 * u * u) + wave * sin(wtime * 5.0 - u * segs * 0.7) * u
 		+ hook * smoothstep(hook_at, hook_at + 0.22, u) - tipback * smoothstep(0.6, 1.0, u)
-		+ wiggle * sin(wig_t - u * 9.0) * (0.25 + u);
+		+ wiggle * (sin(wig_t - u * 9.0) * (0.25 + u) + 0.45 * sin(wig_t * 1.63 - u * 17.0 + 1.3) * u * u);
 }
 
+// 문어 다리 굵기: 뿌리가 두툼하고 끝으로 급히 가늘어짐 + 근육이 꿈틀하며 부풀었다 줄었다
 float rad_at(float u) {
-	return radius * mix(1.0, tip, pow(u, 0.85));
+	float base = radius * mix(1.0, tip, pow(u, 0.7));
+	return base * (1.0 + wiggle * 0.16 * sin(wig_t * 1.3 - u * 13.0) * smoothstep(0.0, 0.3, u));
 }
 
 void vertex() {
@@ -67,7 +69,10 @@ void vertex() {
 	vec3 Nn = vec3(0.0, -sin(th), cos(th));
 	vec3 B = vec3(1.0, 0.0, 0.0);
 	float r = rad_at(u);
-	vec3 center = vec3(sin(u * 3.0 + wtime * 0.7) * sway * u * arm_len * 0.1, c.y, c.x);
+	// 옆으로도 뱀처럼 꿈틀 (위아래 물결과 엇박자)
+	float lat = sin(u * 3.0 + wtime * 0.7) * sway * u * arm_len * 0.1
+		+ wiggle * arm_len * 0.035 * sin(wig_t * 0.83 - u * 7.0 + 0.6) * u;
+	vec3 center = vec3(lat, c.y, c.x);
 	vec2 rr;
 	if (vsuck > 0.5) {
 		// 빨판 컵: 로컬 y = 피부 바깥쪽, z = 촉수 길이 방향
@@ -109,16 +114,16 @@ void fragment() {
 	if (vsuck > 0.5) {
 		// 빨판: 크림빛 도는 두툼한 테 + 분홍빛 그늘진 안쪽 컵
 		float rim = smoothstep(0.55, 0.85, vcup);
-		vec3 pale = vec3(0.74, 0.56, 0.48);
-		vec3 cup = mix(vec3(0.28, 0.12, 0.1), vec3(0.58, 0.36, 0.32), smoothstep(0.1, 0.6, vcup));
+		vec3 pale = vec3(0.46, 0.3, 0.27);        // 빨판 테: 살갗보다 조금 밝은 탁한 살빛 (크림빛 도넛처럼 보이지 않게)
+		vec3 cup = mix(vec3(0.1, 0.03, 0.03), vec3(0.3, 0.15, 0.13), smoothstep(0.1, 0.6, vcup));
 		alb = mix(cup, pale, rim);
 		emi = emi * mix(0.3, 0.6, rim) * (1.0 - min(aura, 1.0) * 0.8);   // 빨판은 오라로 물들지 않게
 		al = mix(0.96, 0.9, rim);
 	}
 	ALBEDO = alb;
 	EMISSION = emi;
-	ROUGHNESS = 0.3 + 0.1 * kn(q * 14.0) + (0.25 - rimlit * 0.6) * vsuck;
-	SPECULAR = spec;
+	ROUGHNESS = 0.18 + 0.1 * kn(q * 14.0) + (0.25 - rimlit * 0.6) * vsuck;   // 젖어 번들거리는 살갗
+	SPECULAR = 0.55;
 	RIM = rimlit;
 	RIM_TINT = 0.7;
 }

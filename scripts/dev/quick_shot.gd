@@ -52,6 +52,9 @@ func _mg_close(id: String) -> void:
 
 
 func _mg_shot(id: String, intro_only: bool) -> void:
+	if OS.get_environment("QS_LANG") != "":
+		Settings.language = OS.get_environment("QS_LANG")
+		Settings.apply_language()
 	var Reg := load("res://scripts/minigames/registry.gd")
 	var cols := [Color("ff7a6b"), Color("6bd4ff"), Color("ffd36b"), Color("9dff6b")]
 	var ps: Array = []

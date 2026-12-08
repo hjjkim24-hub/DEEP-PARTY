@@ -2253,7 +2253,7 @@ func cannon_fire(tile: int, target: Vector3) -> void:
 	add_child(ball)
 	var a := mp - global_transform.origin
 	var b := target - global_transform.origin
-	var fly := clampf(dist / 26.0, 0.55, 1.4)
+	var fly := clampf(dist / 20.0, 0.85, 1.5)     # 맞는 쪽 컷이 들어갈 시간
 	var apex := 1.5 + dist * 0.18
 	cannon_fired.emit(fly)
 	Audio.play("whoosh")

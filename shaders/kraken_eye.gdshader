@@ -29,14 +29,15 @@ void fragment() {
 	// 홍채: 금빛~구릿빛, 방사형 섬유 + 얼룩
 	float fib = n2(vec2(ang * 30.0, r * 4.0)) * 0.6 + n2(vec2(ang * 80.0, r * 9.0)) * 0.4;
 	float blot = n2(p * 9.0);
-	vec3 iris = mix(vec3(0.55, 0.36, 0.06), vec3(0.92, 0.74, 0.22), fib);
+	vec3 iris = mix(vec3(0.5, 0.18, 0.03), vec3(0.95, 0.62, 0.12), fib);
 	iris = mix(iris, vec3(0.35, 0.42, 0.08), smoothstep(0.55, 0.8, blot) * 0.6);
 	iris *= 1.0 - ring * 0.65;
 	iris *= mix(1.0, 0.25, smoothstep(0.78, 0.98, r));           // 가장자리로 어두워짐
-	vec3 sclera = vec3(0.1, 0.13, 0.07);
+	vec3 sclera = vec3(0.12, 0.03, 0.02);
 	vec3 col = mix(sclera, iris, front);
 	col = mix(col, vec3(0.008, 0.01, 0.008), pupil * front);
 	ALBEDO = col;
+	EMISSION = iris * front * (1.0 - pupil) * 0.35 * smoothstep(0.95, 0.4, r);   // 어둠 속에서 번뜩이는 눈
 	ROUGHNESS = 0.05;
 	SPECULAR = 0.7;
 	CLEARCOAT = 1.0;

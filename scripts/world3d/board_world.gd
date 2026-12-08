@@ -1663,16 +1663,16 @@ func _kraken_lair(at: Vector2) -> void:
 	kraken_root.add_child(body)
 	kraken_body_mat = bm
 	# 공격 카드처럼 몸을 감싼 초록 오라: 가장자리 빛 + 몸 둘레로 부푼 빛 껍질 두 겹 (안쪽 진하게, 바깥 넓고 은은하게)
-	bm.set_shader_parameter("aura", 0.7)
+	bm.set_shader_parameter("aura", 0.3)
 	var inner := ShaderMaterial.new()
 	inner.shader = KrakenAuraShader
 	inner.set_shader_parameter("grow", 0.05)
-	inner.set_shader_parameter("strength", 1.3)
+	inner.set_shader_parameter("strength", 0.7)
 	inner.set_shader_parameter("power", 0.6)
 	var outer := ShaderMaterial.new()
 	outer.shader = KrakenAuraShader
 	outer.set_shader_parameter("grow", 0.42)
-	outer.set_shader_parameter("strength", 0.75)
+	outer.set_shader_parameter("strength", 0.32)
 	outer.set_shader_parameter("power", 0.9)
 	outer.set_shader_parameter("speed", 1.2)
 	inner.set_shader_parameter("eye_mask", 1.0)
@@ -1701,6 +1701,15 @@ func _kraken_lair(at: Vector2) -> void:
 		eye.rings = 24
 		var e := _mi(eye, em, Vector3(sd * 1.57, 0.74, 1.3), Basis(Vector3.UP, sd * 0.72), kraken_root)
 		kraken_eyes.append(e)
+		# 눈꺼풀: 몸과 같은 살갗의 반구가 눈 위쪽 절반을 덮고 코 쪽으로 기울어 → 노려보는 눈매
+		var lid := SphereMesh.new()
+		lid.radius = 0.41
+		lid.height = 0.41
+		lid.is_hemisphere = true
+		lid.radial_segments = 40
+		lid.rings = 12
+		var lb := Basis(Vector3.UP, sd * 0.72) * Basis(Vector3.BACK, -sd * 0.42) * Basis(Vector3.RIGHT, -0.38)
+		_mi(lid, bm, Vector3(sd * 1.57, 0.76, 1.3), lb, kraken_root)
 	var gl := OmniLight3D.new()
 	gl.light_color = Color(1.0, 0.62, 0.3)
 	gl.light_energy = 0.0
@@ -1726,7 +1735,7 @@ func _halo_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform vec3 col : source_color = vec3(0.45, 1.0, 0.32);
+uniform vec3 col : source_color = vec3(0.22, 0.45, 0.16);   // 탁한 독빛 (예전 형광 초록은 장난감 같았음)
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0, 0, 0), vec4(0, length(MODEL_MATRIX[1].xyz), 0, 0), vec4(0, 0, length(MODEL_MATRIX[2].xyz), 0), vec4(0, 0, 0, 1));
@@ -2140,7 +2149,7 @@ func _impact_ring(p: Vector3) -> void:
 ## 판을 움켜쥔 촉수들: 판 바깥 깊은 곳에서 솟아 테두리를 넘어와 판 가장자리를 꽉 누름.
 ## 모양(크기 1 기준): 길이 44, 굵기 4.4, 뿌리는 테두리 10.3 바깥 · 6.9 아래, 끝은 판 안쪽 10 까지 착 붙음
 const GRIP_LEN := 44.0
-const GRIP_R := 4.4
+const GRIP_R := 6.0      ## 굵게 (2026-12-08: 4.4 → 6.0)
 const GRIP_OUT := 10.3
 const GRIP_DEPTH := 6.9
 const GRIP_POSE := {"pitch": -0.15, "curl": 0.0, "hook": 2.6, "tipback": 0.9}
@@ -2206,12 +2215,12 @@ func _kraken_coils() -> void:
 		var sz: float = defs[k][2]
 		var dir := Vector3(dir2.x, 0, dir2.y)
 		# 작은 판에선 촉수를 더 가늘게 (굵으면 위에서 볼 때 소시지처럼 뭉툭해 보임)
-		var thin := 1.0 if (surface or half_w >= 50.0) else 0.66
+		var thin := 1.0 if (surface or half_w >= 50.0) else 0.92
 		var tn := make_tentacle(1, GRIP_R * sz * thin, GRIP_LEN * sz, dir)
 		var m: ShaderMaterial = tn["mat"]
 		m.set_shader_parameter("pattern_scale", 0.4 / (sz * thin))
-		m.set_shader_parameter("aura", 1.6)
-		m.set_shader_parameter("tip", 0.13)
+		m.set_shader_parameter("aura", 0.6)
+		m.set_shader_parameter("tip", 0.09)
 		m.set_shader_parameter("hook_at", 0.32)
 		var root: Node3D = tn["root"]
 		var at := edge - dir2 * GRIP_OUT * sz
@@ -2246,9 +2255,9 @@ func _pose_coil(c: Dictionary, t: float) -> void:
 	var w: float = c.get("w", 0.0)
 	# 깨어난 뒤에도 움켜쥔 채로 계속 흐물흐물 (끝은 판에 붙인 채 몸통만 물결)
 	var idle: float = c.get("idle", 0.0)
-	m.set_shader_parameter("wiggle", 0.42 * w + 0.11 * idle)
-	m.set_shader_parameter("wig_t", t * (4.2 * w + 1.6 * (1.0 - w)) + ph * 2.0)
-	m.set_shader_parameter("sway", 1.4 * w + 0.4 * idle)
+	m.set_shader_parameter("wiggle", 0.5 * w + 0.2 * idle)
+	m.set_shader_parameter("wig_t", t * (4.2 * w + 1.9 * (1.0 - w)) + ph * 2.0)
+	m.set_shader_parameter("sway", 1.4 * w + 0.6 * idle)
 	if idle > 0.0:
 		m.set_shader_parameter("pitch", lerpf(sin(t * 0.6 + ph) * 0.12, GRIP_POSE["pitch"], g) + idle * sin(t * 0.85 + ph * 1.3) * 0.05)
 	if w > 0.0:

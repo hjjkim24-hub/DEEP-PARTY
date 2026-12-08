@@ -5,6 +5,7 @@ extends Control
 ##   모두 준비되면 run() 이 끝나요.
 
 const Minigames := preload("res://scripts/minigames/registry.gd")
+const Rules := preload("res://scripts/board/rules.gd")
 const BgShader := preload("res://shaders/mg_intro_bg.gdshader")
 const PirateFonts := preload("res://scripts/ui/pirate_fonts.gd")
 const ARENA := Vector2(1920, 1080)
@@ -171,6 +172,60 @@ func _ink(text: String, size_: int, col: Color = INK, is_title: bool = false) ->
 	return PirateFonts.ink(l, col, is_title)
 
 
+## 설명서 판: 찢어진 양피지 대신 반듯한 종이 (크림빛 바탕 + 짙은 갈색 테 + 안쪽 놋쇠 선)
+func _paper_box(m: Vector4) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color(0.93, 0.89, 0.8, 0.97)
+	b.border_color = Color(0.32, 0.2, 0.09)
+	b.set_border_width_all(2)
+	b.set_corner_radius_all(3)
+	b.content_margin_left = m.x
+	b.content_margin_top = m.y
+	b.content_margin_right = m.z
+	b.content_margin_bottom = m.w
+	b.shadow_color = Color(0, 0, 0, 0.45)
+	b.shadow_size = 12
+	b.shadow_offset = Vector2(0, 4)
+	return b
+
+
+## 설명서 머리글: 짙은 붉은 명조 + 아래 가는 선
+func _paper_title(text: String) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := HudStyle.label(text, 30, Color(0.5, 0.12, 0.07), HudStyle.SERIF)
+	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	v.add_child(t)
+	var ln := ColorRect.new()
+	ln.color = Color(0.5, 0.33, 0.12, 0.5)
+	ln.custom_minimum_size = Vector2(0, 1)
+	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(ln)
+	return v
+
+
+## 문단을 문장 단위로 (. ! ? 다음 칸에서 끊음, 괄호 안은 안 끊음)
+static func _sentences(t: String) -> Array:
+	var out := []
+	var cur := ""
+	var depth := 0
+	for i in t.length():
+		var ch := t[i]
+		cur += ch
+		if ch == "(":
+			depth += 1
+		elif ch == ")":
+			depth = maxi(0, depth - 1)
+		elif depth == 0 and (ch == "." or ch == "!" or ch == "?") and (i + 1 >= t.length() or t[i + 1] == " "):
+			if cur.strip_edges() != "":
+				out.append(cur.strip_edges())
+			cur = ""
+	if cur.strip_edges() != "":
+		out.append(cur.strip_edges())
+	return out
+
+
 ## 늘려도 가장자리가 그대로인 그림 판 (양피지 · 액자 · 리본)
 func _tex_box(tex: Texture2D, margin: Vector4, content: Vector4) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
@@ -198,16 +253,24 @@ func _box(bg: Color, border: Color, bw: int, radius: int) -> StyleBoxFlat:
 
 func _build() -> void:
 	# 위: MINIGAME! 리본 + 제목 + 목표
-	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", _tex_box(T_RIBBON, Vector4(60, 20, 60, 20), Vector4(70, 8, 70, 14)))
-	var pl := _ink("MINIGAME!", 32, CREAM, true)
-	pl.add_theme_color_override("font_shadow_color", Color(0.2, 0.02, 0.0, 0.7))
-	pl.add_theme_constant_override("shadow_offset_y", 2)
-	pill.add_child(pl)
-	_arena.add_child(pill)
-	pill.position = Vector2(ARENA.x * 0.5 - 170, 26)
-	pill.size = Vector2(340, 0)
+	# 머리글: 명조 "미 니 게 임" + 양옆 가는 놋쇠 선 (예전 붉은 리본 대신)
+	var pl := HudStyle.label(tr("MINIGAME"), 22, HudStyle.BRASS_HI, HudStyle.SERIF)
+	var plf := FontVariation.new()
+	plf.base_font = HudStyle.SERIF
+	plf.spacing_glyph = 8
+	pl.add_theme_font_override("font", plf)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pl.position = Vector2(0, 40)
+	pl.size = Vector2(ARENA.x, 30)
+	_arena.add_child(pl)
+	var plr := Control.new()
+	plr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plr.position = Vector2(ARENA.x * 0.5 - 260, 52)
+	plr.size = Vector2(520, 8)
+	plr.draw.connect(func() -> void:
+		plr.draw_line(Vector2(0, 4), Vector2(170, 4), Color(HudStyle.BRASS, 0.7), 1.0)
+		plr.draw_line(Vector2(350, 4), Vector2(520, 4), Color(HudStyle.BRASS, 0.7), 1.0))
+	_arena.add_child(plr)
 	var title := _label(_info.title, 92, GOLD, 22)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.position = Vector2(0, 86)
@@ -295,9 +358,8 @@ func _build() -> void:
 	side.size = Vector2(650, 585)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_arena.add_child(side)
-	var parch := _tex_box(T_PARCH, Vector4(90, 90, 90, 90), Vector4(60, 44, 66, 40))
 	var how := PanelContainer.new()
-	how.add_theme_stylebox_override("panel", parch)
+	how.add_theme_stylebox_override("panel", _paper_box(Vector4(40, 30, 40, 30)))
 	how.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(how)
 	var how_in := how   # 나침반 · 글씨 모두 양피지 안쪽에 바로 (글 길이에 맞춰 양피지가 늘어남)
@@ -306,7 +368,7 @@ func _build() -> void:
 	comp.texture = T_COMPASS
 	comp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	comp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	comp.modulate = Color(1, 1, 1, 0.14)   # 글씨 뒤에 깔리므로 아주 옅게
+	comp.modulate = Color(1, 1, 1, 0.0)    # 깔끔한 종이 판에선 안 보이게
 	comp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	comp.custom_minimum_size = Vector2(150, 150)
 	comp.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -317,21 +379,44 @@ func _build() -> void:
 	hv.add_theme_constant_override("separation", 12)
 	hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	how_in.add_child(hv)
-	hv.add_child(_ink("How to Play", 40, INK_RED, true))
-	var desc := _ink(_keep_words(tr(_info.how_to)), 30, INK_DARK)
-	desc.auto_translate = false
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(540, 0)
-	desc.add_theme_constant_override("line_spacing", 9)
-	_fit_desc.call_deferred(desc, side)
-	hv.add_child(desc)
+	hv.add_child(_paper_title(tr("HOW TO PLAY")))
+	# 설명을 문장마다 끊어 줄로 (한 덩어리 글은 읽기 힘듦)
+	var lines := _sentences(tr(_info.how_to))
+	var desc: Label = null
+	for ln in lines:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dot := HudStyle.label("◆", 14, Color(0.55, 0.36, 0.12), HudStyle.SERIF)
+		dot.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+		dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		dot.custom_minimum_size = Vector2(14, 34)
+		dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(dot)
+		var lt := HudStyle.label(_keep_words(ln), 24, Color(0.12, 0.08, 0.05), HudStyle.SERIF)
+		lt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+		lt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		lt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lt.custom_minimum_size = Vector2(520, 0)
+		lt.add_theme_constant_override("line_spacing", 4)
+		row.add_child(lt)
+		hv.add_child(row)
+		desc = lt
+	# 보상 안내
+	var rw := Rules.MINIGAME_REWARDS
+	var reward := HudStyle.label(tr("Rewards: 1st +%d · 2nd +%d · 3rd +%d · 4th +%d coins") % [rw[0], rw[1], rw[2], rw[3]], 19, Color(0.45, 0.28, 0.08), HudStyle.SERIF)
+	reward.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	reward.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	hv.add_child(reward)
+	if desc:
+		_fit_desc.call_deferred(desc, side)
 	var ctrl := PanelContainer.new()
-	ctrl.add_theme_stylebox_override("panel", _tex_box(T_PARCH, Vector4(90, 90, 90, 90), Vector4(52, 34, 52, 34)))
+	ctrl.add_theme_stylebox_override("panel", _paper_box(Vector4(36, 22, 36, 24)))
 	side.add_child(ctrl)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 10)
 	ctrl.add_child(cv)
-	cv.add_child(_ink("Controls", 36, INK_RED, true))
+	cv.add_child(_paper_title(tr("CONTROLS")))
 	var ch := HBoxContainer.new()
 	ch.add_theme_constant_override("separation", 22)
 	cv.add_child(ch)

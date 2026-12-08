@@ -1,9 +1,9 @@
 // 크라켄 공통 피부: 실제 심해 문어처럼 짙은 적갈색 살갗 + 색소포 얼룩 · 그물 무늬 + 연한 배 쪽.
 // 형광은 없음 — 공격 직전(glow)에만 몸 속에서 독빛이 번짐. (kraken_body / kraken_arm 이 같이 씀)
-uniform vec3 skin_col : source_color = vec3(0.62, 0.19, 0.13);
-uniform vec3 mottle_col : source_color = vec3(0.3, 0.075, 0.065);
-uniform vec3 belly_col : source_color = vec3(0.82, 0.6, 0.5);
-uniform vec3 neon : source_color = vec3(0.35, 1.0, 0.3);    // 공격 직전 달아오르는 독빛
+uniform vec3 skin_col : source_color = vec3(0.3, 0.075, 0.07);    // 검붉은 심해 살갗 (2026-12-08 더 무섭게)
+uniform vec3 mottle_col : source_color = vec3(0.07, 0.015, 0.02);
+uniform vec3 belly_col : source_color = vec3(0.5, 0.34, 0.3);
+uniform vec3 neon : source_color = vec3(0.3, 0.75, 0.18);    // 공격 직전 달아오르는 독빛
 uniform vec3 deep : source_color = vec3(0.02, 0.2, 0.08);   // (예전 값 — 안 씀)
 uniform vec3 vein_col : source_color = vec3(0.75, 1.0, 0.2); // (예전 값 — 안 씀)
 uniform float bio = 1.0;          // 살 속 비침 세기 (미니게임은 낮게)
@@ -47,16 +47,16 @@ void kraken_skin(vec3 q, float nv, float belly, float t, out vec3 alb, out vec3 
 	// 등 쪽 하얀 돌기 반점 (문어 특유의 흰 점)
 	float pale = smoothstep(0.82, 0.94, kn(q * 4.2 + 17.0)) * (1.0 - belly);
 	vec3 c = mix(skin_col * 0.85, skin_col * vec3(1.25, 1.05, 0.95) + vec3(0.04, 0.015, 0.0), n1);
-	c = mix(c, mottle_col, patch * 0.5);
+	c = mix(c, mottle_col, patch * 0.65);
 	c = mix(c, mottle_col * 0.8, clamp(net, 0.0, 1.0) * 0.35);
 	c = mix(c, mottle_col * 0.6, speck * 0.45);
 	c = mix(c, belly_col * 0.8, pale * 0.5);
 	c = mix(c, belly_col, belly * 0.85);
 	// 얇은 가장자리는 살이 비쳐 붉게
-	c += vec3(0.3, 0.08, 0.04) * fres * 0.7;
+	c += vec3(0.22, 0.04, 0.03) * fres * 0.6;
 	alb = c;
-	emi = (vec3(0.5, 0.12, 0.07) * fres * 0.45 + c * 0.14) * bio
+	emi = (vec3(0.4, 0.06, 0.04) * fres * 0.35 + c * 0.05) * bio
 		+ neon * glow * (0.5 + fres) * (0.4 + net)
-		+ neon * pow(fres, 2.0) * aura * (0.7 + 0.3 * sin(t * 1.6));
+		+ neon * pow(fres, 3.0) * aura * 0.6 * (0.7 + 0.3 * sin(t * 1.6));
 	alpha = 1.0;
 }

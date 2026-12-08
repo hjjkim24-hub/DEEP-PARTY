@@ -228,6 +228,31 @@ func _ready() -> void:
 			await _g._mass_strike(tg2)
 			await _wait(0.6)
 			_mark("end")
+		"kshot":
+			# 점검용 사진: 깨어난 크라켄 (판 전체 · 눈 가까이 · 촉수 가까이)
+			_g._kraken_awake = true
+			w.kraken_awaken()
+			await _wait(5.5)
+			_g._follow = null
+			_g._cinematic(Vector3(0, w.half_d * 1.3, w.half_d * 1.7), Vector3(0, 0, -w.half_d * 0.25), 1.0, 0.01)
+			await _wait(0.6)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/k_over.png")
+			var ep: Vector3 = w.kraken_eye_pos()
+			_g._cinematic(ep + Vector3(0, -6, 26), ep, 1.0, 0.01)
+			await _wait(0.6)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/k_face.png")
+			var c0: Dictionary = w.kraken_coils[0]
+			var hp: Vector3 = c0["hit"]
+			_g._cinematic(hp + Vector3(9, 7, 12), hp + Vector3(-2, 2, -3), 1.0, 0.01)
+			await _wait(0.6)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/k_arm.png")
+			await _wait(0.4)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/tr/k_arm2.png")
+			get_tree().quit(0)
 		"kcoil":
 			# 점검용: 판 전체를 보며 촉수가 솟는 모습
 			_g._follow = null

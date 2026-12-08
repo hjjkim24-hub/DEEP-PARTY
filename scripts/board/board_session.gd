@@ -513,6 +513,28 @@ func _process(delta: float) -> void:
 
 
 ## 연출 카메라: from 에서 at 을 바라보게 부드럽게 넘어감 (to = 1) / 돌아옴 (to = 0)
+## 장면 전환 컷: 화면이 잠깐 까맣게 → 그 사이 카메라를 eye 에서 look 을 보도록 옮김 → 다시 밝아짐
+func _black_cut(eye: Vector3, look: Vector3, hold := 0.08) -> void:
+	var blk := ColorRect.new()
+	blk.color = Color(0, 0, 0, 0)
+	blk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(blk)
+	var t := create_tween()
+	t.tween_property(blk, "color:a", 1.0, 0.1)
+	await t.finished
+	var lk := look - eye
+	if lk.length() < 0.01:
+		lk = Vector3(0, -0.3, -1)
+	_cine_xf = Transform3D(Basis.looking_at(lk, Vector3.UP if absf(lk.normalized().y) < 0.98 else Vector3.FORWARD), eye)
+	_cine = 1.0
+	_follow = null
+	await get_tree().create_timer(hold, false).timeout
+	var t2 := create_tween()
+	t2.tween_property(blk, "color:a", 0.0, 0.16)
+	t2.tween_callback(blk.queue_free)
+
+
 func _cinematic(from: Vector3, at: Vector3, to: float, time: float) -> void:
 	if to > 0.0:
 		var look := at - from
@@ -1616,7 +1638,69 @@ func _use_item(p: Dictionary, k: int) -> bool:
 
 
 ## 쓴 아이템이 말 머리 위로 떠올랐다 사라짐 (진짜 3D 모델)
+## 아이템을 쓰면 화면 위 가운데에 "○○ 님이 [아이템] 사용" + 무슨 효과인지 설명 (모두의 화면에, 몇 초 동안)
+func _item_announce(p: Dictionary, id: String) -> void:
+	var info: Dictionary = Rules.ITEMS.get(id, {})
+	if info.is_empty():
+		return
+	for old in _popup_root.get_children():
+		if old.has_meta("item_announce"):
+			old.queue_free()
+	var who := String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))
+	var panel := PanelContainer.new()
+	panel.set_meta("item_announce", true)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(HudStyle.INK, 0.9)
+	st.border_color = Color(HudStyle.BRASS, 0.75)
+	st.border_width_top = 2
+	st.border_width_bottom = 2
+	st.border_width_left = 1
+	st.border_width_right = 1
+	st.content_margin_left = 18
+	st.content_margin_right = 26
+	st.content_margin_top = 12
+	st.content_margin_bottom = 14
+	st.shadow_color = Color(0, 0, 0, 0.5)
+	st.shadow_size = 14
+	panel.add_theme_stylebox_override("panel", st)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(h)
+	var ic := HudStyle.tex(ITEM_TEX.get(id), Vector2(92, 92))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	var cap := HudStyle.label(tr("%s USED AN ITEM") % who, 14, Color(HudStyle.BRASS_HI, 0.9), HudStyle.SERIF)
+	cap.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	v.add_child(cap)
+	v.add_child(HudStyle.label(tr(String(info["title"])), 28, HudStyle.BONE_HI, HudStyle.SERIF))
+	var ds := HudStyle.label(_keep_words(tr(String(info["text"]))), 17, Color(HudStyle.BONE, 0.88), HudStyle.SERIF)
+	ds.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ds.custom_minimum_size = Vector2(520, 0)
+	v.add_child(ds)
+	_popup_root.add_child(panel)
+	panel.reset_size()
+	var vs := get_viewport().get_visible_rect().size
+	panel.position = Vector2((vs.x - panel.size.x) * 0.5, 130)
+	panel.modulate.a = 0.0
+	var y0 := panel.position.y
+	panel.position.y -= 16
+	var t := create_tween()
+	t.tween_property(panel, "modulate:a", 1.0, 0.2)
+	t.parallel().tween_property(panel, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_interval(3.6)
+	t.tween_property(panel, "modulate:a", 0.0, 0.4)
+	t.tween_callback(panel.queue_free)
+
+
 func _item_pop(p: Dictionary, id: String) -> void:
+	_item_announce(p, id)
 	var node: Node3D = p["node"]
 	var m := ItemModels.make(id)
 	m.scale = Vector3.ONE * 0.05
@@ -2259,13 +2343,10 @@ func _harpoon(p: Dictionary, thrown: bool = false) -> void:
 	if Vector2(tpos.x - src.x, tpos.z - src.z).length() < 0.2:
 		dir = Vector3(0, 0, 1)   # 같은 칸에 있는 상대
 	var side := Vector3(dir.z, 0, -dir.x)
-	# 옆에서 쏘는 쪽과 맞는 쪽이 한 화면에 다 들어오게 (날아가는 길 전체가 보임)
-	var span := Vector2(tpos.x - src.x, tpos.z - src.z).length()
-	var mid := src.lerp(tpos, 0.5)
-	var eye := mid + side * (4.0 + span * 0.62) - dir * (1.0 + span * 0.12) + Vector3(0, 2.6 + span * 0.22, 0)
-	_follow = null
-	_cinematic(eye, mid + Vector3(0, 0.4, 0), 1.0, 0.75)
-	await get_tree().create_timer(0.8, false).timeout
+	# 컷 1: 검은 화면 → 쏘는 쪽 어깨너머 (작살이 나갈 방향을 봄)
+	var shooter := src if gun else pnode.position + Vector3(0, 1.0, 0)
+	await _black_cut(shooter - dir * 3.2 + side * 1.4 + Vector3(0, 1.5, 0), shooter + dir * 5.0 + Vector3(0, 0.2, 0))
+	await get_tree().create_timer(0.35, false).timeout
 	shot_hint = "64a_harpoon_aim"
 	if gun:
 		src = await world.harpoon_aim(tile, tpos)
@@ -2300,7 +2381,7 @@ func _harpoon(p: Dictionary, thrown: bool = false) -> void:
 	rope.material_override = rmat
 	add_child(rope)
 	var dist := src.distance_to(tpos)
-	var fly := clampf(dist / 32.0, 0.3, 0.8)
+	var fly := clampf(dist / 20.0, 0.85, 1.3)     # 컷이 두 번 들어가도록 조금 길게 날아감
 	var apex := 0.3 + dist * 0.035
 	var place := func(f: float) -> void:
 		var pos := src.lerp(tpos, f) + Vector3(0, sin(f * PI) * apex, 0)
@@ -2316,7 +2397,11 @@ func _harpoon(p: Dictionary, thrown: bool = false) -> void:
 	place.call(0.0)
 	var ft := create_tween()
 	ft.tween_method(place, 0.0, 1.0, fly)
-	await ft.finished
+	# 컷 2: 날아가기 시작하고 잠깐 뒤 → 검은 화면 → 맞을 사람 앞에서 날아오는 작살을 봄
+	await get_tree().create_timer(0.3, false).timeout
+	await _black_cut(tpos + dir * 2.4 + side * 2.0 + Vector3(0, 0.9, 0), tpos - dir * 1.2 + Vector3(0, 0.1, 0))
+	if ft.is_running():
+		await ft.finished
 	shot_hint = "64b_harpoon_hit"
 	Audio.play("thud")
 	Audio.play("splash")
@@ -2753,17 +2838,16 @@ func _cannon(p: Dictionary) -> void:
 	# 대포 뒤 어깨너머에서 상대 쪽을 봄
 	var dir := Vector3(tpos.x - cpos.x, 0, tpos.z - cpos.z).normalized()
 	var side := Vector3(dir.z, 0, -dir.x)
-	_follow = null
-	_cinematic(cpos - dir * 3.5 + side * 3.2 + Vector3(0, 5.2, 0), cpos.lerp(tpos, 0.5) + Vector3(0, 0.8, 0), 1.0, 0.8)
-	await get_tree().create_timer(0.85, false).timeout
+	# 컷 1: 검은 화면 → 대포 뒤 어깨너머 (포구가 상대 쪽을 향함)
+	await _black_cut(cpos - dir * 3.2 + side * 1.6 + Vector3(0, 2.4, 0), cpos + dir * 7.0 + Vector3(0, 0.4, 0))
+	await get_tree().create_timer(0.3, false).timeout
 	shot_hint = "63a_cannon_aim"
-	# 발사 직후 카메라가 포탄을 따라 상대 쪽으로 미끄러져 감
-	var near_from := tpos - dir * 7.5 + side * 3.0 + Vector3(0, 3.8, 0)
-	var near_xf := Transform3D(Basis.looking_at(tpos + Vector3(0, 0.9, 0) - near_from, Vector3.UP), near_from)
-	world.ship.cannon_fired.connect(func(fly: float) -> void:
+	# 컷 2: 쏘고 잠깐 뒤 → 검은 화면 → 맞을 사람 쪽에서 날아오는 포탄을 봄
+	world.ship.cannon_fired.connect(func(_fly: float) -> void:
 		_shake_camera(0.45, 0.3)
 		shot_hint = "63b_cannon_fire"
-		create_tween().tween_property(self, "_cine_xf", near_xf, fly + 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT), CONNECT_ONE_SHOT)
+		await get_tree().create_timer(0.28, false).timeout
+		_black_cut(tpos + dir * 3.0 + side * 2.6 + Vector3(0, 1.6, 0), tpos - dir * 1.5 + Vector3(0, 0.6, 0)), CONNECT_ONE_SHOT)
 	await world.ship.cannon_fire(int(p["tile"]), tpos + Vector3(0, 0.9, 0))
 	get_tree().create_timer(0.3, false).timeout.connect(func() -> void: shot_hint = "63c_cannon_hit")
 	_shake_camera(0.6, 0.4)
