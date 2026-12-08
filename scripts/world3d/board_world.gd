@@ -1661,6 +1661,7 @@ func _kraken_lair(at: Vector2) -> void:
 	bm.set_shader_parameter("skin_tex", KRAKEN_SKIN)
 	bm.set_shader_parameter("skin_tex_amt", 0.75)
 	bm.set_shader_parameter("skin_tex_scale", 0.45)
+	bm.set_shader_parameter("rim_red", 1.1)
 	var body := MeshInstance3D.new()
 	body.mesh = KRAKEN_BODY
 	body.material_override = bm
@@ -1686,7 +1687,7 @@ func _kraken_lair(at: Vector2) -> void:
 	# 몸 뒤로 넓게 번지는 초록 빛무리 (카드 오라처럼 실루엣 둘레가 은은하게 빛남)
 	var halo := MeshInstance3D.new()
 	var hq := QuadMesh.new()
-	hq.size = Vector2(6.5, 7.5)
+	hq.size = Vector2(9.0, 9.5)
 	halo.mesh = hq
 	var hm := ShaderMaterial.new()
 	hm.shader = _halo_shader()
@@ -1739,7 +1740,7 @@ func _halo_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform vec3 col : source_color = vec3(0.22, 0.45, 0.16);   // 탁한 독빛 (예전 형광 초록은 장난감 같았음)
+uniform vec3 col : source_color = vec3(0.2, 0.46, 0.48);   // 크라켄 뒤 물이 은은히 밝아 몸이 그림자처럼 떠 보이게
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0, 0, 0), vec4(0, length(MODEL_MATRIX[1].xyz), 0, 0), vec4(0, 0, length(MODEL_MATRIX[2].xyz), 0), vec4(0, 0, 0, 1));
@@ -1840,6 +1841,7 @@ func make_tentacle(n: int, r0: float, seg_len: float, dir: Vector3 = Vector3(0, 
 	mat.set_shader_parameter("skin_tex", KRAKEN_SKIN)
 	mat.set_shader_parameter("skin_tex_amt", 0.75)
 	mat.set_shader_parameter("skin_tex_scale", 0.55)
+	mat.set_shader_parameter("rim_red", 0.8)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tube_mesh()
 	mi.material_override = mat

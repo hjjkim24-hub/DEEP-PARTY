@@ -1,6 +1,6 @@
 // 크라켄 공통 피부: 실제 심해 문어처럼 짙은 적갈색 살갗 + 색소포 얼룩 · 그물 무늬 + 연한 배 쪽.
 // 형광은 없음 — 공격 직전(glow)에만 몸 속에서 독빛이 번짐. (kraken_body / kraken_arm 이 같이 씀)
-uniform vec3 skin_col : source_color = vec3(0.3, 0.075, 0.07);    // 검붉은 심해 살갗 (2026-12-08 더 무섭게)
+uniform vec3 skin_col : source_color = vec3(0.42, 0.1, 0.09);    // 검붉은 심해 살갗 (2026-12-08 더 무섭게)
 uniform vec3 mottle_col : source_color = vec3(0.07, 0.015, 0.02);
 uniform vec3 belly_col : source_color = vec3(0.5, 0.34, 0.3);
 uniform vec3 neon : source_color = vec3(0.3, 0.75, 0.18);    // 공격 직전 달아오르는 독빛
@@ -15,6 +15,7 @@ uniform float opacity = 0.82;
 uniform sampler2D skin_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float skin_tex_amt = 0.0;
 uniform float skin_tex_scale = 0.35;
+uniform float rim_red = 0.0;      // 어두운 물속에서도 윤곽이 보이게 가장자리에 붉은 역광 (보드 크라켄)
 
 // sin() 해시는 좌표가 커지면 정밀도가 깨져 네모난 얼룩(깨진 픽셀)이 생김 → sin 없는 해시로
 float kh(vec3 p) {
@@ -61,7 +62,7 @@ void kraken_skin(vec3 q, float nv, float belly, float t, out vec3 alb, out vec3 
 		bw /= (bw.x + bw.y + bw.z);
 		vec3 sq = q * skin_tex_scale;
 		vec3 tx = texture(skin_tex, sq.yz).rgb * bw.x + texture(skin_tex, sq.zx).rgb * bw.y + texture(skin_tex, sq.xy).rgb * bw.z;
-		c = mix(c, tx * vec3(0.62, 0.55, 0.55), skin_tex_amt);
+		c = mix(c, tx * vec3(0.85, 0.76, 0.72), skin_tex_amt);
 	}
 	c = mix(c, belly_col * 0.8, pale * 0.5);
 	c = mix(c, belly_col, belly * 0.85);
@@ -70,6 +71,7 @@ void kraken_skin(vec3 q, float nv, float belly, float t, out vec3 alb, out vec3 
 	alb = c;
 	emi = (vec3(0.4, 0.06, 0.04) * fres * 0.35 + c * 0.05) * bio
 		+ neon * glow * (0.5 + fres) * (0.4 + net)
-		+ neon * pow(fres, 3.0) * aura * 0.6 * (0.7 + 0.3 * sin(t * 1.6));
+		+ neon * pow(fres, 3.0) * aura * 0.6 * (0.7 + 0.3 * sin(t * 1.6))
+		+ vec3(0.75, 0.12, 0.07) * pow(fres, 2.2) * rim_red;
 	alpha = 1.0;
 }
