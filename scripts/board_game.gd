@@ -386,7 +386,7 @@ const KRAKEN_CARDS := {
 	"ship": {"title": "THE KRAKEN'S SHIP", "art": preload("res://textures/ui/kraken/art_ship.png"),
 		"text": "Portals open beneath every player, dropping them onto the kraken's flying ship for 4 rounds."},
 }
-const KRAKEN_CARD_BACK := preload("res://textures/ui/kraken/back_board.png")   ## tools/make_card_back.py
+const KRAKEN_CARD_BACK := preload("res://textures/ui/kraken/card_back.png")   ## 런웨이 그림 + 글씨 (2026-12-08)
 const KCARD_NEON := Color(0.45, 1.0, 0.32)
 const KCARD_DARK := Color(0.02, 0.08, 0.06)
 

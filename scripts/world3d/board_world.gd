@@ -43,6 +43,7 @@ const BrainShader := preload("res://shaders/brain_coral.gdshader")
 const SkyShader := preload("res://shaders/underwater_sky.gdshader")
 const FAN_TEX := preload("res://textures/decor/sea_fan.png")
 const KrakenArmShader := preload("res://shaders/kraken_arm.gdshader")
+const KRAKEN_SKIN := preload("res://textures/kraken/skin.png")   ## 런웨이로 만든 문어 살갗 (2026-12-08)
 const KrakenBodyShader := preload("res://shaders/kraken_body.gdshader")
 const KrakenEyeShader := preload("res://shaders/kraken_eye.gdshader")
 const KrakenAuraShader := preload("res://shaders/kraken_aura.gdshader")
@@ -1657,6 +1658,9 @@ func _kraken_lair(at: Vector2) -> void:
 	var bm := ShaderMaterial.new()
 	bm.shader = KrakenBodyShader
 	bm.set_shader_parameter("pattern_scale", 1.2)
+	bm.set_shader_parameter("skin_tex", KRAKEN_SKIN)
+	bm.set_shader_parameter("skin_tex_amt", 0.75)
+	bm.set_shader_parameter("skin_tex_scale", 0.45)
 	var body := MeshInstance3D.new()
 	body.mesh = KRAKEN_BODY
 	body.material_override = bm
@@ -1833,6 +1837,9 @@ func make_tentacle(n: int, r0: float, seg_len: float, dir: Vector3 = Vector3(0, 
 	mat.set_shader_parameter("tip", 0.1)
 	mat.set_shader_parameter("segs", float(n))
 	mat.set_shader_parameter("pattern_scale", 1.6 / maxf(r0, 0.3))
+	mat.set_shader_parameter("skin_tex", KRAKEN_SKIN)
+	mat.set_shader_parameter("skin_tex_amt", 0.75)
+	mat.set_shader_parameter("skin_tex_scale", 0.55)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tube_mesh()
 	mi.material_override = mat

@@ -7,6 +7,7 @@ extends Control
 const Minigames := preload("res://scripts/minigames/registry.gd")
 const Rules := preload("res://scripts/board/rules.gd")
 const BgShader := preload("res://shaders/mg_intro_bg.gdshader")
+const BG_ART := preload("res://textures/ui/mg_intro_bg.jpg")   ## 런웨이 그림 (2026-12-08)
 const PirateFonts := preload("res://scripts/ui/pirate_fonts.gd")
 const ARENA := Vector2(1920, 1080)
 const PEARL := Color("eafffa")
@@ -17,6 +18,7 @@ const GREEN := Color("7dff9a")
 ## 보물지도 느낌 재료 (tools/make_map_ui.py)
 const T_PARCH := preload("res://textures/ui/map/parchment.png")
 const T_CARD := preload("res://textures/ui/map/parchment_card.png")
+const T_PLATE := preload("res://textures/ui/hud/plate.png")    ## 준비 카드 놋쇠 명판 (런웨이)
 const T_COMPASS := preload("res://textures/ui/map/compass.png")
 const T_SEAL := preload("res://textures/ui/map/wax_seal.png")
 const T_STAMP := preload("res://textures/ui/map/stamp.png")
@@ -87,13 +89,33 @@ func _ready() -> void:
 	th.default_font_size = 26
 	th.set_color("font_color", "Label", PEARL)
 	theme = th
-	var bg := ColorRect.new()
+	# 배경: 런웨이로 그린 심연의 폐허 (화면을 꽉 채우게 잘라 맞춤) + 글씨가 읽히게 살짝 어둡게 · 천천히 다가가는 움직임
+	var bg_clip := Control.new()
+	bg_clip.clip_contents = true
+	bg_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg_clip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg_clip)
+	var bg := TextureRect.new()
+	bg.texture = BG_ART
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.modulate = Color(0.72, 0.76, 0.78)
+	bg_clip.add_child(bg)
+	bg.resized.connect(func() -> void: bg.pivot_offset = bg.size * 0.5)
+	var drift := bg.create_tween().set_loops()
+	drift.tween_property(bg, "scale", Vector2.ONE * 1.06, 18.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	drift.tween_property(bg, "scale", Vector2.ONE, 18.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# 위에 떠다니는 바다눈 · 가장자리 어둠만 남긴 셰이더를 반투명으로 겹침
+	var snow := ColorRect.new()
 	var m := ShaderMaterial.new()
 	m.shader = BgShader
-	bg.material = m
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	m.set_shader_parameter("overlay", true)
+	snow.material = m
+	snow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	snow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(snow)
 	_arena = Control.new()
 	_arena.size = ARENA
 	_arena.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -571,7 +593,7 @@ func _player_card(p: Dictionary) -> Control:
 	wrap.mouse_filter = Control.MOUSE_FILTER_PASS
 	var card := PanelContainer.new()
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	card.add_theme_stylebox_override("panel", _tex_box(T_CARD, Vector4(60, 50, 60, 50), Vector4(30, 18, 40, 18)))
+	card.add_theme_stylebox_override("panel", _tex_box(T_PLATE, Vector4(70, 50, 70, 50), Vector4(34, 20, 40, 20)))
 	wrap.add_child(card)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
@@ -592,7 +614,7 @@ func _player_card(p: Dictionary) -> Control:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	h.add_child(v)
-	var nm := _ink(p["name"], 34, INK, true)
+	var nm := _ink(p["name"], 34, Color(0.95, 0.9, 0.8), true)
 	# 이름이 길면 칸에 맞게 글자를 줄임 (준비 버튼이 있는 내 카드는 자리가 더 좁음)
 	var avail := 150.0 if _is_human(p) else 250.0
 	var fnt := nm.get_theme_font("font")
@@ -604,7 +626,7 @@ func _player_card(p: Dictionary) -> Control:
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(nm)
 	# 대기 글: 칸 폭에 맞게 글자 크기를 줄여 잘리지 않게 (점 세 개 자리까지 재서)
-	var status := _ink("WAITING...", 22, Color(INK, 0.85))
+	var status := _ink("WAITING...", 22, Color(0.85, 0.78, 0.62, 0.9))
 	var sfs := 22
 	var sf := status.get_theme_font("font")
 	while sfs > 14 and sf and sf.get_string_size(tr("WAITING") + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x > avail + 20.0:

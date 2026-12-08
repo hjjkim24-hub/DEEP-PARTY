@@ -6,6 +6,7 @@ uniform vec4 bottom_color : source_color = vec4(0.005, 0.015, 0.02, 1.0);
 uniform vec4 spot_color : source_color = vec4(0.25, 0.45, 0.42, 1.0);
 uniform vec4 stripe_color : source_color = vec4(0.8, 0.9, 0.85, 1.0);
 uniform vec2 aspect = vec2(1.7778, 1.0);
+uniform bool overlay = false;   // true: 그림 위에 겹칠 때 — 바다눈 · 빛줄기 · 가장자리 어둠만 (바탕은 투명)
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -44,5 +45,15 @@ void fragment() {
 	// 가장자리 어둡게 (진하게)
 	vec2 q2 = uv - 0.5;
 	c *= 1.0 - dot(q2, q2) * 1.6;
-	COLOR = vec4(max(c, vec3(0.0)), 1.0);
+	if (overlay) {
+		// 바탕색 없이 더해지는 빛(바다눈 · 빛줄기)과 가장자리 어둠만
+		vec3 base = mix(top_color.rgb, bottom_color.rgb, pow(uv.y, 0.8));
+		vec3 add = max(c / max(1.0 - dot(q2, q2) * 1.6, 0.05) - base, vec3(0.0));
+		float vig = clamp(dot(q2, q2) * 1.5, 0.0, 0.85);
+		COLOR = vec4(add * 0.8, 0.0) + vec4(0.0, 0.0, 0.0, vig);
+		COLOR.rgb = mix(add * 0.8, vec3(0.0), vig);
+		COLOR.a = max(vig, length(add) * 0.8);
+	} else {
+		COLOR = vec4(max(c, vec3(0.0)), 1.0);
+	}
 }

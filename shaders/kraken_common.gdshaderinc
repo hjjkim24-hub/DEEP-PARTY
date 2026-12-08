@@ -11,6 +11,10 @@ uniform float glow = 0.0;          // 공격 직전 확 달아오름
 uniform float aura = 0.0;          // 몸 가장자리 초록 오라 (보드 크라켄)
 uniform float pattern_scale = 1.0;
 uniform float opacity = 0.82;
+// 실제 문어 살갗 그림 (런웨이, textures/kraken/skin.png) — 세 방향으로 비춰 입힘. 0 이면 안 씀 (미니게임 크라켄 등)
+uniform sampler2D skin_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform float skin_tex_amt = 0.0;
+uniform float skin_tex_scale = 0.35;
 
 // sin() 해시는 좌표가 커지면 정밀도가 깨져 네모난 얼룩(깨진 픽셀)이 생김 → sin 없는 해시로
 float kh(vec3 p) {
@@ -50,6 +54,15 @@ void kraken_skin(vec3 q, float nv, float belly, float t, out vec3 alb, out vec3 
 	c = mix(c, mottle_col, patch * 0.65);
 	c = mix(c, mottle_col * 0.8, clamp(net, 0.0, 1.0) * 0.35);
 	c = mix(c, mottle_col * 0.6, speck * 0.45);
+	if (skin_tex_amt > 0.0) {
+		// 무늬 좌표 공간의 면 방향(미분으로 구함)에 따라 세 평면 그림을 섞음 → 이음새 없이 몸 전체에
+		vec3 fn = normalize(cross(dFdx(q), dFdy(q)) + vec3(1e-5));
+		vec3 bw = pow(abs(fn), vec3(4.0));
+		bw /= (bw.x + bw.y + bw.z);
+		vec3 sq = q * skin_tex_scale;
+		vec3 tx = texture(skin_tex, sq.yz).rgb * bw.x + texture(skin_tex, sq.zx).rgb * bw.y + texture(skin_tex, sq.xy).rgb * bw.z;
+		c = mix(c, tx * vec3(0.62, 0.55, 0.55), skin_tex_amt);
+	}
 	c = mix(c, belly_col * 0.8, pale * 0.5);
 	c = mix(c, belly_col, belly * 0.85);
 	// 얇은 가장자리는 살이 비쳐 붉게
