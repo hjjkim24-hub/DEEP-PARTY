@@ -154,9 +154,11 @@ func _run() -> void:
 		await _sec(0.8)
 		if m._current != "board":
 			push_error("Board select page did not open")
-		m._select_board(2)
+		m._select_board(3)   # (2026-12-09: 2번은 팜 쇼어라 잠긴 상자는 3번)
 		await _sec(0.3)
 		m._on_board_play()   # 잠긴 보드 → 아무 일 없음
+		m._select_board(2)   # 팜 쇼어 상자도 한 번 골라 봄 (누르진 않음)
+		await _sec(0.3)
 		m._select_board(1)
 		await _sec(0.3)
 		if mode == GameState.Mode.COOP:

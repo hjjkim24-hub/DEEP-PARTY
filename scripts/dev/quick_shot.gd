@@ -1300,19 +1300,13 @@ func _run() -> void:
 		await get_tree().create_timer(1.5).timeout
 		await _settle()
 		await _shot("race_start")
-		gr._move_camera(Vector3(-4, 0, 18), 3.2, 0.01)
-		await get_tree().create_timer(1.5).timeout
-		await _settle()
-		await _shot("race_split1")
-		for gk in ["gate_tide", "duel"]:
-			for gi in wr.spaces.size():
-				if String(wr.spaces[gi]["kind"]) == gk:
-					var gpos: Vector3 = wr.spaces[gi]["pos"]
-					gr._cinematic(gpos + Vector3(-5.0, 4.5, 6.0), gpos + Vector3(0, 0.8, 0), 1.0, 0.01)
-					await get_tree().create_timer(1.5).timeout
-					await _settle()
-					await _shot("race_" + gk)
-					break
+		# 산을 감아 오르는 모습: 남동쪽 낮은 비스듬한 시점 · 흔들다리 · 꼭대기
+		for cam in [["race_side", Vector3(64, 26, 66), Vector3(6, 4, -2)], ["race_bridge", Vector3(8, 14, -6), Vector3(-6, 4.5, -16)],
+				["race_summit", Vector3(-14, 20, 14), Vector3(6, 11, -3)], ["race_pier", Vector3(10, 14, 50), Vector3(26, 0, 30)]]:
+			gr._cinematic(cam[1], cam[2], 1.0, 0.01)
+			await get_tree().create_timer(1.5).timeout
+			await _settle()
+			await _shot(String(cam[0]))
 		get_tree().quit(0)
 		return
 	# shipview: 배 입장 첫 장면 · 기본 시점 · 뒤쪽 칸 말(돛 비침) · 옆구리 포문
