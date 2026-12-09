@@ -75,6 +75,8 @@ var _pawns: Array = []        ## {slot, name, color, cpu, team, node, spot, tile
 var _camera: Camera3D
 var _focus := Vector3.ZERO    ## 카메라가 바라보는 점
 var _zoom := 1.0              ## 1 = 가까이, 클수록 멀리
+var _zoom_goal := -1.0        ## 휠 줌 목표 (-1 = 없음). _zoom 이 매 프레임 이쪽으로 부드럽게 따라감
+const ZOOM_SMOOTH := 9.0      ## 휠 줌 따라가는 빠르기 (클수록 빨리 붙음)
 var _cine := 0.0              ## 0..1: 연출용 카메라(_cine_xf)로 넘어간 정도
 var _cine_xf := Transform3D()
 var _roll := 0.0              ## 화면 기울기 (급회전 때 배가 기우는 느낌)
@@ -489,6 +491,7 @@ func _apply_camera() -> void:
 func _process(delta: float) -> void:
 	if _follow and is_instance_valid(_follow):
 		_focus = _focus.lerp(_follow.position, 1.0 - exp(-delta * 7.0))
+	_smooth_zoom(delta)
 	_apply_camera()
 	# 튜토리얼이 가리킬 START 광장 화면 위치
 	var top: Vector3 = world.spaces[world.start_index]["pos"]
@@ -549,6 +552,7 @@ func _cinematic(from: Vector3, at: Vector3, to: float, time: float) -> void:
 func _move_camera(focus: Vector3, zoom: float, time: float) -> void:
 	if _cam_tween:
 		_cam_tween.kill()
+	_zoom_goal = -1.0   # 연출 카메라가 줌을 잡으면 휠 줌 따라가기는 멈춤
 	_cam_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_cam_tween.tween_property(self, "_focus", focus, time)
 	_cam_tween.tween_property(self, "_zoom", zoom, time)
@@ -633,8 +637,22 @@ func _cam_wheel(mb: InputEventMouseButton) -> bool:
 	if _cam_tween:
 		_cam_tween.kill()
 	_free_view = true
-	_zoom = clampf(_zoom * (0.88 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88), ZOOM_MIN, world.zoom_max)
+	# 바로 바꾸지 않고 목표만 옮김 → _smooth_zoom 이 부드럽게 따라감 (휠을 여러 번 굴리면 목표가 쌓임)
+	var base := _zoom_goal if _zoom_goal > 0.0 else _zoom
+	_zoom_goal = clampf(base * (0.88 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88), ZOOM_MIN, world.zoom_max)
 	return true
+
+
+## 휠 줌: 목표까지 매 프레임 부드럽게 (로그 공간에서 섞어 가까이 · 멀리 모두 같은 느낌)
+func _smooth_zoom(delta: float) -> void:
+	if _zoom_goal <= 0.0:
+		return
+	_zoom_goal = clampf(_zoom_goal, ZOOM_MIN, world.zoom_max)   # 배 · 섬 전환으로 최대 거리가 바뀌어도 안전
+	var a := 1.0 - exp(-delta * ZOOM_SMOOTH)
+	_zoom = exp(lerpf(log(maxf(_zoom, 0.01)), log(_zoom_goal), a))
+	if absf(_zoom - _zoom_goal) < 0.002:
+		_zoom = _zoom_goal
+		_zoom_goal = -1.0
 
 
 func _cam_pan(rel: Vector2) -> void:
