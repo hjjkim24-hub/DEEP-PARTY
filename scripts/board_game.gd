@@ -732,6 +732,7 @@ func _kraken_ship(r: int) -> void:
 	_legend_add("cargo")
 	_legend_add("helm")
 	_legend_add("powder")
+	_legend_add("surgeon")
 	_update_round_label()
 	shot_hint = "60_kraken_ship"
 	await _banner(tr("THE KRAKEN'S SHIP"), "", 1.4)

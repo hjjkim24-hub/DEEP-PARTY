@@ -2334,6 +2334,8 @@ func _tile_effect(p: Dictionary) -> void:
 			await _helm(p)
 		"powder":
 			await _powder(p)
+		"surgeon":
+			await _surgeon(p)
 		"cannon":
 			await _cannon(p)
 		"harpoon":
@@ -2849,6 +2851,23 @@ func _vampire(p: Dictionary) -> void:
 
 
 ## 대포 칸: 원하는 상대를 골라 대포를 쏨 → 맞은 상대는 동전 5개를 잃음
+## ── 선의실 (크라켄의 배) ─────────────────────────────────────
+## 배 의사가 상처를 꿰매 줌: 하트 +1. 이미 가득이면 남은 약값을 돌려받음 (동전 +2)
+func _surgeon(p: Dictionary) -> void:
+	await _closeup(p, 0.45)
+	Audio.play("creak")
+	await get_tree().create_timer(0.3, false).timeout
+	if int(p["hearts"]) >= Rules.HEARTS_MAX:
+		await _coin_fx(p, Rules.SURGEON_FULL_COINS)
+		_add_coins(p, Rules.SURGEON_FULL_COINS)
+		await _banner(tr("SHIP'S SURGEON"), tr("Already in one piece — have a couple of coins."), 1.1)
+	else:
+		_heart_fx(p, Rules.SURGEON_HEAL)
+		await _heal(p, Rules.SURGEON_HEAL)
+		await _banner(tr("SHIP'S SURGEON"), tr("Patched up! +%d heart") % Rules.SURGEON_HEAL, 1.1)
+	await _end_cine(0.4)
+
+
 ## ── 화약고 (크라켄의 배) ─────────────────────────────────────
 ## 멈추면 화약통을 하나 챙김 (한 사람당 하나). 들고 있는 동안:
 ##   · 내가 쏘는 대포 · 작살 피해 ×2 (쏘면 화약통을 써 버림)

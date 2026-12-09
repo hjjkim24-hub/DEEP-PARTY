@@ -74,6 +74,7 @@ const ICONS := {
 	"cargo": preload("res://textures/tiles/icon_cargo.png"),
 	"helm": preload("res://textures/tiles/icon_helm.png"),
 	"powder": preload("res://textures/tiles/icon_powder.png"),
+	"surgeon": preload("res://textures/tiles/icon_surgeon.png"),
 	"trap": preload("res://textures/tiles/icon_trap.png"),       ## 카드 그림 (칸 아님)
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
@@ -95,6 +96,7 @@ const TILE_COLORS := {
 	"cargo": Color(0.46, 0.28, 0.12),  ## 화물칸: 참나무 갈색 + 크림색 상자
 	"helm": Color(0.1, 0.29, 0.44),    ## 조타륜: 짙은 바다 파랑 + 금빛 바퀴
 	"powder": Color(0.36, 0.11, 0.07), ## 화약고: 그을린 검붉은색 + 불꽃빛 화약통
+	"surgeon": Color(0.1, 0.36, 0.3),  ## 선의실: 약병 유리 초록 + 크림색 약병 · 붕대
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -112,6 +114,7 @@ const INK_COLORS := {
 	"cargo": Color(1.0, 0.9, 0.7),
 	"helm": Color(1.0, 0.8, 0.36),
 	"powder": Color(1.0, 0.7, 0.32),
+	"surgeon": Color(1.0, 0.95, 0.84),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -122,6 +125,7 @@ const KIND_NAMES := {
 	"heal": "Air Bubble", "boss": "Kraken's Lair", "kraken_chest": "Kraken's Chest", "cannon": "Cannon",
 	"harpoon": "Harpoon", "eel": "Electric Eel", "pearl": "Pearl Clam", "auction": "Auction",
 	"cargo": "Cargo Hold", "helm": "Ship's Wheel", "powder": "Powder Magazine",
+	"surgeon": "Ship's Surgeon",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]

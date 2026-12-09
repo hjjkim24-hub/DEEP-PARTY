@@ -1294,6 +1294,16 @@ func _run() -> void:
 		var hb := int(vq["hearts"])
 		await gp._damage(vq, 1)
 		print("POWDER damage hearts ", hb, " -> ", vq["hearts"], " keg=", vq.get("keg", false))
+		# 선의실: 하트 +1, 가득이면 동전 +2
+		var sg: int = wp.ship.ids["Q5"]
+		mp["tile"] = sg
+		(mp["node"] as Node3D).position = gp._spot_on(sg, mp)
+		mp["hearts"] = 1
+		await gp._surgeon(mp)
+		var c0 := int(mp["coins"])
+		mp["hearts"] = 3
+		await gp._surgeon(mp)
+		print("SURGEON kind=", wp.spaces[sg]["kind"], " ", wp.spaces[wp.ship.ids["F1"]]["kind"], " hearts->", mp["hearts"], " full coins +", int(mp["coins"]) - c0)
 		get_tree().quit(0)
 		return
 	if "cannon" in _want:
