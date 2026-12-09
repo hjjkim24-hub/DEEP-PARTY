@@ -5072,9 +5072,10 @@ func enter_ship() -> void:
 	for l in ship.lights:
 		(l as Node3D).visible = true
 	_we.environment = ship.env
-	overview = ship.AT + Vector3(2.0, 0, -8.0)
-	overview_zoom = 8.6
-	zoom_max = 10.5
+	# 2026-12-09: 배 전체 + 밑에 늘어진 촉수까지 보이던 먼 시점 대신, 갑판 칸 배치가 화면을 채우는 가까운 시점
+	overview = ship.AT + Vector3(1.5, 0, -4.0)
+	overview_zoom = 6.4
+	zoom_max = 8.4
 	half_w = 74.0
 	half_d = 24.0
 	view_center = ship.AT

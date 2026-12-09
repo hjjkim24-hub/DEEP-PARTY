@@ -16,6 +16,7 @@ uniform float tatter = 0.6;
 uniform float seed = 0.0;
 uniform vec2 size = vec2(10.0, 7.0);
 uniform float glow = 0.0;
+uniform float fade = 1.0;   // 1 = 그대로, 낮을수록 비침 (돛이 카메라와 말 사이를 가릴 때 sky_ship 이 낮춤)
 
 float h12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -70,6 +71,26 @@ void fragment() {
 	col *= 1.0 - (1.0 - smoothstep(0.92, 0.97, abs(fract(p.x / 1.1) - 0.5) * 2.0)) * 0.0;
 	float s = abs(fract(p.x / 1.1) - 0.5) * 2.0;
 	col *= 1.0 - smoothstep(0.9, 0.98, s) * 0.25;
+	// 덧댄 천 조각 (빛바랜 네모 · 바늘땀 테) — 낡았지만 손질해 쓰는 해적 돛
+	vec2 pc = floor(p / vec2(2.6, 2.2));
+	float patch = step(0.86, h12(pc + seed * 7.0));
+	if (patch > 0.5) {
+		vec2 pf = fract(p / vec2(2.6, 2.2));
+		float inside = step(0.18, pf.x) * step(pf.x, 0.82) * step(0.2, pf.y) * step(pf.y, 0.8);
+		float stitch = inside * (1.0 - step(0.22, pf.x) * step(pf.x, 0.78) * step(0.24, pf.y) * step(pf.y, 0.76));
+		col = mix(col, col * vec3(1.18, 1.05, 0.95) * (0.9 + 0.2 * n2(p * 3.0)), inside * 0.85);
+		col *= 1.0 - stitch * step(0.5, fract((pf.x + pf.y) * 40.0)) * 0.35;
+	}
+	// 축범줄 (돛을 줄일 때 묶는 가로 띠 + 작은 매듭 줄)
+	if (mode == 0) {
+		for (int r = 1; r <= 2; r++) {
+			float ry = float(r) * 0.22;
+			float band = 1.0 - smoothstep(0.0, 0.012, abs(uv.y - ry));
+			col = mix(col, hem * 1.2, band * 0.8);
+			float knot = (1.0 - smoothstep(0.0, 0.05, abs(uv.y - ry - 0.03))) * step(0.82, fract(p.x / 0.9));
+			col = mix(col, vec3(0.78, 0.7, 0.55) * 0.6, knot * 0.7);
+		}
+	}
 	// 가장자리 덧댄 천
 	float edge = min(min(uv.x, 1.0 - uv.x) * size.x, min(uv.y, 1.0 - uv.y) * size.y);
 	col = mix(hem, col, smoothstep(0.12, 0.2, edge));
@@ -96,6 +117,15 @@ void fragment() {
 		torn = 1.0;
 	}
 	ALPHA = 1.0 - torn;
+	if (fade < 0.999) {
+		// 4×4 순서 디더: 화면 점을 고르게 걸러 내서 반투명처럼 (불투명 돛 그대로라 정렬 문제 없음)
+		ivec2 q = ivec2(FRAGCOORD.xy) % 4;
+		int idx = q.x + q.y * 4;
+		float bayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+		if ((bayer[idx] + 0.5) / 16.0 > fade) {
+			ALPHA = 0.0;
+		}
+	}
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALBEDO = col;
 	ROUGHNESS = 0.92;

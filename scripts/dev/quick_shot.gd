@@ -144,6 +144,12 @@ func _mg_shot(id: String, intro_only: bool) -> void:
 
 
 ## 게임이 shot_hint 를 차례로 내보낼 때마다 한 장씩
+## 느린 화면(1초에 1장)에서 카메라를 옮긴 직후 찍으면 한 장 전 화면이 찍혀서, 몇 장 더 그린 뒤 찍음
+func _settle() -> void:
+	for k in 3:
+		await get_tree().process_frame
+
+
 func _catch(g: Node, hints: Array, prefix: String) -> void:
 	var got := {}
 	var t0 := Time.get_ticks_msec()
@@ -1234,6 +1240,50 @@ func _run() -> void:
 		get_tree().quit(0)
 		return
 	# cannon: 크라켄의 배 대포 칸
+	# shipview: 배 입장 첫 장면 · 기본 시점 · 뒤쪽 칸 말(돛 비침) · 옆구리 포문
+	if "shipview" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gv: Node = null
+		while gv == null or not ("hold_loop" in gv):
+			await get_tree().process_frame
+			gv = get_tree().current_scene
+		gv.hold_loop = true
+		while not bool(gv.get("_intro_done")):
+			await get_tree().process_frame
+		await get_tree().create_timer(2.0).timeout
+		gv._kraken_ship(1)
+		await _catch(gv, ["60c_ship_reveal"], "sv_")
+		while String(gv.shot_hint) != "60_kraken_ship":
+			await get_tree().process_frame
+		await get_tree().create_timer(2.5).timeout
+		var wv: Node = gv.world
+		gv._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+		gv._move_camera(wv.overview, wv.overview_zoom, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("sv_overview")
+		var mv: Dictionary = gv._my_pawn()
+		for nm in ["Q4", "P3"]:
+			var tv: int = wv.ship.ids[nm]
+			mv["tile"] = tv
+			(mv["node"] as Node3D).position = gv._spot_on(tv, mv)
+			gv._move_camera((mv["node"] as Node3D).position, 1.25, 0.01)
+			await get_tree().create_timer(3.0).timeout
+			await _settle()
+			await _shot("sv_stern_" + nm)
+		gv._follow = null
+		var hp: Vector3 = wv.ship.AT + Vector3(4.0, -2.0, 0.0)
+		gv._cinematic(hp + Vector3(-6.0, 4.0, 34.0), hp + Vector3(0, -1.0, 0), 1.0, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("sv_hull")
+		get_tree().quit(0)
+		return
 	# kegtest: 배에서 화약고 칸 → 화약통 → 대포 (상대도 화약통) — 피해 ×2 · ×2 확인
 	if "kegtest" in _want:
 		GameState.debug_autoplay = true

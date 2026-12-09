@@ -77,6 +77,8 @@ var ids := {}                        ## 칸 이름 → 칸 번호
 var _puffs: Array = []
 var _lamps: Array = []
 var _swing: Array = []
+var _occl: Array = []           ## 카메라를 가릴 수 있는 돛 [MeshInstance3D, ShaderMaterial, 지금 fade]
+var _occl_t := 0.0
 var helm_wheel: Node3D          ## 조타륜 (조타륜 칸에서 돌림)
 var helm_turn := 0.0            ## 조타륜이 돌아간 만큼 (흔들림에 더함)
 var _t := 0.0
@@ -276,6 +278,7 @@ func build() -> void:
 	position = AT
 	_environment()
 	_hull()
+	_gunports()
 	_decks()
 	_hold()
 	_spaces()
@@ -419,6 +422,76 @@ func _hull_line(yf: Callable, s: float, r: float, m: Material, out_off: float) -
 	for i in nx:
 		if pts[i] != null and pts[i + 1] != null:
 			_rod(pts[i], pts[i + 1], r, m, -1.0, 8)
+
+
+## 포문: 양쪽 선체에 한 줄 (금테 두른 네모 뚜껑). 몇 개는 열려서 안쪽 등불이 새고 대포 주둥이가 삐져나옴
+func _gunports() -> void:
+	var lid_m := smat(Color(0.2, 0.06, 0.05), "wood", 0.0, Vector3(0, 1, 0))
+	var inner := _glow(Color(0.95, 0.42, 0.14), 0.7)   # 은은한 등불빛 (밝으면 흰 네모처럼 떠 보임)
+	var black := mat(Color(0.03, 0.02, 0.02), 1.0)
+	var brass := gold()
+	var xs := []
+	var x := -24.0
+	while x < 33.0:
+		xs.append(x)
+		x += 6.4
+	for s: float in [-1.0, 1.0]:
+		for k in xs.size():
+			var px: float = xs[k]
+			var y := deck_y(px) - 2.35
+			var p := hull_pt(px, t_at(px, y), s)
+			var out := Vector3(0, 0, s)   # 선체 면은 거의 수직이라 옆 방향으로 충분
+			var b := Basis(Vector3(1, 0, 0), Vector3.UP, out).orthonormalized()
+			var open := (k + (1 if s > 0 else 0)) % 3 == 1
+			_box(Vector3(1.5, 1.32, 0.12), brass, p + out * 0.04, b)            # 금테
+			if open:
+				_box(Vector3(1.22, 1.06, 0.1), inner, p + out * 0.08, b)       # 안쪽 등불빛
+				_box(Vector3(1.22, 0.12, 0.14), black, p + out * 0.1 + Vector3(0, 0.5, 0), b)
+				# 위로 젖혀 올린 뚜껑
+				_box(Vector3(1.3, 0.1, 1.1), lid_m, p + out * 0.62 + Vector3(0, 0.62, 0), b)
+				# 대포 주둥이
+				var muzzle := p + out * 0.55
+				_rod(p + out * 0.05, muzzle, 0.2, iron(), 0.24, 10)
+				_mi(w._cyl(0.27, 0.27, 0.12, 10), iron(), muzzle, Basis(out.cross(Vector3.UP).normalized(), PI * 0.5) if absf(out.y) < 0.9 else Basis())
+			else:
+				_box(Vector3(1.26, 1.1, 0.14), lid_m, p + out * 0.1, b)         # 닫힌 뚜껑
+				for hy in [0.3, -0.3]:
+					_box(Vector3(0.9, 0.07, 0.05), iron(), p + out * 0.18 + Vector3(0, hy, 0), b)   # 쇠 경첩
+	# 열린 포문에서 새는 불빛이 선체를 은은히 비춤 (양쪽에 하나씩만 — 가벼움)
+	for s: float in [-1.0, 1.0]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.55, 0.25)
+		l.light_energy = 1.2
+		l.omni_range = 16.0
+		l.position = Vector3(4.0, -1.6, s * (hw(4.0) + 3.0))
+		add_child(l)
+		_lamps.append([l, 1.2, 2.0 + s])
+
+
+## 돛대 망대 (둥근 발판): 쇠테 + 난간 기둥 + 밧줄 난간
+func _fighting_top(c: Vector3, r: float, wood: Material) -> void:
+	var rim := TorusMesh.new()
+	rim.inner_radius = r - 0.12
+	rim.outer_radius = r + 0.06
+	rim.rings = 28
+	rim.ring_segments = 6
+	_mi(rim, iron(), c + Vector3(0, 0.02, 0))
+	var n := 12
+	for k in n:
+		var a := TAU * k / n
+		var bp := c + Vector3(cos(a) * (r - 0.15), 0.0, sin(a) * (r - 0.15))
+		_rod(bp, bp + Vector3(0, 1.0, 0), 0.05, wood, 0.06, 6)
+	var rail := TorusMesh.new()
+	rail.inner_radius = r - 0.2
+	rail.outer_radius = r - 0.1
+	rail.rings = 28
+	rail.ring_segments = 5
+	_mi(rail, wood, c + Vector3(0, 1.0, 0))
+	_mi(rail, mat(Color(0.5, 0.42, 0.3), 0.95), c + Vector3(0, 0.55, 0))
+	# 널판 결 (방사형 틈)
+	for k in 8:
+		var a := TAU * k / 8.0
+		_box(Vector3(r * 1.9, 0.02, 0.05), mat(Color(0.08, 0.05, 0.03), 1.0), c + Vector3(0, 0.005, 0), Basis(Vector3.UP, a))
 
 
 ## 갑판 (널판 결이 배 길이 방향, 큰 갑판 가운데는 짐칸 구멍) + 층 앞벽 (문 · 창)
@@ -751,6 +824,7 @@ func _masts() -> void:
 		_box(Vector3(0.22, 0.22, 3.4 * k_r), yard_m, p0 + Vector3(0, h * 0.78, 0))
 		_box(Vector3(2.0 * k_r, 0.22, 0.22), yard_m, p0 + Vector3(0, h * 0.78, 0))
 		_mi(w._cyl(2.4 * k_r, 2.2 * k_r, 0.3, 24), yard_m, p0 + Vector3(0, lo - 0.15, 0))
+		_fighting_top(p0 + Vector3(0, lo, 0), 2.4 * k_r, yard_m)
 		# 활대 3 단 (맨 아래는 돛을 말아 묶음)
 		var span := 10.0 * (h / 40.0) + 1.5
 		var yards := [[0.33, 1.0], [0.6, 0.8], [0.86, 0.56]]
@@ -830,6 +904,7 @@ func _sail(top_c: Vector3, bas: Basis, wt: float, wb: float, ht: float, billow: 
 	var b := bas * Basis(Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0))
 	var mi := _mi(st.commit(), m, top_c, b)
 	mi.custom_aabb = AABB(Vector3(-wb, -ht - 1.0, -billow - 2.0), Vector3(wb * 2.0, ht + 2.0, billow * 2.0 + 4.0))
+	_occl.append([mi, m, 1.0])
 
 
 func _sail_mat(size: Vector2, billow: float, seed: float, tatter: float) -> ShaderMaterial:
@@ -873,9 +948,16 @@ func _spanker(x: float, y0: float, h: float) -> void:
 	m.set_shader_parameter("emblem_rect", Vector4(0.12, 0.12, 0.76, 0.76))
 	var mi := _mi(st.commit(), m, Vector3(x - 0.4, 0, 0))
 	mi.custom_aabb = AABB(Vector3(-ln - 1, foot - 1, -3), Vector3(ln + 2, peak - foot + 2, 6))
+	_occl.append([mi, m, 1.0])
 	var spar := smat(Color(0.3, 0.2, 0.12), "wood", 0.0, Vector3(1, 0, 0))
+	var n0 := get_child_count()
 	_rod(Vector3(x - 0.4, head, 0), Vector3(x - 0.4 - ln - 0.6, peak + 0.15, 0), 0.14, spar, 0.18, 10)
 	_rod(Vector3(x - 0.4, foot - 0.1, 0), Vector3(x - 0.4 - ln - 1.4, foot - 0.1, 0), 0.16, spar, 0.2, 10)
+	# 돛이 비칠 때 위 · 아래 활대(통나무)도 같이 숨김 — 뒷갑판 칸을 가로질러 말을 가리던 것
+	var spars := []
+	for k in range(n0, get_child_count()):
+		spars.append(get_child(k))
+	(_occl[_occl.size() - 1] as Array).append(spars)
 	_flag(Vector3(x - 0.4 - ln - 0.6, peak + 0.1, 0), Vector2(4.4, 2.9), Color(0.05, 0.05, 0.06), true, 2.2)
 
 
@@ -979,6 +1061,7 @@ func _jib(head: Vector3, tack: Vector3, clew: Vector3, seed: float) -> void:
 	m.set_shader_parameter("mode", 1)
 	var mi := _mi(st.commit(), m, Vector3.ZERO)
 	mi.custom_aabb = AABB(Vector3(0, 0, -4), Vector3(BOW + 20, 40, 8))
+	_occl.append([mi, m, 1.0])
 	rope(head, tack, true)
 
 
@@ -1256,6 +1339,44 @@ func _process(delta: float) -> void:
 	for s in _swing:
 		(s[0] as Node3D).rotation.x = sin(_t * 1.1 + float(s[2])) * float(s[1]) + (helm_turn if s[0] == helm_wheel else 0.0)
 	_wheel_process(delta)
+	_occlusion(delta)
+
+
+## 돛이 카메라와 보는 곳(화면 가운데가 닿는 갑판) 사이를 가리면 흐리게 → 뒤쪽 칸의 내 말이 돛에 안 가려짐
+func _occlusion(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _occl.is_empty():
+		return
+	var from := cam.global_position
+	var fwd := -cam.global_basis.z
+	var deck_h := AT.y + 2.0
+	var to := from + fwd * 120.0
+	if fwd.y < -0.05:
+		to = from + fwd * ((deck_h - from.y) / fwd.y)
+	# 화면 가운데뿐 아니라 조금 옆 · 아래로도 몇 줄 쏴서 말 주변을 넉넉히
+	var ends := [to]
+	var right := cam.global_basis.x
+	for o in [right * 6.0, -right * 6.0, Vector3(0, 0, 4.0)]:
+		ends.append(to + o)
+	for e in _occl:
+		var mi: MeshInstance3D = e[0]
+		if not is_instance_valid(mi) or not mi.is_visible_in_tree():
+			continue
+		var box := (mi.global_transform * mi.mesh.get_aabb()).grow(1.5)   # 실제 천 크기 (부풂만큼 여유)
+		var hit := false
+		for t in ends:
+			if box.intersects_segment(from, t):
+				hit = true
+				break
+		var goal := 0.22 if hit else 1.0
+		var f: float = move_toward(float(e[2]), goal, delta * 2.5)
+		if f != float(e[2]):
+			e[2] = f
+			(e[1] as ShaderMaterial).set_shader_parameter("fade", f)
+			if e.size() > 3:
+				for n in e[3]:
+					if is_instance_valid(n):
+						(n as Node3D).visible = f > 0.6
 
 
 
@@ -1369,19 +1490,19 @@ func _drape(x: float, s: float, along: float, r0: float) -> void:
 	var dy := deck_y(x + along * 3.0)
 	var hz := func(xx: float, yy: float) -> float: return absf(hull_pt(xx, t_at(xx, yy), 1.0).z)
 	var pts := [
-		Vector3(x - along * 18.0, CLOUD_Y - 8.0, s * (hw(x) + 22.0)),
-		Vector3(x - along * 4.0, CLOUD_Y + 12.0, s * (hw(x) + 15.0)),
-		Vector3(x - along * 12.0, -30.0, s * (hw(x) + 9.0)),
+		Vector3(x - along * 8.0, CLOUD_Y - 8.0, s * (hw(x) + 7.0)),
+		Vector3(x - along * 3.0, CLOUD_Y + 12.0, s * (hw(x) + 6.0)),
+		Vector3(x - along * 6.0, -30.0, s * (hw(x) + 4.5)),
 		Vector3(x - along * 8.0, -20.0, s * (hz.call(x - along * 8.0, -20.0) + 3.5)),
 		Vector3(x - along * 2.5, -10.0, s * (hz.call(x - along * 2.5, -10.0) + 1.8)),
 		Vector3(x - along * 0.4, -1.5, s * (hz.call(x, -1.5) + 1.0)),
-		Vector3(x, gunwale(x) + 0.8, s * (hw(x) + 0.2)),
-		Vector3(x + along * 1.2, dy + 0.9, s * (hb(x) - 1.3)),
-		Vector3(x + along * 3.6, dy + 0.55, s * (hb(x) - 2.7)),
-		Vector3(x + along * 6.0, dy + 0.45, s * (hb(x) - 2.4)),
-		Vector3(x + along * 7.2, dy + 0.55, s * (hb(x) - 1.3)),
-		Vector3(x + along * 6.4, dy + 0.75, s * (hb(x) - 0.6)),
-		Vector3(x + along * 5.6, dy + 0.9, s * (hb(x) - 1.1)),
+		Vector3(x, gunwale(x) + 0.8, s * (hw(x) + 0.6)),
+		# 2026-12-09: 갑판 안으로 들어오지 않음 — 뱃전 위를 타고 넘듯 움켜쥐었다가 다시 바깥으로 늘어짐
+		Vector3(x + along * 1.6, gunwale(x + along * 1.6) + 0.9, s * (hb(x + along * 1.6) + 0.15)),
+		Vector3(x + along * 3.4, gunwale(x + along * 3.4) + 0.6, s * (hw(x + along * 3.4) + 0.5)),
+		Vector3(x + along * 4.6, gunwale(x + along * 4.6) - 0.7, s * (hw(x + along * 4.6) + 1.2)),
+		Vector3(x + along * 5.2, gunwale(x + along * 5.2) - 2.2, s * (hw(x + along * 5.2) + 1.0)),
+		Vector3(x + along * 5.0, gunwale(x + along * 5.0) - 3.4, s * (hw(x + along * 5.0) + 0.6)),
 	]
 	_spline_tentacle(pts, r0, func(p: Vector3) -> Vector3:
 		# 선체 옆에선 선체 쪽, 갑판 위에선 아래(갑판) 쪽으로 빨판이 붙음
@@ -1399,13 +1520,7 @@ const DRAPES := [[-15.0, 1.0, -1.0, 2.6], [25.0, 1.0, -1.0, 2.2], [-2.0, -1.0, -
 func _kraken_arms() -> void:
 	for d in DRAPES:
 		_drape(d[0], d[1], d[2], d[3])
-	# 짐칸에서 솟아 앞돛대를 칭칭 감아 오른 촉수
-	_coil(MASTS[0][0], 0.0, 5.6, 12, 1.25, [Vector3(19.0, -HOLD_DEPTH + 0.5, 2.2), Vector3(20.5, -3.0, 2.8), Vector3(21.6, 0.8, 3.3),
-		Vector3(23.6, 3.6, 3.0), Vector3(26.2, 5.0, 2.0)], PI * 0.7)
-	# 좌현 밖에서 뒷갑판을 넘어와 뒷돛대를 감은 촉수
-	_coil(MASTS[2][0], QD_Y, QD_Y + 5.0, 10, 1.45, [Vector3(-46.0, CLOUD_Y - 6.0, -36.0), Vector3(-40.0, CLOUD_Y + 14.0, -26.0),
-		Vector3(-45.0, -22.0, -21.0), Vector3(-42.5, -8.0, -16.6), Vector3(-41.6, QD_Y + 1.0, -15.4), Vector3(-41.3, QD_Y + 5.2, -14.0),
-		Vector3(-41.2, QD_Y + 4.6, -9.5), Vector3(-41.6, QD_Y + 4.4, -4.0)], -PI * 0.5)
+	# (2026-12-09: 짐칸에서 솟아 돛대를 감던 촉수 · 뒷갑판을 가로지르던 촉수는 뺌 — 촉수는 뱃전 테두리에만)
 
 
 ## 앞쪽 점들(pts)을 지나 돛대(mx)를 나선으로 감아 오르는 촉수

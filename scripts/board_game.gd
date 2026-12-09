@@ -804,9 +804,9 @@ func _fall_through(alive: Array, from_ship: bool) -> void:
 ## 화면이 밝아지며 하늘에 포탈이 열리고 말들이 하나씩 떨어져 칸에 내려앉음
 func _arrive(alive: Array, to_ship: bool) -> void:
 	if to_ship:
-		# 밤하늘을 나는 배를 옆에서 먼저 보여 줌
+		# 배 갑판을 비스듬히 위에서 먼저 보여 줌 (멀리서 배 밑까지 다 보이지 않게, 갑판 구성 위주)
 		var at: Vector3 = world.ship.AT
-		_cinematic(at + Vector3(36.0, 14.0, 168.0), at + Vector3(4.0, 16.0, 0.0), 1.0, 0.01)
+		_cinematic(at + Vector3(-22.0, 46.0, 58.0), at + Vector3(4.0, 2.0, -2.0), 1.0, 0.01)
 		_move_camera(world.overview, world.overview_zoom, 0.01)
 		await get_tree().create_timer(0.15, false).timeout
 		await _fade_black(_fade, 0.0, 0.7)
