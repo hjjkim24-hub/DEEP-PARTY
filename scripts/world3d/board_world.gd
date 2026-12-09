@@ -79,6 +79,13 @@ const ICONS := {
 	"rope": preload("res://textures/tiles/icon_rope.png"),         ## 해변 레이스: 밧줄 (상대 한 번 쉬기)
 	"current": preload("res://textures/tiles/icon_current.png"),   ## 해변 레이스: 해류 (앞으로)
 	"goal": preload("res://textures/tiles/icon_goal.png"),         ## 해변 레이스: 도착
+	"gate_tide": preload("res://textures/tiles/icon_gate_tide.png"),       ## 관문: 썰물 바위다리 (4 이상)
+	"gate_cliff": preload("res://textures/tiles/icon_gate_cliff.png"),     ## 관문: 갈매기 절벽 (짝수)
+	"gate_stairs": preload("res://textures/tiles/icon_gate_stairs.png"),   ## 관문: 등대 계단 (6 이상)
+	"duel": preload("res://textures/tiles/icon_duel.png"),                 ## 모래성 대결
+	"gull": preload("res://textures/tiles/icon_gull.png"),                 ## 갈매기 택시 (꼴찌를 1등 뒤로)
+	"storm": preload("res://textures/tiles/icon_storm.png"),               ## 태풍 (모두 자리 섞기)
+	"undertow": preload("res://textures/tiles/icon_undertow.png"),         ## 이안류 (나 3칸 뒤로)
 	"trap": preload("res://textures/tiles/icon_trap.png"),       ## 카드 그림 (칸 아님)
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
@@ -105,6 +112,11 @@ const TILE_COLORS := {
 	"rope": Color(0.5, 0.36, 0.2),     ## 밧줄: 마른 삼베 갈색 + 크림색 밧줄
 	"current": Color(0.08, 0.5, 0.52), ## 해류: 얕은 바다 청록 + 흰 물결
 	"goal": Color(0.12, 0.12, 0.12),   ## 도착: 먹색 + 흰 체크 깃발
+	"gate_tide": Color(0.34, 0.36, 0.38), "gate_cliff": Color(0.44, 0.36, 0.28), "gate_stairs": Color(0.56, 0.14, 0.12),   ## 관문: 돌 · 절벽 · 등대 빨강
+	"duel": Color(0.78, 0.6, 0.32),    ## 모래성: 모래색
+	"gull": Color(0.36, 0.56, 0.74),   ## 갈매기: 하늘색
+	"storm": Color(0.22, 0.2, 0.34),   ## 태풍: 먹구름 보라
+	"undertow": Color(0.06, 0.26, 0.4),## 이안류: 깊은 바다
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -127,6 +139,8 @@ const INK_COLORS := {
 	"rope": Color(1.0, 0.92, 0.76),
 	"current": Color(0.92, 1.0, 0.98),
 	"goal": Color(1.0, 1.0, 1.0),
+	"gate_tide": Color(0.96, 0.96, 0.92), "gate_cliff": Color(1.0, 0.95, 0.86), "gate_stairs": Color(1.0, 0.95, 0.9),
+	"duel": Color(1.0, 0.98, 0.92), "gull": Color(1.0, 1.0, 1.0), "storm": Color(0.9, 0.88, 1.0), "undertow": Color(0.88, 0.97, 1.0),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -139,6 +153,8 @@ const KIND_NAMES := {
 	"cargo": "Cargo Hold", "helm": "Ship's Wheel", "powder": "Powder Magazine",
 	"surgeon": "Ship's Surgeon",
 	"wave": "Big Wave", "rope": "Rope Snare", "current": "Sea Current", "goal": "Finish",
+	"gate_tide": "Tide Bridge", "gate_cliff": "Gull Cliff", "gate_stairs": "Lighthouse Steps", "duel": "Sandcastle Duel",
+	"gull": "Gull Taxi", "storm": "Typhoon", "undertow": "Undertow",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]
@@ -3925,6 +3941,8 @@ func _tile_props() -> void:
 				_eel_den(i)
 			"goal":
 				_finish_gate(i)
+			"gate_tide", "gate_cliff", "gate_stairs":
+				_gate_posts(i)
 
 
 ## 해변 레이스 도착점: 칸을 가로지르는 나무 기둥 문 + 펄럭이는 체크 무늬 천 + 양쪽 횃불 + 높은 깃대
@@ -4003,6 +4021,36 @@ func _finish_gate(i: int) -> void:
 	flag.position = pole_at + Vector3(1.6, 8.0, 0)
 	root.add_child(flag)
 	flag_nodes.append(flag)
+
+
+## 관문 칸: 길을 가로막는 돌기둥 두 개 + 밧줄 (조건을 맞춰야 지나감)
+func _gate_posts(i: int) -> void:
+	var top: Vector3 = spaces[i]["pos"]
+	var root := Node3D.new()
+	root.position = top
+	root.basis = Basis(Vector3.UP, float(spaces[i]["yaw"]))
+	add_child(root)
+	var stone := _mat(Color(0.62, 0.6, 0.55), 0.95)
+	var rope := _mat(Color(0.8, 0.68, 0.48), 0.95)
+	var half := tile_size * 0.5 + 0.35
+	for s: float in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		post.mesh = _cyl(0.28, 0.36, 1.6, 8)
+		post.material_override = stone
+		post.position = Vector3(s * half, 0.6, tile_size * 0.5)
+		root.add_child(post)
+		var cap := MeshInstance3D.new()
+		cap.mesh = _cyl(0.36, 0.3, 0.18, 8)
+		cap.material_override = stone
+		cap.position = Vector3(s * half, 1.48, tile_size * 0.5)
+		root.add_child(cap)
+	# 축 늘어진 밧줄 (점 몇 개를 잇는 막대)
+	var pts := []
+	for k in 9:
+		var f := k / 8.0
+		pts.append(Vector3(lerpf(-half, half, f), 1.25 - sin(f * PI) * 0.35, tile_size * 0.5))
+	for k in pts.size() - 1:
+		_rod(pts[k], pts[k + 1], 0.05, rope, root, 6)
 
 
 var flag_nodes: Array = []   ## 도착점 깃발 (바람에 펄럭이게 _process 에서 흔듦)

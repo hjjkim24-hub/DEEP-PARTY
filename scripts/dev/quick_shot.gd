@@ -1304,6 +1304,15 @@ func _run() -> void:
 		await get_tree().create_timer(1.5).timeout
 		await _settle()
 		await _shot("race_split1")
+		for gk in ["gate_tide", "duel"]:
+			for gi in wr.spaces.size():
+				if String(wr.spaces[gi]["kind"]) == gk:
+					var gpos: Vector3 = wr.spaces[gi]["pos"]
+					gr._cinematic(gpos + Vector3(-5.0, 4.5, 6.0), gpos + Vector3(0, 0.8, 0), 1.0, 0.01)
+					await get_tree().create_timer(1.5).timeout
+					await _settle()
+					await _shot("race_" + gk)
+					break
 		get_tree().quit(0)
 		return
 	# shipview: 배 입장 첫 장면 · 기본 시점 · 뒤쪽 칸 말(돛 비침) · 옆구리 포문

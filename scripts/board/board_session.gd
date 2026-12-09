@@ -1436,6 +1436,7 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		Audio.play("dice_land")
 		_float_text(p, "+%d" % m, GOLD, ITEM_TEX["dice"])
 		n += m
+	n = await _after_roll(p, n)
 	_last_roll = n
 	_steps_left = n
 	_steps_label.text = str(n)
@@ -1927,6 +1928,11 @@ func _distance(from: int, prev: int, target: int) -> int:
 				continue
 			queue.append([int(l), int(it[0]), int(it[2]) + 1])
 	return 999
+
+
+## 주사위를 다 굴린 뒤 (보너스 주사위 · 관문 검사 등) — 움직일 칸 수를 돌려줌. 게임이 덮어씀
+func _after_roll(_p: Dictionary, n: int) -> int:
+	return n
 
 
 ## 한 칸 옮길 때마다 불림. true 면 남은 칸이 있어도 거기서 멈춤 (해변 레이스: 도착점) — 게임이 덮어씀

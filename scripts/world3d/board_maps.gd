@@ -23,6 +23,8 @@ static func get_map(id: String) -> Dictionary:
 # ── 팜 쇼어 (해변 레이스 · 2026-12-09) ─────────────────────────
 ## 물 위의 길쭉한 열대 섬. 남서쪽 해변 START → 남쪽 해변을 따라 동쪽 → 동쪽 끝에서 위로 꺾여 섬 가운데를 서쪽으로
 ## → 서쪽 언덕을 넘어 북쪽 해변을 따라 동쪽 끝 등대 아래 GOAL (Z 자 모양, 약 60칸). 크라켄 없음.
+## 2026-12-09 섬 파티 방식: 매 라운드 미니게임 → 등수대로 탈것 주사위, 관문 셋, 모래성 대결 · 갈매기 택시 · 태풍 · 이안류.
+##   미니게임 칸 대신 조개 줍기(+3 동전) · 갈매기 도둑(-3 동전) 칸
 ## 갈래길 셋: ① 남쪽 해변 (길고 동전 · 상점) / 숲속 지름길 (짧지만 파도 · 밧줄)
 ##            ② 서쪽 둘레길 (길고 무난) / 언덕 계단 지름길
 ##            ③ 북쪽 해변 끝: 모래톱 길 / 나무 잔교 지름길
@@ -46,36 +48,36 @@ static func _palm_shore() -> Dictionary:
 		"link_w": 0.8,
 		"start": PS_S,
 		"routes": [
-			{"pts": [PS_S, Vector3(-44, 0, 20.5), Vector3(-34, 0, 19.5), PS_A], "tiles": ["plain", "minigame", "chance", "minigame", "plain", "minigame"]},
+			{"pts": [PS_S, Vector3(-44, 0, 20.5), Vector3(-34, 0, 19.5), PS_A], "tiles": ["plain", "coin_plus", "chance", "plain", "plain", "coin_plus"]},
 			# ① 남쪽 해변 (길게 바닷가로 휘어 돎)
 			{"pts": [PS_A, Vector3(-16, 0, 23.5), Vector3(-4, 0, 25.0), Vector3(8, 0, 25.0), Vector3(20, 0, 23.5), PS_C], "wiggle": 0.6,
-				"tiles": ["minigame", "chance", "plain", "minigame", "plain", "minigame", "plain", "chance", "minigame", "plain", "minigame", "chance", "plain", "minigame", "plain"]},
+				"tiles": ["coin_minus", "chance", "plain", "plain", "plain", "coin_plus", "plain", "chance", "coin_plus", "plain", "plain", "chance", "plain", "coin_plus", "plain"]},
 			# ① 숲속 지름길 (곧게)
 			{"pts": [PS_A, Vector3(-12, 0, 13), Vector3(4, 0, 11.5), Vector3(20, 0, 12.5), PS_C],
-				"tiles": ["plain", "minigame", "plain", "chance", "plain", "minigame", "plain", "minigame", "plain", "plain", "minigame", "plain", "plain", "plain"]},
+				"tiles": ["plain", "coin_minus", "plain", "chance", "plain", "plain", "plain", "coin_plus", "plain", "plain", "coin_plus", "plain", "plain", "plain"]},
 			# 동쪽 끝 오르막
-			{"pts": [PS_C, Vector3(42, 0, 11), Vector3(45, 0, 3), PS_D], "tiles": ["minigame", "chance", "plain", "minigame", "plain", "minigame"]},
+			{"pts": [PS_C, Vector3(42, 0, 11), Vector3(45, 0, 3), PS_D], "tiles": ["plain", "chance", "plain", "coin_plus", "plain", "coin_minus"]},
 			# 섬 가운데를 서쪽으로 (마을 앞)
 			{"pts": [PS_D, Vector3(26, 0, -5), Vector3(12, 0, -2.5), Vector3(2, 0, -4.5), PS_E],
-				"tiles": ["plain", "minigame", "chance", "plain", "minigame", "plain", "minigame", "chance", "plain", "minigame", "plain", "minigame"]},
+				"tiles": ["plain", "plain", "chance", "plain", "coin_plus", "plain", "coin_plus", "chance", "plain", "plain", "plain", "coin_plus"]},
 			# ② 서쪽 둘레길
 			{"pts": [PS_E, Vector3(-22, 0, -1.5), Vector3(-34, 0, -5), Vector3(-38, 0, -13), PS_F], "wiggle": 0.5,
-				"tiles": ["plain", "minigame", "chance", "plain", "minigame", "plain", "minigame", "plain", "chance", "plain"]},
+				"tiles": ["plain", "coin_minus", "chance", "plain", "plain", "plain", "coin_plus", "plain", "chance", "plain"]},
 			# ② 언덕 계단 지름길
 			{"pts": [PS_E, Vector3(-14, 1.0, -9), Vector3(-19, 2.2, -13.5), Vector3(-24, 1.0, -17), PS_F], "spacing": 3.6,
-				"tiles": ["plain", "minigame", "plain", "plain", "minigame"]},
+				"tiles": ["plain", "coin_plus", "plain", "plain", "plain"]},
 			# 북쪽 해변 (동쪽으로)
 			{"pts": [PS_F, Vector3(-16, 0, -23.5), Vector3(-2, 0, -25.0), Vector3(12, 0, -24.5), PS_H], "wiggle": 0.5,
-				"tiles": ["minigame", "plain", "chance", "minigame", "plain", "minigame", "plain", "chance", "minigame", "plain", "minigame", "plain"]},
+				"tiles": ["coin_plus", "plain", "chance", "coin_minus", "plain", "plain", "plain", "chance", "coin_plus", "plain", "coin_plus", "plain"]},
 			# ③ 모래톱 길 (바닷가로 크게)
-			{"pts": [PS_H, Vector3(30, 0, -27.0), Vector3(39, 0, -25.5), PS_I], "tiles": ["minigame", "chance", "plain", "minigame", "plain", "minigame", "plain"]},
+			{"pts": [PS_H, Vector3(30, 0, -27.0), Vector3(39, 0, -25.5), PS_I], "tiles": ["plain", "chance", "plain", "coin_plus", "plain", "coin_minus", "plain"]},
 			# ③ 나무 잔교 지름길 (석호 위를 곧게)
 			{"pts": [PS_H, Vector3(30, 0.9, -19.0), Vector3(37, 0.9, -18.0), PS_I], "bridge": true, "spacing": 4.4,
 				"tiles": ["plain", "plain", "plain", "plain"]},
 			# 등대까지 마지막 직선
-			{"pts": [PS_I, Vector3(49, 0, -16.5), PS_G], "end": "goal", "tiles": ["minigame", "chance"]},
+			{"pts": [PS_I, Vector3(49, 0, -16.5), PS_G], "end": "goal", "tiles": ["plain", "chance"]},
 		],
-		"fill": ["minigame", "plain", "chance", "minigame", "plain"],
+		"fill": ["coin_plus", "plain", "chance", "coin_plus", "plain"],
 		"extra_shops": 0,
 		"specials": [
 			{"at": Vector2(2, 25), "kind": "shop"},             # ① 해변 가운데
@@ -92,8 +94,18 @@ static func _palm_shore() -> Dictionary:
 			{"at": Vector2(30, -19), "kind": "wave"},           # ③ 잔교
 			{"at": Vector2(4, 11.5), "kind": "rope"},           # ① 지름길: 밧줄
 			{"at": Vector2(37, -18), "kind": "rope"},           # ③ 잔교
-			{"at": Vector2(44, 6), "kind": "rope"},             # 동쪽 오르막
 			{"at": Vector2(30, -5), "kind": "wave"},            # 가운데 길
+			# ── 섬 파티 방식 (2026-12-09): 관문 셋 · 모래성 대결 · 갈매기 택시 · 태풍 · 이안류
+			{"at": Vector2(44, 6), "kind": "gate_tide"},        # 동쪽 오르막: 썰물 바위다리 (4 이상)
+			{"at": Vector2(20, -3.5), "kind": "gate_cliff"},    # 가운데 길: 갈매기 절벽 (짝수)
+			{"at": Vector2(49, -16.5), "kind": "gate_stairs"},  # 도착 바로 앞: 등대 계단 (6 이상)
+			{"at": Vector2(-38, 20), "kind": "duel"},           # 출발 직선
+			{"at": Vector2(-4, -3.5), "kind": "duel"},          # 가운데 길 끝
+			{"at": Vector2(-34, -5), "kind": "gull"},           # 둘레길
+			{"at": Vector2(26, 23), "kind": "gull"},            # ① 해변 끝
+			{"at": Vector2(-8, -24.5), "kind": "storm"},        # 북쪽 해변 (하나뿐)
+			{"at": Vector2(8, 12), "kind": "undertow"},         # ① 지름길
+			{"at": Vector2(39, -25.5), "kind": "undertow"},     # ③ 모래톱
 		],
 		"plateaus": [{"c": Vector2(-19, -13.0), "r": Vector2(6.5, 5.5), "h": 2.2}],
 		"chasms": [{"c": Vector2(33.5, -18.5), "r": Vector2(6.5, 3.0), "depth": 2.4}],     # 잔교 밑 석호

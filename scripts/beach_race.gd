@@ -4,9 +4,23 @@ extends "res://scripts/board/board_session.gd"
 ## 우승: ① 도착점에 먼저 닿기 (남은 칸이 있어도 거기서 끝) ② 동전 Rules.RACE_COIN_GOAL 개를 먼저 모으기
 ##       Rules.RACE_ROUND_LIMIT 라운드가 끝나면 도착점에 가장 가까운 사람 → 동전 순.
 ## 하트 · 크라켄 없음. 방해는 뒤로 밀기(큰 파도) · 묶기(밧줄). 앞으로 밀어 주는 해류.
-## 미니게임은 지금처럼 등수대로 동전. 맵은 board_maps.gd 의 _palm_shore.
+## 2026-12-09 섬 파티 방식 (Wii 파티 보드게임 아일랜드를 해변식으로 새로 짠 것):
+##   · 매 라운드 처음에 모두 미니게임 → 등수대로 탈것 = 보너스 주사위 (서핑보드 1~6 · 부기보드 1~3 · 튜브 1~2 · 맨발 없음),
+##     차례도 등수 순
+##   · 관문 셋: 지나가다 그 칸에서 멈춤 → 다음 차례에 조건을 맞춰야 건넘 (썰물 바위다리 4 이상 · 갈매기 절벽 짝수 · 등대 계단 6 이상)
+##   · 모래성 대결(주사위 대결: 이기면 3칸 앞 · 지면 3칸 뒤) · 갈매기 택시(꼴찌가 밟으면 1등 바로 뒤로) · 태풍(모두 자리 섞기)
+##     · 이안류(나 3칸 뒤로) · 조개 줍기(+3 동전) · 갈매기 도둑(-3 동전)
+## 맵은 board_maps.gd 의 _palm_shore.
 
 const BOARD_TITLES := {"palm_shore": "PALM SHORE"}
+## 미니게임 등수 → 탈것 (이름 · 보너스 주사위 최대값)
+const RIDES := [["SURFBOARD", 6], ["BODYBOARD", 3], ["SWIM RING", 2], ["BAREFOOT", 0]]
+## 관문: 이름 · 조건 설명 · 검사
+const GATES := {
+	"gate_tide": ["TIDE BRIDGE", "Roll 4 or more to cross"],
+	"gate_cliff": ["GULL CLIFF", "Roll an even number to climb"],
+	"gate_stairs": ["LIGHTHOUSE STEPS", "Roll 6 or more to climb"],
+}
 
 var hold_loop := false        ## 개발용: 들어가기 연출 뒤 진행하지 않음 (장면 촬영용)
 var _goal := -1               ## 도착 칸
@@ -68,6 +82,7 @@ func _after_intro() -> void:
 	shot_hint = "70_race_rules"
 	await _serious_banner(tr("RACE TO THE LIGHTHOUSE"), tr("PALM SHORE"),
 		tr("Reach the finish or collect %d coins first!") % Rules.RACE_COIN_GOAL, HudStyle.BRASS, 1.8)
+	await _banner(tr("WIN THE MINIGAME, GET A FASTER RIDE!"), tr("1st surfboard +1~6 · 2nd bodyboard +1~3 · 3rd swim ring +1~2"), 1.8)
 	await _game_loop()
 
 
@@ -119,7 +134,10 @@ func _game_loop() -> void:
 			_pearls_grow()
 		shot_hint = "39_round_%d" % r
 		await _serious_banner(tr("VOYAGE"), tr("FINAL ROUND") if r == limit else tr("ROUND %d") % r, "", HudStyle.CRIMSON if r == limit else HudStyle.BRASS, 0.9)
-		for p in _pawns:
+		# 라운드 처음: 모두 미니게임 → 등수대로 탈것 · 차례
+		var order := await _round_minigame()
+		_check_coin_goal()
+		for p in order:
 			if _game_over:
 				break
 			if int(p.get("skip", 0)) > 0:
@@ -127,7 +145,9 @@ func _game_loop() -> void:
 				await _net_sync()
 				continue
 			await _play_turn(p)
-			if not _game_over:
+			if bool(p.get("gate_fail", false)):
+				p.erase("gate_fail")      # 관문에서 막힘: 칸 효과 없음
+			elif not _game_over:
 				await _tile_effect(p)
 			_check_coin_goal()
 			await get_tree().create_timer(Rules.TURN_GAP, false).timeout
@@ -135,6 +155,98 @@ func _game_loop() -> void:
 	_highlight_chip({})
 	await _victory_moment()
 	await _show_results()
+
+
+## 라운드 미니게임: 등수대로 탈것(보너스 주사위)을 나눠 주고, 그 순서로 차례
+func _round_minigame() -> Array:
+	Engine.time_scale = 1.0
+	Audio.play("start")
+	shot_hint = "76_round_minigame"
+	await _banner(tr("MINIGAME!"), tr("Win to get a faster ride this round"), 0.9)
+	var order: Array
+	if rig_ranking.size() == _pawns.size():
+		order = rig_ranking.duplicate()
+		_mg_ranks = {}
+	else:
+		order = await _play_minigame(rig_minigame)
+	rig_ranking = []
+	rig_minigame = ""
+	var dim := _modal_dim()
+	var panel := _modal_panel(dim, Color(AQUA, 0.7))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	var title := Label.new()
+	title.text = tr("RIDES THIS ROUND")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 38)
+	v.add_child(title)
+	for k in order.size():
+		var q: Dictionary = order[k]
+		var rk := mini(_rank_at(order, k), RIDES.size() - 1)
+		q["ride"] = rk
+		var row := _result_row(rk + 1, q, 0, false)
+		var ride := Label.new()
+		var bonus: int = RIDES[rk][1]
+		ride.text = tr(String(RIDES[rk][0])) + ("   +1~%d" % bonus if bonus > 0 else "")
+		ride.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		ride.add_theme_font_size_override("font_size", 24)
+		ride.add_theme_color_override("font_color", GOLD if rk == 0 else (PEARL if bonus > 0 else Color(PEARL, 0.5)))
+		row.add_child(ride)
+		v.add_child(row)
+	await _show_modal(panel)
+	shot_hint = "77_rides"
+	await get_tree().create_timer(2.4, false).timeout
+	dim.queue_free()
+	return order
+
+
+## 주사위 뒤: 탈것 보너스 주사위 → 관문 검사 (못 건너면 0칸)
+func _after_roll(p: Dictionary, n: int) -> int:
+	var rk := int(p.get("ride", RIDES.size() - 1))
+	var bonus: int = RIDES[rk][1]
+	if bonus > 0:
+		_steps_label.text = str(n)
+		_steps_label.visible = true
+		_pop(_steps_label)
+		await get_tree().create_timer(0.45, false).timeout
+		var m := _rng.randi_range(1, bonus)
+		Audio.play("dice_shake")
+		await _dice.roll_to(m)
+		Audio.play("dice_land")
+		_float_text(p, "%s +%d" % [tr(String(RIDES[rk][0])), m], GOLD, ITEM_TEX["dice"])
+		n += m
+		await get_tree().create_timer(0.35, false).timeout
+	if p.has("at_gate"):
+		var g := int(p["at_gate"])
+		var kind := String(world.spaces[g]["kind"])
+		var ok := _gate_ok(kind, n)
+		_steps_label.text = str(n)
+		_steps_label.visible = true
+		if ok:
+			p.erase("at_gate")
+			p["gate_ok"] = g
+			Audio.play("add")
+			shot_hint = "78_gate_pass"
+			await _banner(tr("CROSSED!"), tr(String(GATES[kind][0])), 0.8)
+		else:
+			p["gate_fail"] = true
+			Audio.play("remove")
+			shot_hint = "79_gate_fail"
+			await _banner(tr("BLOCKED!"), tr(String(GATES[kind][1])), 1.0)
+			return 0
+	return n
+
+
+func _gate_ok(kind: String, n: int) -> bool:
+	match kind:
+		"gate_tide":
+			return n >= 4
+		"gate_cliff":
+			return n % 2 == 0
+		"gate_stairs":
+			return n >= 6
+	return true
 
 
 func _update_round_label() -> void:
@@ -207,6 +319,10 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 		tr_.append(tile)
 		p["trail"] = tr_
 	_update_togo(p)
+	# 관문: 처음 닿으면 여기서 멈춤 (다음 차례에 조건을 맞춰야 건넘)
+	if GATES.has(String(world.spaces[tile]["kind"])) and int(p.get("gate_ok", -1)) != tile:
+		p["at_gate"] = tile
+		return true
 	if tile == _goal and not _game_over:
 		p["finished"] = true
 		_game_over = true
@@ -226,6 +342,111 @@ func _cpu_pick_path(p: Dictionary, opts: Array) -> int:
 	if _rng.randf() < 0.7:
 		return best
 	return int(opts[_rng.randi() % opts.size()])
+
+
+## 모래성 대결: 원하는 상대와 주사위 대결 → 이기면 3칸 앞, 진 쪽은 3칸 뒤 (같으면 무승부)
+func _duel(p: Dictionary) -> void:
+	var cands := _rivals(p)
+	if cands.is_empty():
+		return
+	await _closeup(p, 0.4)
+	await _banner(tr("SANDCASTLE DUEL"), tr("Challenge a rival to a dice duel!"), 0.8)
+	var q: Dictionary = await _pick_player(p, cands, tr("Who do you challenge?"), "coins")
+	shot_hint = "82_duel"
+	var rolls := []
+	for who in [p, q]:
+		var node: Node3D = who["node"]
+		_follow = null
+		_move_camera(node.position + Vector3(0, 1.0, 0), 1.2, 0.5)
+		await get_tree().create_timer(0.5, false).timeout
+		_dice.show_at(node.position + Vector3(0, DICE_H, 0))
+		await get_tree().create_timer(0.3, false).timeout
+		var v := _rng.randi_range(1, 6)
+		Audio.play("dice_shake")
+		await _dice.roll_to(v)
+		Audio.play("dice_land")
+		_float_text(who, str(v), GOLD, ITEM_TEX["dice"])
+		rolls.append(v)
+		await get_tree().create_timer(0.5, false).timeout
+		_dice.hide_dice()
+	if int(rolls[0]) == int(rolls[1]):
+		await _banner(tr("DRAW!"), tr("The sandcastles both stand."), 0.9)
+		await _end_cine(0.3)
+		return
+	var win: Dictionary = p if int(rolls[0]) > int(rolls[1]) else q
+	var lose: Dictionary = q if win == p else p
+	await _banner(tr("%s WINS THE DUEL!") % tr(String(win["name"])), tr("Winner +%d spaces · loser -%d spaces") % [Rules.RACE_CURRENT, Rules.RACE_WAVE_BACK], 1.0)
+	await _push_back(lose, Rules.RACE_WAVE_BACK)
+	await _race_move(win, Rules.RACE_CURRENT)
+	await _end_cine(0.3)
+
+
+## 갈매기 택시: 꼴찌가 밟으면 1등 바로 뒤 칸으로 날아감. 꼴찌가 아니면 갈매기가 조개를 물어다 줌 (+3 동전)
+func _gull(p: Dictionary) -> void:
+	await _closeup(p, 0.4)
+	shot_hint = "83_gull"
+	var racers := []
+	for q in _pawns:
+		if not bool(q.get("finished", false)):
+			racers.append(q)
+	var last := true
+	var leader: Dictionary = p
+	for q in racers:
+		if to_goal(q) > to_goal(p):
+			last = false
+		if to_goal(q) < to_goal(leader):
+			leader = q
+	if not last or leader == p:
+		Audio.play("add")
+		await _banner(tr("GULL TAXI"), tr("Only for the last place — the gull brings you a shell instead (+3 coins)."), 1.0)
+		_add_coins(p, 3)
+		await _end_cine(0.3)
+		return
+	var tr_l: Array = leader.get("trail", [int(leader["tile"])])
+	var dest := int(tr_l[tr_l.size() - 2]) if tr_l.size() >= 2 else int(leader["tile"])
+	await _banner(tr("GULL TAXI!"), tr("Fly to right behind the leader!"), 0.9)
+	Audio.play("whoosh")
+	await _warp_to(p, dest)
+	p["trail"] = tr_l.slice(0, maxi(tr_l.size() - 1, 1))
+	p.erase("at_gate")
+	p.erase("gate_ok")
+	p["prev"] = -1
+	_update_togo(p)
+	await _end_cine(0.3)
+
+
+## 태풍: 아직 달리는 사람 모두의 자리가 무작위로 뒤섞임
+func _storm(p: Dictionary) -> void:
+	await _closeup(p, 0.4)
+	shot_hint = "84_storm"
+	Audio.play("kraken_rumble")
+	_shake_camera(0.6, 1.0)
+	await _banner(tr("TYPHOON!"), tr("Everyone gets blown to someone else's spot!"), 1.0)
+	var racers := []
+	for q in _pawns:
+		if not bool(q.get("finished", false)):
+			racers.append(q)
+	if racers.size() < 2:
+		return
+	var spots := []
+	for q in racers:
+		spots.append([int(q["tile"]), (q.get("trail", [int(q["tile"])]) as Array).duplicate()])
+	# 모두가 다른 자리로 가게 한 칸씩 밀어 섞음 (+ 무작위 회전)
+	var shift := _rng.randi_range(1, racers.size() - 1)
+	_follow = null
+	_move_camera(world.overview, world.overview_zoom * 0.8, 0.8)
+	await get_tree().create_timer(0.8, false).timeout
+	for k in racers.size():
+		var q: Dictionary = racers[k]
+		var sp: Array = spots[(k + shift) % racers.size()]
+		if int(sp[0]) != int(q["tile"]):
+			await _warp_to(q, int(sp[0]))
+		q["trail"] = (sp[1] as Array).duplicate()
+		q.erase("at_gate")
+		q.erase("gate_ok")
+		q["prev"] = -1
+		_update_togo(q)
+	await _end_cine(0.4)
 
 
 ## 칸 효과 없이 앞으로 n 칸 (해류 · 순풍). 갈림길에선 평소처럼 고름
@@ -269,6 +490,8 @@ func _push_back(q: Dictionary, n: int) -> int:
 		await _hop(q, int(tr_.back()))
 		moved += 1
 		_update_togo(q)
+		q.erase("at_gate")      # 뒤로 밀리면 관문은 다시 처음부터
+		q.erase("gate_ok")
 	return moved
 
 
@@ -283,6 +506,38 @@ func _tile_effect(p: Dictionary) -> void:
 			await _current(p)
 		"goal":
 			pass
+		"gate_tide", "gate_cliff", "gate_stairs":
+			var kind := String(world.spaces[int(p["tile"])]["kind"])
+			if p.has("at_gate"):
+				await _closeup(p, 0.4)
+				shot_hint = "80_gate_stop"
+				await _banner(tr(String(GATES[kind][0])), tr(String(GATES[kind][1])) + " " + tr("next turn"), 1.2)
+				await _end_cine(0.3)
+		"coin_plus", "coin_minus":
+			if _tile_mods.has(int(p["tile"])):
+				await super(p)
+			else:
+				var plus := String(world.spaces[int(p["tile"])]["kind"]) == "coin_plus"
+				await _closeup(p, 0.35)
+				Audio.play("toast")
+				if plus:
+					await _coin_fx(p, 3)
+				_add_coins(p, 3 if plus else -3)
+				await _banner(tr("SHELL PICKING") if plus else tr("SEAGULL THIEF"), tr("+3 coins") if plus else tr("A seagull snatched 3 coins!"), 0.7)
+				await _end_cine(0.3)
+		"undertow":
+			await _closeup(p, 0.4)
+			shot_hint = "81_undertow"
+			Audio.play("splash")
+			await _banner(tr("UNDERTOW!"), tr("You get dragged %d spaces back") % Rules.RACE_WAVE_BACK, 0.8)
+			await _end_cine(0.3)
+			await _push_back(p, Rules.RACE_WAVE_BACK)
+		"duel":
+			await _duel(p)
+		"gull":
+			await _gull(p)
+		"storm":
+			await _storm(p)
 		_:
 			await super(p)
 
