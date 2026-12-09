@@ -1803,7 +1803,8 @@ var _sucker: ArrayMesh
 func _sucker_mesh() -> ArrayMesh:
 	if _sucker:
 		return _sucker
-	var prof := [Vector2(0.0, -0.26), Vector2(0.14, -0.25), Vector2(0.3, -0.19), Vector2(0.46, -0.05), Vector2(0.58, 0.11),
+	# 컵 안쪽을 깊게 파고(가운데 -0.44) 테는 둥글게 부풀림 → 평평한 도넛이 아니라 빨아들이는 컵처럼
+	var prof := [Vector2(0.0, -0.44), Vector2(0.14, -0.42), Vector2(0.3, -0.32), Vector2(0.46, -0.1), Vector2(0.58, 0.1),
 		Vector2(0.68, 0.23), Vector2(0.8, 0.27), Vector2(0.92, 0.21), Vector2(1.0, 0.07), Vector2(1.06, -0.12), Vector2(1.1, -0.42)]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

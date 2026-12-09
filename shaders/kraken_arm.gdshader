@@ -28,6 +28,8 @@ varying float vrad;
 varying vec3 lp;
 varying float vsuck;                 // 1 = 빨판
 varying float vcup;                  // 빨판 안쪽(0) ~ 테두리(1)
+varying vec2 vsl;                    // 빨판 메쉬 위 자리 (주름 · 얼룩 무늬용, 빨판마다 다르게 보이도록 씨앗도 섞음)
+varying float vseed;
 
 float theta(float u) {
 	return pitch + curl * segs * (0.4 * u + 0.5 * u * u) + wave * sin(wtime * 5.0 - u * segs * 0.7) * u
@@ -44,6 +46,8 @@ float rad_at(float u) {
 void vertex() {
 	vsuck = step(0.5, UV2.x);
 	vcup = UV.x;
+	vsl = VERTEX.xz;
+	vseed = fract(INSTANCE_CUSTOM.x * 37.1 + INSTANCE_CUSTOM.y * 5.3);
 	if (spline_mode) {
 		float su = vsuck > 0.5 ? INSTANCE_CUSTOM.x : UV.y;
 		float sa = vsuck > 0.5 ? INSTANCE_CUSTOM.y : UV.x * 6.2831853;
@@ -111,18 +115,38 @@ void fragment() {
 	kraken_skin(q, dot(NORMAL, VIEW), belly, TIME, alb, emi, al);
 	float rimlit = 0.4;
 	float spec = 0.38;
+	float s_rough = 0.0;
 	if (vsuck > 0.5) {
-		// 빨판: 크림빛 도는 두툼한 테 + 분홍빛 그늘진 안쪽 컵
-		float rim = smoothstep(0.55, 0.85, vcup);
-		vec3 pale = vec3(0.46, 0.3, 0.27);        // 빨판 테: 살갗보다 조금 밝은 탁한 살빛 (크림빛 도넛처럼 보이지 않게)
-		vec3 cup = mix(vec3(0.1, 0.03, 0.03), vec3(0.3, 0.15, 0.13), smoothstep(0.1, 0.6, vcup));
-		alb = mix(cup, pale, rim);
-		emi = emi * mix(0.3, 0.6, rim) * (1.0 - min(aura, 1.0) * 0.8);   // 빨판은 오라로 물들지 않게
+		// 빨판: 살갗 색을 바탕으로 한 두툼한 근육 테 + 깊고 젖은 안쪽 컵 (방사형 주름 · 얼룩)
+		float rim = smoothstep(0.5, 0.85, vcup);
+		float ang = atan(vsl.y, vsl.x);
+		vec3 sq = vec3(vsl.x * 4.0, vseed * 17.0, vsl.y * 4.0);
+		float blot = kn(sq);                                   // 빨판마다 다른 얼룩
+		float fine = kn(sq * 3.7 + 2.0);
+		float ridge = 0.5 + 0.5 * sin(ang * 16.0 + blot * 5.0); // 컵 안쪽으로 모이는 주름
+		ridge *= smoothstep(0.08, 0.35, vcup) * (1.0 - rim);
+		// 테: 살갗보다 조금 밝고 탁한 살빛, 바깥으로 갈수록 살갗과 섞여 경계가 녹아듦
+		// (배 쪽 살갗이 밝아 그대로 쓰면 연어색 도넛이 됨 → 몸통의 검붉은 살갗 색을 기준으로)
+		vec3 lip = mix(skin_col * 0.75, vec3(0.3, 0.15, 0.13), 0.35);
+		lip *= 0.6 + 0.6 * blot;                                       // 얼룩덜룩
+		lip = mix(lip, lip * 0.45, smoothstep(0.62, 0.8, fine));        // 짙은 반점
+		lip *= mix(0.55, 1.0, smoothstep(0.5, 0.62, vcup));            // 컵 들어가는 안쪽 가장자리는 어둡게 (경계선)
+		lip = mix(lip, alb, smoothstep(0.9, 1.0, vcup) * 0.7);          // 바깥 가장자리는 살갗으로 녹아듦
+		// 안쪽 컵: 거의 검붉은 그늘, 주름 등성이만 살짝 밝음
+		vec3 cup = mix(vec3(0.05, 0.012, 0.012), vec3(0.2, 0.08, 0.07), smoothstep(0.1, 0.55, vcup));
+		cup *= 0.7 + 0.55 * ridge + 0.2 * fine;
+		alb = mix(cup, lip, rim);
+		// 주름 · 오돌토돌한 테를 법선으로도 (빛이 닿으면 결이 보임)
+		vec3 sb = vec3(cos(ang) * (ridge - 0.5) * 0.5 + (fine - 0.5) * 0.3, 0.0, sin(ang) * (ridge - 0.5) * 0.5 + (blot - 0.5) * 0.3);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * (MODEL_MATRIX * vec4(sb * 0.35, 0.0))).xyz);
+		emi = emi * mix(0.15, 0.5, rim) * (1.0 - min(aura, 1.0) * 0.8);   // 빨판은 오라로 물들지 않게
 		al = mix(0.96, 0.9, rim);
+		// 테는 근육처럼 덜 번들, 안쪽은 젖어서 번들
+		s_rough = mix(-0.06, 0.38, rim) + 0.1 * fine;
 	}
 	ALBEDO = alb;
 	EMISSION = emi;
-	ROUGHNESS = 0.18 + 0.1 * kn(q * 14.0) + (0.25 - rimlit * 0.6) * vsuck;   // 젖어 번들거리는 살갗
+	ROUGHNESS = 0.18 + 0.1 * kn(q * 14.0) + (0.25 - rimlit * 0.6) * vsuck + s_rough;   // 젖어 번들거리는 살갗
 	SPECULAR = 0.55;
 	RIM = rimlit;
 	RIM_TINT = 0.7;

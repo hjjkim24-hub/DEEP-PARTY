@@ -18,7 +18,7 @@ func _ready() -> void:
 		elif a.begins_with("--lang="):
 			TranslationServer.set_locale(a.substr("--lang=".length()))
 	DirAccess.make_dir_recursive_absolute(_dir)
-	get_tree().create_timer(600.0, true, false, true).timeout.connect(func() -> void:
+	get_tree().create_timer(1500.0, true, false, true).timeout.connect(func() -> void:
 		print("QUICK SHOT TIMEOUT")
 		get_tree().quit(2))
 	_run()
@@ -1860,7 +1860,8 @@ func _run() -> void:
 				await _shot("k_" + kind)
 		get_tree().quit(0)
 		return
-	if w.on_ship and ("top" in _want or "game" in _want or "s_mid" in _want or "tilesheet" in _want or "tiles" in _want):
+	if w.on_ship and ("top" in _want or "game" in _want or "s_mid" in _want or "tilesheet" in _want or "tiles" in _want \
+			or "kraken" in _want or "coil" in _want or "eye" in _want or "map" in _want):
 		w.leave_ship()   # 섬을 찍을 때는 섬으로
 	for s in _want:
 		match s:
