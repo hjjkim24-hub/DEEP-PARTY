@@ -1234,6 +1234,68 @@ func _run() -> void:
 		get_tree().quit(0)
 		return
 	# cannon: 크라켄의 배 대포 칸
+	# kegtest: 배에서 화약고 칸 → 화약통 → 대포 (상대도 화약통) — 피해 ×2 · ×2 확인
+	if "kegtest" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "sunken_island"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gp: Node = null
+		while gp == null or not ("hold_loop" in gp):
+			await get_tree().process_frame
+			gp = get_tree().current_scene
+		gp.hold_loop = true
+		# (크라켄은 3라운드에 깨어나서 hold_loop 로는 그 신호가 안 옴 → 첫 화면이 끝나면 바로 배로)
+		while not bool(gp.get("_intro_done")):
+			await get_tree().process_frame
+		await get_tree().create_timer(2.0).timeout
+		await gp._kraken_ship(1)
+		var wp: Node = gp.world
+		var mp: Dictionary = gp._my_pawn()
+		var pt: int = wp.ship.ids["S4"]
+		print("POWDER tile kind=", wp.spaces[pt]["kind"], " chance tiles=", [wp.spaces[wp.ship.ids["Q2"]]["kind"], wp.spaces[wp.ship.ids["S8"]]["kind"], wp.spaces[wp.ship.ids["M2"]]["kind"]])
+		mp["tile"] = pt
+		(mp["node"] as Node3D).position = gp._spot_on(pt, mp)
+		var pp: Vector3 = wp.spaces[pt]["pos"]
+		gp._cinematic(pp + Vector3(-4.0, 3.2, -4.5), pp + Vector3(0.0, 0.6, 0.0), 1.0, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _shot("pw_tile")
+		await gp._powder(mp)
+		print("POWDER keg=", mp.get("keg", false), " node=", (mp["node"] as Node3D).get_node_or_null("Keg") != null)
+		gp._cinematic(pp + Vector3(-1.8, 1.4, -2.0), (mp["node"] as Node3D).position + Vector3(0, 0.5, 0), 1.0, 0.01)
+		await get_tree().create_timer(1.2).timeout
+		await _shot("pw_keg")
+		var qp: Vector3 = wp.spaces[wp.ship.ids["S8"]]["pos"]
+		gp._cinematic(qp + Vector3(-3.5, 4.2, -5.5), qp + Vector3(0, 2.0, 0), 1.0, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _shot("pw_ship_chance")
+		if OS.get_environment("QS_KEG_SHOTS_ONLY") != "":
+			get_tree().quit(0)
+			return
+		gp._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+		# 대포: 나도 상대도 화약통 → 5 × 2 × 2 = 20
+		var others: Array = gp._others(mp)
+		for q in others:
+			gp._set_keg(q, true)
+			q["coins"] = 40
+		var ct2: int = wp.ship.ids["S5"]
+		mp["tile"] = ct2
+		(mp["node"] as Node3D).position = gp._spot_on(ct2, mp)
+		await gp._cannon(mp)
+		var after := []
+		for q in others:
+			after.append([q["coins"], q.get("keg", false)])
+		print("POWDER after cannon me_keg=", mp.get("keg", false), " others=", after)
+		# 받는 하트 피해 ×2
+		var vq: Dictionary = others[0]
+		gp._set_keg(vq, true)
+		var hb := int(vq["hearts"])
+		await gp._damage(vq, 1)
+		print("POWDER damage hearts ", hb, " -> ", vq["hearts"], " keg=", vq.get("keg", false))
+		get_tree().quit(0)
+		return
 	if "cannon" in _want:
 		GameState.debug_autoplay = true
 		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL

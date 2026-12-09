@@ -58,7 +58,9 @@ const STAIRS := [["Q3", "S1"], ["S9", "F1"], ["F5", "M1"], ["M9", "Q6"], ["Q4", 
 const DROPS := ["S3", "M6", "F2", "P2"]
 ## 특별한 칸 (나머지는 일반 칸)
 const SPECIAL := {"F3": "kraken_chest", "S5": "cannon", "M4": "cannon", "S2": "harpoon", "M7": "harpoon",
-	"H1": "cargo", "H2": "cargo", "P2": "helm"}
+	"H1": "cargo", "H2": "cargo", "P2": "helm",
+	"Q2": "chance", "S8": "chance", "M2": "chance",       ## 배 위 찬스 칸 (2026-12-09)
+	"S4": "powder", "M5": "powder"}                       ## 화약고: 대포 바로 옆 (2026-12-09)
 const CHEST_AT := Vector3(53.6, FC_Y, 0.0)   ## 크라켄의 보물상자 (보물상자 칸 바로 앞, 뱃머리 쪽)
 const WHEEL_AT := Vector3(55.6, FC_Y, -5.8)  ## 크라켄의 행운 바퀴 (상자 옆에 세워 둔 커다란 나무 바퀴, 앞이 +z)
 const WHEEL_R := 1.8
@@ -277,6 +279,9 @@ func build() -> void:
 	_hold()
 	_spaces()
 	_tiles()
+	for i in range(first, w.spaces.size()):
+		if String(w.spaces[i]["kind"]) == "chance":
+			w._chance_card(i, self)
 	_stairs_and_rails()
 	_masts()
 	_bow()

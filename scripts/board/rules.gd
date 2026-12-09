@@ -59,6 +59,7 @@ const KRAKEN_SHIP_LAST_ROUND := 12  ## 이 라운드 뒤로는 '크라켄의 배
 const KRAKEN_WAKE_ROUND := 2
 const KRAKEN_ACTIONS := ["barrage", "spines", "surge", "ship"]
 const SHIP_ROUNDS := 4              ## ship: 배 위에서 보내는 라운드 수 (모두 같은 칸에 떨어져 첫 주사위 때 방향을 고름)
+const KEG_MULT := 2                  ## 화약고 화약통: 들고 있는 동안 내 대포 · 작살 피해 ×2, 내가 받는 피해도 ×2 (한 번 쓰거나 맞으면 터져 없어짐)
 const KRAKEN_CHEST_WIN := 0.5       ## 크라켄의 보물상자 룰렛: 보물상자가 나올 확률
 const CARGO_COINS_BIG := 8         ## 화물칸: 큰 동전 주머니
 const CARGO_COINS_SMALL := 3       ## 화물칸: 작은 동전 주머니

@@ -385,7 +385,7 @@ func _net_sync() -> void:
 	if Net.is_host():
 		var st := {"pawns": {}, "departed": _departed.keys()}
 		for q in _pawns:
-			st["pawns"][int(q["slot"])] = [int(q["tile"]), int(q["coins"]), int(q["trophies"]), int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true))]
+			st["pawns"][int(q["slot"])] = [int(q["tile"]), int(q["coins"]), int(q["trophies"]), int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
 		Net.broadcast({"k": "bd_sync", "n": n, "st": Marshalls.variant_to_base64(st)})
 		var t0 := Time.get_ticks_msec()
 		while is_inside_tree() and Time.get_ticks_msec() - t0 < 15000:
@@ -427,6 +427,8 @@ func _apply_sync(st: Dictionary) -> void:
 		q["hearts"] = int(v[3])
 		q["shield"] = int(v[4])
 		q["alive"] = bool(v[5])
+		if v.size() > 6 and bool(v[6]) != bool(q.get("keg", false)):
+			_set_keg(q, bool(v[6]))
 		_refresh_chip(q)
 
 
@@ -2330,6 +2332,8 @@ func _tile_effect(p: Dictionary) -> void:
 			await _cargo(p)
 		"helm":
 			await _helm(p)
+		"powder":
+			await _powder(p)
 		"cannon":
 			await _cannon(p)
 		"harpoon":
@@ -2351,6 +2355,7 @@ func _harpoon(p: Dictionary, thrown: bool = false) -> void:
 	if cands.is_empty():
 		return
 	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to harpoon!"), "hearts" if survival() else "coins")
+	var keg := await _keg_fire(p)   # 화약을 묶은 작살 ×2
 	var tile := int(p["tile"])
 	var gun := not thrown and world.harpoon_guns.has(tile)
 	var pnode: Node3D = p["node"]
@@ -2437,9 +2442,10 @@ func _harpoon(p: Dictionary, thrown: bool = false) -> void:
 	await hop.finished
 	_squash(tnode)
 	if survival():
-		await _damage(target, 1)
+		await _damage(target, keg)
 	else:
-		_add_coins(target, -Rules.CANNON_COINS)
+		var loss := await _keg_hit_coins(target, Rules.CANNON_COINS * keg)
+		_add_coins(target, -loss)
 		await get_tree().create_timer(0.8, false).timeout
 	# 밧줄을 감아 작살을 회수
 	var tail0 := hp.global_position
@@ -2843,12 +2849,135 @@ func _vampire(p: Dictionary) -> void:
 
 
 ## 대포 칸: 원하는 상대를 골라 대포를 쏨 → 맞은 상대는 동전 5개를 잃음
+## ── 화약고 (크라켄의 배) ─────────────────────────────────────
+## 멈추면 화약통을 하나 챙김 (한 사람당 하나). 들고 있는 동안:
+##   · 내가 쏘는 대포 · 작살 피해 ×2 (쏘면 화약통을 써 버림)
+##   · 내가 받는 피해도 ×2 (맞으면 화약통이 터져 없어짐) — 대포 · 작살로 동전을 잃을 때도 두 배
+func _powder(p: Dictionary) -> void:
+	await _closeup(p, 0.45)
+	if bool(p.get("keg", false)):
+		await _banner(tr("POWDER MAGAZINE"), tr("You're already carrying a powder keg."), 1.0)
+		await _end_cine(0.4)
+		return
+	Audio.play("creak")
+	await get_tree().create_timer(0.35, false).timeout
+	Audio.play("thud")
+	_set_keg(p, true)
+	_squash(p["node"])
+	_float_text(p, tr("POWDER KEG!"), Color("ffb35c"), world.ICONS["powder"])
+	await _banner(tr("POWDER KEG!"), tr("Your cannon and harpoon hit twice as hard — but you take double damage too."), 1.6)
+	await _end_cine(0.4)
+
+
+## 화약통 들기 · 내려놓기 (말 옆에 작은 통 + 심지 불꽃)
+func _set_keg(p: Dictionary, on: bool) -> void:
+	p["keg"] = on
+	var node: Node3D = p["node"]
+	var old := node.get_node_or_null("Keg")
+	if old:
+		old.queue_free()
+	if not on:
+		return
+	var keg := Node3D.new()
+	keg.name = "Keg"
+	keg.position = Vector3(0.42, 0.28, -0.18)
+	node.add_child(keg)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.46, 0.28, 0.14)   # 어두운 갑판에서도 통이 읽히게 조금 밝은 참나무
+	wood.roughness = 0.8
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.16, 0.15, 0.14)
+	iron.metallic = 0.7
+	iron.roughness = 0.45
+	var body := CylinderMesh.new()
+	body.top_radius = 0.17
+	body.bottom_radius = 0.17
+	body.height = 0.42
+	body.radial_segments = 14
+	var bm := MeshInstance3D.new()
+	bm.mesh = body
+	bm.material_override = wood
+	keg.add_child(bm)
+	var hoop := CylinderMesh.new()
+	hoop.top_radius = 0.185
+	hoop.bottom_radius = 0.185
+	hoop.height = 0.04
+	hoop.radial_segments = 14
+	for y in [-0.14, 0.0, 0.14]:
+		var h := MeshInstance3D.new()
+		h.mesh = hoop
+		h.material_override = iron
+		h.position.y = y
+		keg.add_child(h)
+	var fuse := CylinderMesh.new()
+	fuse.top_radius = 0.012
+	fuse.bottom_radius = 0.016
+	fuse.height = 0.16
+	var fm := MeshInstance3D.new()
+	fm.mesh = fuse
+	fm.material_override = iron
+	fm.position = Vector3(0.03, 0.28, 0)
+	fm.rotation.z = -0.35
+	keg.add_child(fm)
+	var spark_m := StandardMaterial3D.new()
+	spark_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_m.albedo_color = Color(1.0, 0.85, 0.5)
+	var spark := SphereMesh.new()
+	spark.radius = 0.022   # 작고 뜨거운 불티 (크면 장난감 공처럼 보임)
+	spark.height = 0.044
+	var sm := MeshInstance3D.new()
+	sm.mesh = spark
+	sm.material_override = spark_m
+	sm.position = Vector3(0.06, 0.36, 0)
+	keg.add_child(sm)
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(1.0, 0.6, 0.25)
+	lt.light_energy = 0.45
+	lt.omni_range = 1.1
+	lt.position = sm.position + Vector3(0, 0.12, 0)   # 뚜껑이 주황으로 번들거리지 않게 살짝 위에서
+	keg.add_child(lt)
+	# 심지 불꽃이 파르르 떨림
+	var tw := keg.create_tween().set_loops()
+	tw.tween_property(sm, "scale", Vector3.ONE * 1.5, 0.12)
+	tw.parallel().tween_property(lt, "light_energy", 0.7, 0.12)
+	tw.tween_property(sm, "scale", Vector3.ONE * 0.8, 0.16)
+	tw.parallel().tween_property(lt, "light_energy", 0.35, 0.16)
+
+
+## 공격할 때: 화약통이 있으면 써 버리고 ×2 를 돌려줌 (없으면 1)
+func _keg_fire(p: Dictionary) -> int:
+	if not bool(p.get("keg", false)):
+		return 1
+	await _keg_blow(p, false)
+	return Rules.KEG_MULT
+
+
+## 대포 · 작살로 동전을 잃을 때: 맞은 사람이 화약통을 들고 있으면 터지며 ×2
+func _keg_hit_coins(target: Dictionary, amt: int) -> int:
+	if not bool(target.get("keg", false)):
+		return amt
+	await _keg_blow(target, true)
+	return amt * Rules.KEG_MULT
+
+
+## 화약통 터짐 연출. hit = 맞아서 터짐(내 손해) / 아니면 쏘는 데 씀(상대 손해)
+func _keg_blow(p: Dictionary, hit: bool) -> void:
+	var node: Node3D = p["node"]
+	_set_keg(p, false)
+	Audio.play("explode")
+	_shake_camera(0.5, 0.3)
+	world.bubbles_at(node.position + Vector3(0, 0.8, 0), 26, 0.8, true)
+	_float_text(p, tr("KABOOM! ×2") if hit else tr("POWDER! ×2"), Color("ff7a3d") if hit else Color("ffb35c"), world.ICONS["powder"])
+	await get_tree().create_timer(0.55, false).timeout
+
+
 func _cannon(p: Dictionary) -> void:
 	var cands := _others(p)
 	if cands.is_empty() or world.ship == null or not world.ship.cannons.has(int(p["tile"])):
 		await _banner(tr("CANNON"), tr("Nobody to fire at."), 0.9)
 		return
 	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to fire the cannon at!"), "coins")
+	var keg := await _keg_fire(p)   # 화약통을 채워 쏘면 ×2
 	var tnode: Node3D = target["node"]
 	var c: Dictionary = world.ship.cannons[int(p["tile"])]
 	var cpos: Vector3 = (c["yaw"] as Node3D).global_transform.origin
@@ -2879,8 +3008,9 @@ func _cannon(p: Dictionary) -> void:
 	await hop.finished
 	Audio.play("thud")
 	_squash(tnode)
-	_add_coins(target, -Rules.CANNON_COINS)
-	await _banner(tr("BOOM!"), tr("%s loses %d coins") % [target["name"], Rules.CANNON_COINS], 1.1)
+	var loss := await _keg_hit_coins(target, Rules.CANNON_COINS * keg)
+	_add_coins(target, -loss)
+	await _banner(tr("BOOM!"), tr("%s loses %d coins") % [target["name"], loss], 1.1)
 	_cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.8)
 	await get_tree().create_timer(0.6, false).timeout
 
@@ -3324,6 +3454,10 @@ func _damage(p: Dictionary, n: int) -> void:
 		world.bubbles_at(node.position + Vector3(0, 1.0, 0), 18, 0.6, true)
 		await get_tree().create_timer(0.7, false).timeout
 		return
+	if bool(p.get("keg", false)):
+		# 화약통을 든 채 맞음: 터지면서 피해 두 배
+		n *= Rules.KEG_MULT
+		await _keg_blow(p, true)
 	if OS.is_debug_build() and OS.get_environment("COIN_STATS") != "":
 		print("HPLOG slot=%d dmg=%d hp=%d round=%d" % [int(p["slot"]), n, int(p["hearts"]), int(get("_round") if get("_round") != null else 0)])
 	var oxygen := int(p["hearts"]) - n <= 0 and "oxygen" in (p.get("items", []) as Array)
