@@ -9,7 +9,7 @@ extends "res://scripts/board/board_session.gd"
 ##     차례도 등수 순
 ##   · 관문 셋: 지나가다 그 칸에서 멈춤 → 다음 차례에 조건을 맞춰야 건넘 (썰물 바위다리 4 이상 · 갈매기 절벽 짝수 · 등대 계단 6 이상)
 ##   · 모래성 대결(주사위 대결: 이기면 3칸 앞 · 지면 3칸 뒤) · 갈매기 택시(꼴찌가 밟으면 1등 바로 뒤로) · 태풍(모두 자리 섞기)
-##     · 이안류(나 3칸 뒤로) · 조개 줍기(+3 동전) · 갈매기 도둑(-3 동전)
+##     · 이안류(나 3칸 뒤로) · 조개 줍기(+5 동전) · 갈매기 도둑(-5 동전)
 ## 맵은 board_maps.gd 의 _palm_shore.
 
 const BOARD_TITLES := {"palm_shore": "PALM SHORE"}
@@ -520,10 +520,11 @@ func _tile_effect(p: Dictionary) -> void:
 				var plus := String(world.spaces[int(p["tile"])]["kind"]) == "coin_plus"
 				await _closeup(p, 0.35)
 				Audio.play("toast")
+				var amt := Rules.COIN_SPACE_AMOUNT   # 칸 문양에 적힌 대로 ±5
 				if plus:
-					await _coin_fx(p, 3)
-				_add_coins(p, 3 if plus else -3)
-				await _banner(tr("SHELL PICKING") if plus else tr("SEAGULL THIEF"), tr("+3 coins") if plus else tr("A seagull snatched 3 coins!"), 0.7)
+					await _coin_fx(p, amt)
+				_add_coins(p, amt if plus else -amt)
+				await _banner(tr("SHELL PICKING") if plus else tr("SEAGULL THIEF"), (tr("+%d coins") if plus else tr("A seagull snatched %d coins!")) % amt, 0.7)
 				await _end_cine(0.3)
 		"undertow":
 			await _closeup(p, 0.4)

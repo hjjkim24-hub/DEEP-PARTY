@@ -54,7 +54,7 @@ const BOARDS := [
 	{
 		"id": "palm_shore",
 		"name": "PALM SHORE",
-		"desc": "A sunny island race to the lighthouse. Win the minigame each round to ride a surfboard, cross the tide gates, and reach the finish or collect 40 coins first!",
+		"desc": "A sunny island race to the lighthouse. Win the minigame each round to ride a surfboard, cross the tide gates, and reach the finish or collect 50 coins first!",
 		"tags": ["RACE", "FREE-FOR-ALL", "1-4 PLAYERS"],
 		"box": preload("res://textures/boards/palm_shore_box.png"),
 		"locked": false,

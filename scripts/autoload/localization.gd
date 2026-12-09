@@ -617,7 +617,7 @@ const KO := {
 	"Powder Magazine": "화약고",
 	# 해변 레이스 (팜 쇼어)
 	"PALM SHORE": "팜 쇼어",
-	"A sunny island race to the lighthouse. Win the minigame each round to ride a surfboard, cross the tide gates, and reach the finish or collect 40 coins first!": "햇살 가득한 섬에서 등대까지 달리는 레이스. 매 라운드 미니게임에서 이겨 서핑보드를 타고, 관문을 넘어 도착점에 먼저 닿거나 동전 40개를 먼저 모으면 우승!",
+	"A sunny island race to the lighthouse. Win the minigame each round to ride a surfboard, cross the tide gates, and reach the finish or collect 50 coins first!": "햇살 가득한 섬에서 등대까지 달리는 레이스. 매 라운드 미니게임에서 이겨 서핑보드를 타고, 관문을 넘어 도착점에 먼저 닿거나 동전 50개를 먼저 모으면 우승!",
 	"WIN THE MINIGAME, GET A FASTER RIDE!": "미니게임에서 이기면 더 빠른 탈것!",
 	"1st surfboard +1~6 · 2nd bodyboard +1~3 · 3rd swim ring +1~2": "1등 서핑보드 +1~6 · 2등 부기보드 +1~3 · 3등 튜브 +1~2",
 	"Win to get a faster ride this round": "이기면 이번 라운드에 더 빠른 탈것",
@@ -640,8 +640,7 @@ const KO := {
 	"BLOCKED!": "막혔어요!",
 	"SHELL PICKING": "조개 줍기",
 	"SEAGULL THIEF": "갈매기 도둑",
-	"+3 coins": "동전 +3",
-	"A seagull snatched 3 coins!": "갈매기가 동전 3개를 채 갔어요!",
+	"A seagull snatched %d coins!": "갈매기가 동전 %d개를 채 갔어요!",
 	"UNDERTOW!": "이안류!",
 	"Undertow": "이안류",
 	"You get dragged %d spaces back": "%d칸 뒤로 끌려가요",
