@@ -77,7 +77,7 @@ const ICONS := {
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
 const BORDER_TEX := preload("res://textures/tiles/icon_border.png")
-const CHANCE_CARD_TEX := preload("res://textures/tiles/card_chance.png")
+const CHANCE_CARD_TEX := preload("res://textures/ui/cards/chance_back.png")   ## 칸 위에 떠 있는 찬스 표지판 (남색 · 금박 나침반 카드 뒷면)
 const TILE_COLORS := {
 	"plain": Color(0.6, 0.6, 0.54), "chance": Color(0.98, 0.72, 0.2), "minigame": Color(0.26, 0.58, 0.9),
 	"portal": Color(0.58, 0.38, 0.92), "shop": Color(0.1, 0.6, 0.52),   ## 상점: 바다 유리 청록
@@ -1834,6 +1834,7 @@ func make_tentacle(n: int, r0: float, seg_len: float, dir: Vector3 = Vector3(0, 
 	var length := n * seg_len
 	var mat := ShaderMaterial.new()
 	mat.shader = KrakenArmShader
+	mat.set_shader_parameter("arm_steps", Settings.arm_steps())
 	mat.set_shader_parameter("arm_len", length)
 	mat.set_shader_parameter("radius", r0)
 	mat.set_shader_parameter("tip", 0.1)
@@ -3514,46 +3515,126 @@ func _fish_school(center: Vector3, radius: float, count: int, speed: float, leng
 	add_child(mmi)
 
 
-## 해파리 (둥실둥실)
+## 해파리 (둥실둥실) — 실사풍: 거의 투명한 종 모양 갓 + 안쪽 생식소 넷 + 프릴 입팔 넷 + 가늘고 긴 촉수
+## c = 생식소(안쪽 고리) 색. 갓 · 촉수는 물빛에 가까운 옅은 색으로 통일 (원색 플라스틱처럼 보이지 않게)
+const JellyShader := preload("res://shaders/jelly.gdshader")
+var _jelly_bell_mesh: ArrayMesh
+var _jelly_strand_mesh: ArrayMesh
+
+
 func _jelly(p: Vector3, c: Color) -> void:
 	var root := Node3D.new()
 	root.position = p
 	add_child(root)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(c, 0.5)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.emission_enabled = true
-	m.emission = c
-	m.emission_energy_multiplier = 0.8
-	m.roughness = 0.2
-	var dome := SphereMesh.new()
-	dome.radius = 0.55
-	dome.height = 0.7
-	dome.is_hemisphere = true
-	dome.radial_segments = 20
-	dome.rings = 8
+	var ph := _rng.randf() * TAU
+	var tint := Color(0.74, 0.88, 1.0).lerp(c, 0.18)
+	var bm := ShaderMaterial.new()
+	bm.shader = JellyShader
+	bm.set_shader_parameter("part", 0)
+	bm.set_shader_parameter("tint", tint)
+	bm.set_shader_parameter("phase", ph)
 	var bell := MeshInstance3D.new()
-	bell.mesh = dome
-	bell.material_override = m
+	bell.mesh = _jelly_bell()
+	bell.material_override = bm
 	bell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(bell)
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color(c.lightened(0.3), 0.45)
-	tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tm.emission_enabled = true
-	tm.emission = c.lightened(0.3)
-	tm.emission_energy_multiplier = 0.6
-	for k in 7:
-		var a := TAU * k / 7.0
-		var ln := _rng.randf_range(0.9, 1.6)
-		var t := MeshInstance3D.new()
-		t.mesh = _cyl(0.025, 0.012, ln, 5)
-		t.material_override = tm
-		t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		t.position = Vector3(cos(a) * 0.32, -ln * 0.5, sin(a) * 0.32)
-		root.add_child(t)
-	_jellies.append({"node": root, "base": p, "phase": _rng.randf() * TAU})
+	# 생식소: 갓 속에 비치는 네 잎 고리 (반투명, 은은히 빛남)
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(c.lerp(Color(1.0, 0.8, 0.85), 0.5), 0.32)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.emission_enabled = true
+	gm.emission = c
+	gm.emission_energy_multiplier = 0.3
+	gm.roughness = 0.4
+	var gonad := TorusMesh.new()
+	gonad.inner_radius = 0.05
+	gonad.outer_radius = 0.11
+	gonad.rings = 12
+	gonad.ring_segments = 6
+	for k in 4:
+		var a := TAU * k / 4.0 + PI / 4.0
+		var g := MeshInstance3D.new()
+		g.mesh = gonad
+		g.material_override = gm
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.position = Vector3(cos(a) * 0.15, 0.2, sin(a) * 0.15)
+		g.scale = Vector3(1.0, 0.45, 1.0)
+		root.add_child(g)
+	var sm := ShaderMaterial.new()
+	sm.shader = JellyShader
+	sm.set_shader_parameter("part", 1)
+	sm.set_shader_parameter("tint", tint)
+	sm.set_shader_parameter("phase", ph)
+	var strands := MeshInstance3D.new()
+	strands.mesh = _jelly_strands()
+	strands.material_override = sm
+	strands.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(strands)
+	_jellies.append({"node": root, "base": p, "phase": ph})
+
+
+## 바닥이 뚫린 종 모양 갓 (테두리는 살짝 안으로 말림)
+func _jelly_bell() -> ArrayMesh:
+	if _jelly_bell_mesh:
+		return _jelly_bell_mesh
+	var prof := [Vector2(0.0, 0.4), Vector2(0.14, 0.39), Vector2(0.28, 0.34), Vector2(0.4, 0.25), Vector2(0.49, 0.14),
+		Vector2(0.54, 0.04), Vector2(0.54, -0.02), Vector2(0.5, -0.05)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 28
+	for k in prof.size():
+		var pr: Vector2 = prof[k]
+		for j in seg + 1:
+			var a := TAU * j / seg
+			st.set_uv(Vector2(float(j) / seg, float(k) / (prof.size() - 1)))
+			st.add_vertex(Vector3(cos(a) * pr.x, pr.y, sin(a) * pr.x))
+	var w := seg + 1
+	for k in prof.size() - 1:
+		for j in seg:
+			var i0 := k * w + j
+			st.add_index(i0); st.add_index(i0 + w + 1); st.add_index(i0 + 1)
+			st.add_index(i0); st.add_index(i0 + w); st.add_index(i0 + w + 1)
+	st.generate_normals()
+	_jelly_bell_mesh = st.commit()
+	return _jelly_bell_mesh
+
+
+## 촉수 16가닥 (갓 테두리에서 가늘고 길게) + 입팔 4장 (가운데에서 넓은 커튼) — 가닥마다 십자 띠 두 장
+func _jelly_strands() -> ArrayMesh:
+	if _jelly_strand_mesh:
+		return _jelly_strand_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7071
+	var n := 20
+	for k in n:
+		var arm := k >= 16
+		var a := TAU * k / 16.0 + rng.randf() * 0.2 if not arm else TAU * (k - 16) / 4.0 + PI / 4.0
+		var r0 := 0.5 if not arm else 0.06
+		var start := Vector3(cos(a) * r0, -0.03, sin(a) * r0)
+		var ln := rng.randf_range(1.4, 2.4) if not arm else rng.randf_range(0.8, 1.1)
+		var w0 := 0.012 if not arm else 0.09
+		var sd := rng.randf()
+		var segs := 12
+		for cross in 2:
+			var side := Vector3(-sin(a), 0, cos(a)) if cross == 0 else Vector3(cos(a), 0, sin(a))
+			for s in segs:
+				var t0 := float(s) / segs
+				var t1 := float(s + 1) / segs
+				var drift := Vector3(cos(a), 0, sin(a)) * (0.12 if not arm else -0.02)   # 촉수는 바깥으로 살짝 퍼짐
+				var p0 := start + Vector3(0, -t0 * ln, 0) + drift * t0
+				var p1 := start + Vector3(0, -t1 * ln, 0) + drift * t1
+				var hw0 := w0 * (1.0 - t0 * 0.7)
+				var hw1 := w0 * (1.0 - t1 * 0.7)
+				var quad := [[p0 - side * hw0, t0], [p0 + side * hw0, t0], [p1 + side * hw1, t1], [p1 - side * hw1, t1]]
+				for idx in [0, 1, 2, 0, 2, 3]:
+					st.set_uv(Vector2(sd, quad[idx][1]))
+					st.set_uv2(Vector2(1.0 if arm else 0.0, 0.0))
+					st.set_normal(Vector3(cos(a), 0, sin(a)))
+					st.add_vertex(quad[idx][0])
+	_jelly_strand_mesh = st.commit()
+	return _jelly_strand_mesh
 
 
 ## 빈자리 찾기 (가까운 곳부터)
@@ -4492,11 +4573,12 @@ func _chance_card(i: int) -> void:
 	m.emission_enabled = true
 	m.emission_texture = CHANCE_CARD_TEX
 	m.emission = Color.WHITE
-	m.emission_energy_multiplier = 0.45
+	m.emission_energy_multiplier = 0.3   # 남색 바탕이 회색으로 뜨지 않게 (금박만 은은히)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC   # 멀리서 금박 무늬가 자글자글 깨지지 않게
 	m.roughness = 0.35
 	for back in [false, true]:
 		var q := QuadMesh.new()
-		q.size = Vector2(0.8, 1.1)
+		q.size = Vector2(0.8, 1.16)   # 카드 그림 비율 (800 × 1160)
 		var mi := MeshInstance3D.new()
 		mi.mesh = q
 		mi.material_override = m
@@ -4506,7 +4588,7 @@ func _chance_card(i: int) -> void:
 	# 카드 아래 작은 빛
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.8, 0.35)
-	glow.light_energy = 0.8
+	glow.light_energy = 0.5
 	glow.omni_range = 3.0
 	pivot.add_child(glow)
 	_spinners.append({"node": pivot, "base_y": pivot.position.y, "phase": float(i) * 0.7})

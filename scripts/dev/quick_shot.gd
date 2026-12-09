@@ -461,6 +461,23 @@ func _run() -> void:
 		await _shot("hall_06_back_lobby")
 		get_tree().quit(0)
 		return
+	# video: 설정 > 비디오 탭 (그래픽 품질 줄 확인용, 한국어)
+	if "video" in _want:
+		Settings.language = "ko"
+		Settings.apply_language()
+		var oldv := get_tree().current_scene
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		while get_tree().current_scene == null or get_tree().current_scene == oldv or get_tree().current_scene.name != "MainMenu":
+			await get_tree().process_frame
+		var mv: Node = get_tree().current_scene
+		await _wait_idle(mv, "main", 5.0)
+		mv._show_page("settings")
+		await _wait_idle(mv, "settings")
+		mv._select_settings_tab(1)
+		await get_tree().create_timer(1.0).timeout
+		await _shot("settings_video_ko")
+		get_tree().quit(0)
+		return
 	if "credits" in _want:
 		for lang in ["ko", "en"]:
 			Settings.language = lang

@@ -14,11 +14,13 @@ const RESOLUTIONS := [
 const FPS_LIMITS := [30, 60, 120, 144, 165, 240, 0]
 ## [로케일 코드, 그 언어로 쓴 이름]
 const LANGUAGES := [["en", "English"], ["ko", "한국어"]]
+## 그래픽 품질: 0 낮음 / 1 중간 / 2 높음 (높음 = 원래 화면 그대로)
+const GFX_QUALITIES := ["Low", "Medium", "High"]
 
 # ---- 기본값
 const DEFAULTS := {
 	"master_volume": 0.8, "music_volume": 0.7, "sfx_volume": 0.8,
-	"window_mode": 0, "resolution": Vector2i(1920, 1080), "max_fps": 0, "vsync": true,
+	"window_mode": 0, "resolution": Vector2i(1920, 1080), "max_fps": 0, "vsync": true, "gfx_quality": 2,
 }
 
 var master_volume := 0.8
@@ -28,6 +30,7 @@ var window_mode := 0
 var resolution := Vector2i(1920, 1080)
 var max_fps := 0
 var vsync := true
+var gfx_quality := 2
 var language := "en"
 var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
@@ -37,6 +40,8 @@ func _ready() -> void:
 	language = _system_language()
 	load_settings()
 	apply_all()
+	# 새로 생기는 3D 환경 · 화면에도 품질을 바로 맞춤 (보드 · 미니게임 · 메뉴 배경이 저마다 환경을 만듦)
+	get_tree().node_added.connect(_on_node_added)
 
 
 # ---------------------------------------------------------------- 저장 / 불러오기
@@ -52,6 +57,7 @@ func load_settings() -> void:
 	resolution = cfg.get_value("video", "resolution", resolution)
 	max_fps = cfg.get_value("video", "max_fps", max_fps)
 	vsync = cfg.get_value("video", "vsync", vsync)
+	gfx_quality = clampi(int(cfg.get_value("video", "quality", gfx_quality)), 0, GFX_QUALITIES.size() - 1)
 	language = cfg.get_value("general", "language", language)
 	nickname = String(cfg.get_value("general", "nickname", nickname))
 
@@ -65,6 +71,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "resolution", resolution)
 	cfg.set_value("video", "max_fps", max_fps)
 	cfg.set_value("video", "vsync", vsync)
+	cfg.set_value("video", "quality", gfx_quality)
 	cfg.set_value("general", "language", language)
 	cfg.set_value("general", "nickname", nickname)
 	cfg.save(SAVE_PATH)
@@ -78,6 +85,7 @@ func reset_defaults() -> void:
 	resolution = DEFAULTS["resolution"]
 	max_fps = DEFAULTS["max_fps"]
 	vsync = DEFAULTS["vsync"]
+	gfx_quality = DEFAULTS["gfx_quality"]
 	apply_all()
 	save_settings()
 
@@ -87,6 +95,7 @@ func reset_defaults() -> void:
 func apply_all() -> void:
 	apply_audio()
 	apply_video()
+	apply_graphics()
 	apply_language()
 
 
@@ -112,6 +121,96 @@ func apply_video() -> void:
 			DisplayServer.window_set_position(DisplayServer.screen_get_position(screen) + (screen_size - win) / 2)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = max_fps
+
+
+## 그래픽 품질 적용 — 화면 전체(안티에일리어싱 · 렌더 배율 · 그림자)와 지금 떠 있는 모든 3D 환경
+##   높음: 원래 그대로 (MSAA 4x · 그림자 2048 부드럽게 · SSAO · 물속 빛 안개)
+##   중간: MSAA 2x · SSAO 절반 크기 · 빛 안개 해상도 낮춤 · 그림자 1024
+##   낮음: MSAA 끔(FXAA) · 렌더 77% (FSR 로 키움) · SSAO · 빛 안개 끔(대신 주변광을 조금 올려 너무 어두워지지 않게) · 그림자 딱딱하게
+func apply_graphics() -> void:
+	var vp := get_viewport()
+	if vp:
+		_tune_viewport(vp)
+	var fwd := RenderingServer.get_rendering_device() != null   # SSAO · 빛 안개는 Forward+ 전용 (저사양 렌더러엔 렌더링 장치가 없음)
+	match gfx_quality:
+		0:
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+			RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+		1:
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+			RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+			if fwd:
+				RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50.0, 300.0)
+				RenderingServer.environment_set_volumetric_fog_volume_size(48, 48)
+		_:
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+			RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+			if fwd:
+				RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+				RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
+	if is_inside_tree():
+		_tune_tree(get_tree().root)
+
+
+## 크라켄 촉수 셰이더가 정점마다 곡선을 몇 번 나눠 계산할지 (낮을수록 가볍고, 높음은 원래 28)
+func arm_steps() -> int:
+	return [12, 18, 28][gfx_quality]
+
+
+func _on_node_added(n: Node) -> void:
+	if n is WorldEnvironment or n is SubViewport:
+		_tune_node.call_deferred(n)   # 환경은 add_child 뒤에 채워지기도 해서 한 박자 늦게
+
+
+func _tune_tree(n: Node) -> void:
+	_tune_node(n)
+	for c in n.get_children():
+		_tune_tree(c)
+
+
+func _tune_node(n: Node) -> void:
+	if not is_instance_valid(n):
+		return
+	if n is WorldEnvironment and (n as WorldEnvironment).environment:
+		_tune_env((n as WorldEnvironment).environment)
+	elif n is SubViewport and not (n as SubViewport).own_world_3d:
+		_tune_viewport(n as Viewport)
+
+
+func _tune_viewport(vp: Viewport) -> void:
+	match gfx_quality:
+		0:
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+			vp.scaling_3d_scale = 0.77
+		1:
+			vp.msaa_3d = Viewport.MSAA_2X
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			vp.scaling_3d_scale = 1.0
+		_:
+			vp.msaa_3d = Viewport.MSAA_4X
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			vp.scaling_3d_scale = 1.0
+
+
+## 환경마다 원래 값을 기억해 두고, 품질에 따라 켜고 끔 (높음으로 돌아오면 원래대로)
+func _tune_env(env: Environment) -> void:
+	if not env.has_meta("gfx_base"):
+		env.set_meta("gfx_base", {"ssao": env.ssao_enabled, "vfog": env.volumetric_fog_enabled,
+			"amb": env.ambient_light_energy, "ssil": env.ssil_enabled})
+	var b: Dictionary = env.get_meta("gfx_base")
+	var low := gfx_quality == 0
+	env.ssao_enabled = bool(b["ssao"]) and not low
+	env.ssil_enabled = bool(b["ssil"]) and gfx_quality == 2
+	env.volumetric_fog_enabled = bool(b["vfog"]) and not low
+	# 빛 안개가 꺼지면 물속이 꽤 어두워져서 주변광으로 조금 메꿈
+	env.ambient_light_energy = float(b["amb"]) * (1.25 if low and bool(b["vfog"]) else 1.0)
 
 
 func apply_language() -> void:

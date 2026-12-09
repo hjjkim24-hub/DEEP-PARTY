@@ -126,6 +126,7 @@ var _lang_seg: HBoxContainer
 var _res_drop: OptionButton
 var _fps_drop: OptionButton
 var _vsync_switch: Button
+var _gfx_seg: HBoxContainer
 var _grabber_tex: ImageTexture
 var _res_note: Label
 var _res_list: Array[Vector2i] = []
@@ -1650,6 +1651,16 @@ func _build_settings_page(parent: Control) -> Control:
 	_vsync_switch.set_meta("sfx", "")
 	video.add_child(_inline_row("V-SYNC", _vsync_switch))
 
+	# 그래픽 품질: 낮출수록 사양이 낮은 PC 에서 부드럽게
+	_gfx_seg = _make_segmented(Settings.GFX_QUALITIES, Settings.gfx_quality, _on_gfx_quality_changed)
+	video.add_child(_stack_row("GRAPHICS QUALITY", _gfx_seg))
+	var gfx_note := Label.new()
+	gfx_note.text = "Lower quality runs smoother on older PCs."
+	gfx_note.add_theme_font_size_override("font_size", 16)
+	gfx_note.add_theme_color_override("font_color", TEXT_DIM)
+	gfx_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	video.add_child(gfx_note)
+
 	# ---- 언어
 	var lang := _settings_tab_box(content)
 	var lang_names: Array = []
@@ -1928,6 +1939,7 @@ func _refresh_settings_controls() -> void:
 	_res_drop.select(maxi(_res_list.find(Settings.resolution), 0))
 	_fps_drop.select(maxi(Settings.FPS_LIMITS.find(Settings.max_fps), 0))
 	_vsync_switch.set_pressed_no_signal(Settings.vsync)
+	_set_segment(_gfx_seg, Settings.gfx_quality)
 	_update_resolution_state()
 
 
@@ -2395,6 +2407,13 @@ func _on_window_mode_changed(idx: int) -> void:
 func _on_resolution_changed(idx: int) -> void:
 	Settings.resolution = _res_list[idx]
 	Settings.apply_video()
+	Settings.save_settings()
+
+
+func _on_gfx_quality_changed(idx: int) -> void:
+	_set_segment(_gfx_seg, idx)
+	Settings.gfx_quality = idx
+	Settings.apply_graphics()
 	Settings.save_settings()
 
 

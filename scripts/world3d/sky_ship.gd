@@ -1315,6 +1315,7 @@ func _spline_tentacle(pts: Array, r0: float, belly: Callable, tip := 0.08) -> vo
 			st.add_index(i0); st.add_index(i0 + wv); st.add_index(i0 + wv + 1)
 	var m := ShaderMaterial.new()
 	m.shader = w.KrakenArmShader
+	m.set_shader_parameter("arm_steps", Settings.arm_steps())
 	m.set_shader_parameter("spline_mode", true)
 	m.set_shader_parameter("arm_len", total)
 	m.set_shader_parameter("radius", r0)

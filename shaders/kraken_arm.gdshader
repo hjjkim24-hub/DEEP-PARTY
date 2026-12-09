@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;   // 불투명 (반투명 겹침으로 깨져 보이던 문제)
 #include "res://shaders/kraken_common.gdshaderinc"
 uniform float arm_len = 8.0;
+uniform int arm_steps = 28;         // 휘는 모양을 몇 번 나눠 계산할지 (Settings.arm_steps — 낮은 품질에서 줄임)
 // 곡선 모드: 메쉬가 이미 원하는 곡선 모양 (크라켄의 배에 걸친 촉수). 관 정점은 UV = (둘레 0..1, 길이 u),
 // 빨판은 MultiMesh 인스턴스 변환으로 자리 잡고 INSTANCE_CUSTOM = (u, 둘레 각도, 크기)
 uniform bool spline_mode = false;
@@ -61,7 +62,7 @@ void vertex() {
 	float u = vsuck > 0.5 ? INSTANCE_CUSTOM.x : clamp(VERTEX.y, 0.0, 1.0);    // 관 메쉬는 길이 1
 	// 중심선: (z, y) 평면 위 곡선을 적분
 	vec2 c = vec2(0.0);
-	const int N = 28;
+	int N = clamp(arm_steps, 6, 28);   // 그래픽 품질에 따라 (높음 28)
 	float ds = u * arm_len / float(N);
 	for (int i = 0; i < N; i++) {
 		float uu = (float(i) + 0.5) / float(N) * u;
