@@ -1,0 +1,365 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.4-1ubuntu1~26.04.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 22.1.2, 256 bits)
+libpulse.so.0: cannot open shared object file: No such file or directory
+libpulse.so.0: cannot open shared object file: No such file or directory
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:90)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio_server.cpp:247)
+
+WARNING: 2D MSAA is not yet supported for GLES3.
+     at: render_target_set_msaa (drivers/gles3/storage/texture_storage.cpp:2556)
+ERROR: Unable to open file: res://.godot/imported/godot_logo.png-9903f714a38d3f8402d3599a82359edc.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:41)
+ERROR: Failed loading resource: res://.godot/imported/godot_logo.png-9903f714a38d3f8402d3599a82359edc.ctex. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://textures/splash/godot_logo.png. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Unable to open file: res://.godot/imported/ms_logo.png-183d066dc00bbfd36730162ad1ecce96.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:41)
+ERROR: Failed loading resource: res://.godot/imported/ms_logo.png-183d066dc00bbfd36730162ad1ecce96.ctex. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://textures/splash/ms_logo.png. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Unable to open file: res://.godot/imported/jsbros_logo.png-068c22dea2ecb9d916d647082199eba1.ctex.
+   at: _load_data (scene/resources/compressed_texture.cpp:41)
+ERROR: Failed loading resource: res://.godot/imported/jsbros_logo.png-068c22dea2ecb9d916d647082199eba1.ctex. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://textures/splash/jsbros_logo.png. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://textures/splash/godot_logo.png".
+          at: GDScript::reload (res://scripts/splash.gd:11)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://textures/splash/ms_logo.png".
+          at: GDScript::reload (res://scripts/splash.gd:12)
+SCRIPT ERROR: Parse Error: Could not preload resource file "res://textures/splash/jsbros_logo.png".
+          at: GDScript::reload (res://scripts/splash.gd:13)
+ERROR: Failed to load script "res://scripts/splash.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript.cpp:2936)
+ERROR: Cannot open file 'res://.godot/imported/hover.wav-a6fb6741e35a233a1ba4c1141102d9f9.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/hover.wav-a6fb6741e35a233a1ba4c1141102d9f9.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/hover.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/click.wav-3dd6a35a4ee1d0d03c5cd8217dbf9d5d.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/click.wav-3dd6a35a4ee1d0d03c5cd8217dbf9d5d.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/click.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/back.wav-5a0e5b890b58303d518b9983fb703a98.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/back.wav-5a0e5b890b58303d518b9983fb703a98.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/back.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/toggle_on.wav-20902a7c6121b6681a9b2c7d9760fe48.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/toggle_on.wav-20902a7c6121b6681a9b2c7d9760fe48.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/toggle_on.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/toggle_off.wav-05eb467462cd3e126d2e41e3043606b4.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/toggle_off.wav-05eb467462cd3e126d2e41e3043606b4.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/toggle_off.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/tick.wav-d7cf09222a83ed873ffdcd279ab3364a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/tick.wav-d7cf09222a83ed873ffdcd279ab3364a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/tick.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/tab.wav-a4e2b53b863daa9ed6fdbab71a5ab38c.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/tab.wav-a4e2b53b863daa9ed6fdbab71a5ab38c.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/tab.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/color.wav-413559c400c07c80ed6ab665a5e50b21.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/color.wav-413559c400c07c80ed6ab665a5e50b21.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/color.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/equip.wav-d40e2ed5354ca565eee7c9ddf2ebc516.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/equip.wav-d40e2ed5354ca565eee7c9ddf2ebc516.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/equip.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/unequip.wav-17ce7d57d7317423fb440b649c991a5b.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/unequip.wav-17ce7d57d7317423fb440b649c991a5b.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/unequip.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/add.wav-636292669dcab1397da4a27303c65ce5.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/add.wav-636292669dcab1397da4a27303c65ce5.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/add.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/remove.wav-19b28cc5438516e8bbb800394ba93837.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/remove.wav-19b28cc5438516e8bbb800394ba93837.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/remove.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/start.wav-dd9aea0edbaf0f88c65f7c9011456471.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/start.wav-dd9aea0edbaf0f88c65f7c9011456471.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/start.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/toast.wav-dce901a12b4dd3d083b277850c1f56bb.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/toast.wav-dce901a12b4dd3d083b277850c1f56bb.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/toast.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/bubbles.wav-863a1de60480160185fed37c896e1fb4.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/bubbles.wav-863a1de60480160185fed37c896e1fb4.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/bubbles.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/splash.wav-fc0d033fdab51c0763607cc05829168d.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/splash.wav-fc0d033fdab51c0763607cc05829168d.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/splash.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/box_rumble.wav-60be8020d96b75073a22ec338f039ad1.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/box_rumble.wav-60be8020d96b75073a22ec338f039ad1.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/box_rumble.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/box_burst.wav-9acc2ca5d14fd048feb3e12231d3a07a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/box_burst.wav-9acc2ca5d14fd048feb3e12231d3a07a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/box_burst.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/box_whoosh.wav-7e2470df320f52b32d77baf30ea0ae76.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/box_whoosh.wav-7e2470df320f52b32d77baf30ea0ae76.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/box_whoosh.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/dice_shake.wav-4bbfb92ddd67a4946300d3b69e61d8e0.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/dice_shake.wav-4bbfb92ddd67a4946300d3b69e61d8e0.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/dice_shake.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/dice_land.wav-0faad4e38d197f53487ea6d399dafd57.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/dice_land.wav-0faad4e38d197f53487ea6d399dafd57.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/dice_land.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/cannon.wav-f8cf2c6a52dd7179265ceebd687b9e2b.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/cannon.wav-f8cf2c6a52dd7179265ceebd687b9e2b.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/cannon.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/explode.wav-7cd912f38709ce78b9eabef53408b9ef.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/explode.wav-7cd912f38709ce78b9eabef53408b9ef.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/explode.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/whoosh.wav-a7f499b91bc94e9d46b6ba0ae01a8a4a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/whoosh.wav-a7f499b91bc94e9d46b6ba0ae01a8a4a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/whoosh.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/portal.wav-8e0f976fd6b3e7ba0f858997e266e5a0.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/portal.wav-8e0f976fd6b3e7ba0f858997e266e5a0.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/portal.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/card_spin.wav-4d14156ae861049f87e49995196ed378.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/card_spin.wav-4d14156ae861049f87e49995196ed378.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/card_spin.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/card_flip.wav-02caf2513e4779d1afa5d2baa8640ea0.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/card_flip.wav-02caf2513e4779d1afa5d2baa8640ea0.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/card_flip.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/coins.wav-7a549b504e034fa93d14078f1169af4c.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/coins.wav-7a549b504e034fa93d14078f1169af4c.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/coins.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/roar.wav-ad482cd5005e9a84ee5b5eb94faf217a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/roar.wav-ad482cd5005e9a84ee5b5eb94faf217a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/roar.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/thud.wav-b17670f36d59dc51949fb6b95e1b031a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/thud.wav-b17670f36d59dc51949fb6b95e1b031a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/thud.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/creak.wav-cfe306e1de9cf61aa87ba5788c467578.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/creak.wav-cfe306e1de9cf61aa87ba5788c467578.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/creak.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/kraken_rumble.wav-0d6f6a1ee94f10d47bc8ce7829035f7e.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/kraken_rumble.wav-0d6f6a1ee94f10d47bc8ce7829035f7e.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/kraken_rumble.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/kraken_slam.wav-ec59e3e62c90ccf1f91bd793cc27e916.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/kraken_slam.wav-ec59e3e62c90ccf1f91bd793cc27e916.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/kraken_slam.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/kraken_rise.wav-2ff8d83672d1f6eaea5967b7c3200b9a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/kraken_rise.wav-2ff8d83672d1f6eaea5967b7c3200b9a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/kraken_rise.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/zap.wav-cadb1870f8ce90944b980b8951d70ac1.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/zap.wav-cadb1870f8ce90944b980b8951d70ac1.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/zap.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/snap.wav-ebcc782a6909ee62b7903a84f74eeb2f.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/snap.wav-ebcc782a6909ee62b7903a84f74eeb2f.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/snap.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/card_draw.wav-9365fae3f51deea050ba664a418294dc.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/card_draw.wav-9365fae3f51deea050ba664a418294dc.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/card_draw.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/card_pass.wav-987a24265024076abfbb79364e5d04ee.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/card_pass.wav-987a24265024076abfbb79364e5d04ee.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/card_pass.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/aura.wav-703be731812b3a5894cb0ac6fbefa8a0.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/aura.wav-703be731812b3a5894cb0ac6fbefa8a0.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/aura.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/gull.wav-751dfc0bdb364cc0126061c42752d7ce.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/gull.wav-751dfc0bdb364cc0126061c42752d7ce.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/gull.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/pump.wav-52394253348c4c0b2122a45e1a2aba90.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/pump.wav-52394253348c4c0b2122a45e1a2aba90.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/pump.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/spray.wav-9b4e039b55d94b28757055fcc1e2e284.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/spray.wav-9b4e039b55d94b28757055fcc1e2e284.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/spray.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/mg_start.wav-7aca1faa0bc13ee76a15a9dfa328bd1e.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/mg_start.wav-7aca1faa0bc13ee76a15a9dfa328bd1e.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/mg_start.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/mg_end.wav-cc29b4f94cbdcbe392020494ce37e86c.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/mg_end.wav-cc29b4f94cbdcbe392020494ce37e86c.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/mg_end.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/det_beep.wav-c3ac4fd28405359f97be515ed0295b3a.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/det_beep.wav-c3ac4fd28405359f97be515ed0295b3a.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/det_beep.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/det_ping.wav-feb2672ebd426a93172b8cbac184bbbd.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/det_ping.wav-feb2672ebd426a93172b8cbac184bbbd.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/det_ping.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/dig_sand.wav-5099ddc1235c66e345a279f5dc178a2d.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/dig_sand.wav-5099ddc1235c66e345a279f5dc178a2d.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/dig_sand.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/step.wav-866b7eb29dc4a76ed8bf173030a32cf4.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/step.wav-866b7eb29dc4a76ed8bf173030a32cf4.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/step.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/trophy.wav-41102bcce353298b8d1d12e214fb326b.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/trophy.wav-41102bcce353298b8d1d12e214fb326b.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/trophy.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/mark.wav-8f9ad11c7ade88aa5e79d18dd7915c37.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/mark.wav-8f9ad11c7ade88aa5e79d18dd7915c37.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/mark.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/place.wav-68b2438336df24acb5ee76958b00399c.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/place.wav-68b2438336df24acb5ee76958b00399c.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/place.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/count.wav-99762911c5d50a54c013cd6184ba158c.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/count.wav-99762911c5d50a54c013cd6184ba158c.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/count.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Cannot open file 'res://.godot/imported/trap_set.wav-ac7e0515dab6f2a0983c0d031ab00209.sample'.
+   at: load (core/io/resource_format_binary.cpp:1214)
+ERROR: Failed loading resource: res://.godot/imported/trap_set.wav-ac7e0515dab6f2a0983c0d031ab00209.sample. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
+ERROR: Failed loading resource: res://audio/sfx/trap_set.wav. Make sure resources have been imported by opening the project in the editor at least once.
+   at: _load (core/io/resource_loader.cpp:283)
