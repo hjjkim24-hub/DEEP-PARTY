@@ -61,6 +61,14 @@ const KRAKEN_ACTIONS := ["barrage", "spines", "surge", "ship"]
 const SHIP_ROUNDS := 4              ## ship: 배 위에서 보내는 라운드 수 (모두 같은 칸에 떨어져 첫 주사위 때 방향을 고름)
 const SURGEON_HEAL := 1              ## 선의실: 하트 회복
 const SURGEON_FULL_COINS := 2        ## 선의실: 하트가 가득이면 대신 동전
+## ── 해변 레이스 (팜 쇼어 · 개인전) ─────────────────────────
+## 출발 → 도착 약 60칸. 도착점에 먼저 닿거나, 동전을 RACE_COIN_GOAL 만큼 먼저 모으면 바로 우승.
+## RACE_ROUND_LIMIT 라운드가 끝나면 도착점에 가장 가까운 사람 → 동전 순. 하트 · 크라켄 없음
+const RACE_COIN_GOAL := 60
+const RACE_ROUND_LIMIT := 20
+const RACE_WAVE_BACK := 3           ## 큰 파도 칸 · 카드: 고른 상대가 뒤로 밀리는 칸 수
+const RACE_CURRENT := 3             ## 해류 칸 · 순풍 카드: 바로 앞으로 가는 칸 수
+const RACE_ITEMS := ["dice", "net", "golden_dice", "pirate_hook"]   ## 레이스 상점 진열 (하트 · 덫 아이템 없음)
 const KEG_MULT := 2                  ## 화약고 화약통: 들고 있는 동안 내 대포 · 작살 피해 ×2, 내가 받는 피해도 ×2 (한 번 쓰거나 맞으면 터져 없어짐)
 const KRAKEN_CHEST_WIN := 0.5       ## 크라켄의 보물상자 룰렛: 보물상자가 나올 확률
 const CARGO_COINS_BIG := 8         ## 화물칸: 큰 동전 주머니
@@ -125,7 +133,14 @@ const CARDS := [
 	{"id": "trap", "weight": 7, "survival": true, "title": "BEAR TRAP", "text": "Secretly hide 3 traps on any spaces. Whoever stops on one loses 1 heart and misses a turn."},
 	{"id": "vampire", "weight": 6, "survival": true, "title": "VAMPIRE JELLY", "text": "Steal 1 heart from a player of your choice. Useless if your hearts are full."},
 	{"id": "bait", "weight": 6, "survival": true, "title": "KRAKEN BAIT", "text": "The kraken will strike next to a player of your choice!"},
+	# ── 해변 레이스 전용 (race) ──
+	{"id": "big_wave", "weight": 12, "race": true, "title": "BIG WAVE", "text": "Send a wave at a player of your choice. They get washed 3 spaces back."},
+	{"id": "snare", "weight": 9, "race": true, "title": "ROPE SNARE", "text": "Tie up a player of your choice. They miss their next turn."},
+	{"id": "tailwind", "weight": 10, "race": true, "title": "TAILWIND", "text": "A strong wind at your back. Move 3 spaces forward right now!"},
+	{"id": "swap", "weight": 4, "race": true, "title": "TIDE SWAP", "text": "Swap places with the player of your choice."},
 ]
+## 해변 레이스에서 쓰는 보통 카드 (나머지는 하트 · 크라켄 · 순간이동이라 빠짐)
+const RACE_COMMON_CARDS := ["coins5", "coins10", "roll_again", "lucky_spaces", "trap_spaces", "pickpocket"]
 ## 생존전에서 빠지는 카드 (트로피용)
 const TROPHY_CARDS := ["trophy_minigame", "trophy_thief"]
 
@@ -137,9 +152,15 @@ static func card(id: String) -> Dictionary:
 	return CARDS[0]
 
 
-static func random_card(rng: RandomNumberGenerator, survival: bool = false) -> Dictionary:
+static func random_card(rng: RandomNumberGenerator, survival: bool = false, race: bool = false) -> Dictionary:
 	var deck := []
 	for c in CARDS:
+		if race:
+			if c.get("race", false) or c["id"] in RACE_COMMON_CARDS:
+				deck.append(c)
+			continue
+		if c.get("race", false):
+			continue
 		if survival and c["id"] in TROPHY_CARDS:
 			continue
 		if not survival and c.get("survival", false):

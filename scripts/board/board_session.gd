@@ -1447,6 +1447,8 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_follow = node
 	while _steps_left > 0 and not _game_over:
 		var opts := _next_options(p)
+		if opts.is_empty():
+			break   # 막다른 칸 (해변 레이스의 도착점)
 		var nxt: int = opts[0]
 		if opts.size() > 1:
 			if _is_remote(p):
@@ -1464,6 +1466,9 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_steps_left -= 1
 		_steps_label.text = str(_steps_left)
 		_pop(_steps_label)
+		if _stop_here(p, nxt):
+			_steps_left = 0
+			break
 		if nxt == world.start_index:
 			_add_coins(p, Rules.START_BONUS)
 		# 트로피 칸: 지나가기만 해도 멈춰서 살지 물어봄 → 남은 칸 계속
@@ -1922,6 +1927,16 @@ func _distance(from: int, prev: int, target: int) -> int:
 				continue
 			queue.append([int(l), int(it[0]), int(it[2]) + 1])
 	return 999
+
+
+## 한 칸 옮길 때마다 불림. true 면 남은 칸이 있어도 거기서 멈춤 (해변 레이스: 도착점) — 게임이 덮어씀
+func _stop_here(_p: Dictionary, _tile: int) -> bool:
+	return false
+
+
+## 상점 · 화물칸에 나오는 아이템 목록 — 게임이 덮어씀 (해변 레이스는 하트 · 덫 아이템 없음)
+func _item_pool() -> Array:
+	return Rules.ITEM_ORDER
 
 
 func _next_options(p: Dictionary) -> Array:
@@ -3107,7 +3122,7 @@ func _cargo(p: Dictionary) -> void:
 		var tmp = loot[i]
 		loot[i] = loot[j]
 		loot[j] = tmp
-	var item_id := String(Rules.ITEM_ORDER[_rng.randi() % Rules.ITEM_ORDER.size()])
+	var item_id := String(_item_pool()[_rng.randi() % _item_pool().size()])
 	var dim := _modal_dim()
 	var panel := _modal_panel(dim, Color(0.86, 0.62, 0.32, 0.85))
 	var hold_st := _glass(Color(0.1, 0.06, 0.03, 0.97), Color(0.86, 0.62, 0.32, 0.85), 3, 26)
@@ -4848,13 +4863,14 @@ func _open_shop(p: Dictionary) -> void:
 	stall.add_child(cap)
 	_shop_buy = null
 	# 진열칸 4개: 들를 때마다 아이템 7가지 중 4가지가 무작위로 진열됨 (모두 같은 _rng → 온라인도 같은 진열)
-	var stock: Array = Rules.ITEM_ORDER.duplicate()
+	var pool := _item_pool()
+	var stock: Array = pool.duplicate()
 	_shuffle(stock)
 	stock = stock.slice(0, 4)
 	if not force_shop_stock.is_empty():   # 점검 · 촬영용
 		stock = force_shop_stock.duplicate()
 		force_shop_stock = []
-	stock.sort_custom(func(a: String, b: String) -> bool: return Rules.ITEM_ORDER.find(a) < Rules.ITEM_ORDER.find(b))
+	stock.sort_custom(func(a: String, b: String) -> bool: return pool.find(a) < pool.find(b))
 	# 아래 설명 줄 (마우스를 올린 물건의 자세한 설명)
 	var msg_text := tr("Point at an item for details · use items with the E key before you roll")
 	if shop_price_mult > 1:

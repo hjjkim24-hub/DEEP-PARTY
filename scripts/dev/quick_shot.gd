@@ -1240,6 +1240,72 @@ func _run() -> void:
 		get_tree().quit(0)
 		return
 	# cannon: 크라켄의 배 대포 칸
+	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
+	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
+	if "racesim" in _want or "raceview" in _want:
+		var sim := "racesim" in _want
+		GameState.debug_autoplay = true
+		GameState.debug_auto_minigames = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL
+		GameState.selected_board = "palm_shore"
+		GameState.players[0] = {"kind": "cpu", "level": 1, "color": 0}
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 3}
+		get_tree().change_scene_to_file("res://scenes/beach_race.tscn")
+		var gr: Node = null
+		while gr == null or not ("hold_loop" in gr):
+			await get_tree().process_frame
+			gr = get_tree().current_scene
+		if not sim:
+			gr.hold_loop = true
+		while not bool(gr.get("_intro_done")):
+			await get_tree().process_frame
+		await get_tree().create_timer(1.5).timeout
+		var wr: Node = gr.world
+		var kinds := {}
+		for sp in wr.spaces:
+			kinds[sp["kind"]] = int(kinds.get(sp["kind"], 0)) + 1
+		print("RACE tiles=", wr.spaces.size(), " kinds=", kinds, " start_dist=", gr._start_dist, " goal=", gr._goal)
+		if sim:
+			Engine.time_scale = float(OS.get_environment("SIM_SPEED")) if OS.get_environment("SIM_SPEED") != "" else 8.0
+			var last_r := -1
+			while not bool(gr.get("_ended")) and not bool(gr._game_over):
+				if int(gr._round) != last_r:
+					last_r = int(gr._round)
+					var st := []
+					for q in gr._pawns:
+						st.append("%s:%d칸/%d동전" % [q["name"], gr.to_goal(q), int(q["coins"])])
+					print("RACE round ", last_r, " ", st)
+				await get_tree().process_frame
+			var w: Dictionary = gr._winner
+			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
+			for q in gr._pawns:
+				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		gr._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+		gr._move_camera(wr.overview, wr.overview_zoom, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("race_overview")
+		var gp: Vector3 = wr.spaces[gr._goal]["pos"]
+		gr._cinematic(gp + Vector3(-9.0, 6.0, 10.0), gp + Vector3(1.0, 2.5, -1.0), 1.0, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("race_goal")
+		var sp0: Vector3 = wr.spaces[wr.start_index]["pos"]
+		gr._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
+		gr._move_camera(sp0, 1.6, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("race_start")
+		gr._move_camera(Vector3(-4, 0, 18), 3.2, 0.01)
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("race_split1")
+		get_tree().quit(0)
+		return
 	# shipview: 배 입장 첫 장면 · 기본 시점 · 뒤쪽 칸 말(돛 비침) · 옆구리 포문
 	if "shipview" in _want:
 		GameState.debug_autoplay = true

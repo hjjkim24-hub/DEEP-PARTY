@@ -75,6 +75,10 @@ const ICONS := {
 	"helm": preload("res://textures/tiles/icon_helm.png"),
 	"powder": preload("res://textures/tiles/icon_powder.png"),
 	"surgeon": preload("res://textures/tiles/icon_surgeon.png"),
+	"wave": preload("res://textures/tiles/icon_wave.png"),         ## 해변 레이스: 큰 파도 (상대를 뒤로)
+	"rope": preload("res://textures/tiles/icon_rope.png"),         ## 해변 레이스: 밧줄 (상대 한 번 쉬기)
+	"current": preload("res://textures/tiles/icon_current.png"),   ## 해변 레이스: 해류 (앞으로)
+	"goal": preload("res://textures/tiles/icon_goal.png"),         ## 해변 레이스: 도착
 	"trap": preload("res://textures/tiles/icon_trap.png"),       ## 카드 그림 (칸 아님)
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
@@ -97,6 +101,10 @@ const TILE_COLORS := {
 	"helm": Color(0.1, 0.29, 0.44),    ## 조타륜: 짙은 바다 파랑 + 금빛 바퀴
 	"powder": Color(0.36, 0.11, 0.07), ## 화약고: 그을린 검붉은색 + 불꽃빛 화약통
 	"surgeon": Color(0.1, 0.36, 0.3),  ## 선의실: 약병 유리 초록 + 크림색 약병 · 붕대
+	"wave": Color(0.12, 0.34, 0.6),    ## 큰 파도: 짙은 바다 파랑 + 흰 물보라
+	"rope": Color(0.5, 0.36, 0.2),     ## 밧줄: 마른 삼베 갈색 + 크림색 밧줄
+	"current": Color(0.08, 0.5, 0.52), ## 해류: 얕은 바다 청록 + 흰 물결
+	"goal": Color(0.12, 0.12, 0.12),   ## 도착: 먹색 + 흰 체크 깃발
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -115,6 +123,10 @@ const INK_COLORS := {
 	"helm": Color(1.0, 0.8, 0.36),
 	"powder": Color(1.0, 0.7, 0.32),
 	"surgeon": Color(1.0, 0.95, 0.84),
+	"wave": Color(0.95, 0.98, 1.0),
+	"rope": Color(1.0, 0.92, 0.76),
+	"current": Color(0.92, 1.0, 0.98),
+	"goal": Color(1.0, 1.0, 1.0),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -126,6 +138,7 @@ const KIND_NAMES := {
 	"harpoon": "Harpoon", "eel": "Electric Eel", "pearl": "Pearl Clam", "auction": "Auction",
 	"cargo": "Cargo Hold", "helm": "Ship's Wheel", "powder": "Powder Magazine",
 	"surgeon": "Ship's Surgeon",
+	"wave": "Big Wave", "rope": "Rope Snare", "current": "Sea Current", "goal": "Finish",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]
@@ -381,7 +394,7 @@ func _build_spaces() -> void:
 		var bd := INF
 		for i in spaces.size():
 			var kd: String = spaces[i]["kind"]
-			if kd == "start" or kd == "junction" or spaces[i].has("special"):
+			if kd == "start" or kd == "junction" or kd == "goal" or spaces[i].has("special"):
 				continue
 			var b: Vector3 = spaces[i]["base"]
 			var d := Vector2(b.x - at.x, b.z - at.y).length()
@@ -3910,6 +3923,89 @@ func _tile_props() -> void:
 				_harpoon_gun(i)
 			"eel":
 				_eel_den(i)
+			"goal":
+				_finish_gate(i)
+
+
+## 해변 레이스 도착점: 칸을 가로지르는 나무 기둥 문 + 펄럭이는 체크 무늬 천 + 양쪽 횃불 + 높은 깃대
+func _finish_gate(i: int) -> void:
+	var top: Vector3 = spaces[i]["pos"]
+	var yaw: float = spaces[i]["yaw"]
+	var b := Basis(Vector3.UP, yaw)
+	var root := Node3D.new()
+	root.position = top
+	root.basis = b
+	add_child(root)
+	var wood := _mat(Color(0.42, 0.28, 0.16), 0.85)
+	var rope := _mat(Color(0.78, 0.68, 0.5), 0.95)
+	var half := tile_size * 0.5 + 0.7
+	for s: float in [-1.0, 1.0]:
+		_rod(Vector3(s * half, -0.3, 0), Vector3(s * half, 4.4, 0), 0.16, wood, root, 10, 0.2)
+		# 기둥 머리 밧줄 감기
+		for k in 4:
+			var r := MeshInstance3D.new()
+			r.mesh = _cyl(0.2, 0.2, 0.06, 10)
+			r.material_override = rope
+			r.position = Vector3(s * half, 3.6 + k * 0.1, 0)
+			root.add_child(r)
+		# 횃불
+		# 횃불: 쇠 그릇 + 위로 가늘어지는 불꽃 (공처럼 보이지 않게)
+		var bowl := MeshInstance3D.new()
+		bowl.mesh = _cyl(0.24, 0.12, 0.2, 10)
+		bowl.material_override = _mat(Color(0.15, 0.13, 0.12), 0.5, 0.7)
+		bowl.position = Vector3(s * half, 4.45, 0)
+		root.add_child(bowl)
+		var fl := MeshInstance3D.new()
+		fl.mesh = _cyl(0.0, 0.17, 0.55, 8)
+		var fmat := StandardMaterial3D.new()
+		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fmat.albedo_color = Color(1.0, 0.62, 0.22, 0.85)
+		fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fl.material_override = fmat
+		fl.position = Vector3(s * half, 4.8, 0)
+		root.add_child(fl)
+		flag_nodes.append(fl)
+		var lt := OmniLight3D.new()
+		lt.light_color = Color(1.0, 0.62, 0.28)
+		lt.light_energy = 1.4
+		lt.omni_range = 6.0
+		lt.position = fl.position
+		root.add_child(lt)
+	_rod(Vector3(-half - 0.3, 4.15, 0), Vector3(half + 0.3, 4.15, 0), 0.13, wood, root, 10, 0.13)
+	# 체크 무늬 천 (두 기둥 사이에 매달림)
+	var img := Image.create(256, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 256:
+			var on := (int(x / 32) + int(y / 32)) % 2 == 0
+			img.set_pixel(x, y, Color(0.95, 0.94, 0.9) if on else Color(0.06, 0.06, 0.07))
+	var tex := ImageTexture.create_from_image(img)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_texture = tex
+	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cm.roughness = 0.9
+	var q := QuadMesh.new()
+	q.size = Vector2(half * 2.0, 0.9)
+	q.subdivide_width = 16
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = q
+	cloth.material_override = cm
+	cloth.position = Vector3(0, 3.62, 0)
+	root.add_child(cloth)
+	flag_nodes.append(cloth)
+	# 높은 깃대 + 큰 체크 깃발 (멀리서도 도착점이 보이게)
+	var pole_at := Vector3(half + 1.4, 0, -0.6)
+	_rod(pole_at + Vector3(0, -0.3, 0), pole_at + Vector3(0, 9.0, 0), 0.08, _mat(Color(0.86, 0.84, 0.8), 0.4, 0.6), root, 8, 0.1)
+	var fq := QuadMesh.new()
+	fq.size = Vector2(3.2, 2.0)
+	var flag := MeshInstance3D.new()
+	flag.mesh = fq
+	flag.material_override = cm
+	flag.position = pole_at + Vector3(1.6, 8.0, 0)
+	root.add_child(flag)
+	flag_nodes.append(flag)
+
+
+var flag_nodes: Array = []   ## 도착점 깃발 (바람에 펄럭이게 _process 에서 흔듦)
 
 
 ## 상점을 판 곳곳에 더 깖: 보통 칸 중에서 길을 따라 고르게, 다른 상점과 4 칸 이상 떨어지게 (항상 같은 자리)
@@ -4620,6 +4716,10 @@ func _process(delta: float) -> void:
 		var n: Node3D = s["node"]
 		n.rotation.y += delta * 1.3
 		n.position.y = float(s["base_y"]) + sin(_time * 2.0 + float(s["phase"])) * 0.15
+	for k in flag_nodes.size():
+		var f: Node3D = flag_nodes[k]
+		f.rotation.x = sin(_time * 1.7 + k) * 0.12
+		f.rotation.y = sin(_time * 1.1 + k * 2.0) * 0.08
 	if _trophy_node:
 		_trophy_node.rotation.y += delta * 1.2
 		var cup := _trophy_node.get_child(0) as Node3D
@@ -5273,7 +5373,7 @@ func _palms() -> void:
 			for t in 24:
 				var x: float = c.x + rr.randfn(0.0, z[1])
 				var zz: float = c.y + rr.randfn(0.0, z[1])
-				if coast_dist(x, zz) > -1.0 or not _free_spot(x, zz, 1.4) or _path_dist(x, zz) < 3.2:
+				if coast_dist(x, zz) > -1.0 or not _free_spot(x, zz, 1.4) or _path_dist(x, zz) < float(cfg.get("palm_clear", 3.2)):
 					continue   # 길 · 칸 가까이엔 안 심음 (잎이 카메라를 가리지 않게)
 				var base := Vector3(x, ground_height(x, zz) - 0.05, zz)
 				var lean := Vector3(x, 0, zz).normalized() if Vector2(x, zz).length() > 1.0 else Vector3(1, 0, 0)

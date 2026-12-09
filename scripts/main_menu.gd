@@ -52,12 +52,14 @@ const BOARDS := [
 		"locked": false,
 	},
 	{
-		"id": "",
-		"name": "COMING SOON",
-		"desc": "A new board is on the way. Stay tuned!",
-		"tags": [],
-		"box": preload("res://textures/boards/locked_box.png"),
-		"locked": true,
+		"id": "palm_shore",
+		"name": "PALM SHORE",
+		"desc": "A sunny island race to the lighthouse. Reach the finish or collect 60 coins first — and wash your rivals back with big waves!",
+		"tags": ["RACE", "FREE-FOR-ALL", "1-4 PLAYERS"],
+		"box": preload("res://textures/boards/palm_shore_box.png"),
+		"locked": false,
+		"scene": "res://scenes/beach_race.tscn",
+		"ffa_only": true,
 	},
 	{
 		"id": "",
@@ -1016,13 +1018,17 @@ func _on_board_play() -> void:
 		Audio.play("back")
 		_toast(tr("Co-op rules are coming soon!"))
 		return
+	if data.get("ffa_only", false) and GameState.selected_mode != GameState.Mode.FREE_FOR_ALL:
+		Audio.play("back")
+		_toast(tr("This board is free-for-all only."))
+		return
 	if Net.is_online() and data.get("tutorial", false):
 		Audio.play("back")
 		_toast(tr("The tutorial board is single-player only."))
 		return
 	Audio.play("start")
 	GameState.selected_board = data["id"]
-	var scene_path := TUTORIAL_BOARD_SCENE if data.get("tutorial", false) else GAME_SCENE
+	var scene_path := TUTORIAL_BOARD_SCENE if data.get("tutorial", false) else String(data.get("scene", GAME_SCENE))
 	GameState.board_online = Net.is_host()
 	if Net.is_host():
 		GameState.board_seed = randi() % 2000000000 + 1

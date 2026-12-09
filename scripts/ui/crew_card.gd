@@ -125,7 +125,7 @@ func set_face(t: Texture2D) -> void:
 
 ## 하트 · 동전 · 가방 · 효과를 p 에 맞춤
 func refresh() -> void:
-	var surv := p.has("hearts")
+	var surv := p.has("hearts") and not bool(p.get("no_hearts", false))   # 해변 레이스는 하트 없음
 	var hp := int(p.get("hearts", 0))
 	for k in _hearts.size():
 		_hearts[k].visible = surv
@@ -133,6 +133,10 @@ func refresh() -> void:
 	_troph.visible = not surv
 	_trophs.visible = not surv
 	_trophs.text = str(int(p.get("trophies", 0)))
+	if p.has("togo"):
+		# 해변 레이스: 트로피 자리에 도착까지 남은 칸 (체크 깃발)
+		_troph.texture = p["togo_tex"]
+		_trophs.text = str(int(p["togo"]))
 	_coins.text = str(int(p.get("coins", 0)))
 	var fx := ""
 	if int(p.get("shield", 0)) > 0:
@@ -209,7 +213,7 @@ func _layout() -> void:
 	if _name == null:
 		return
 	_slot_rects.clear()
-	var surv := p.has("hearts")
+	var surv := p.has("hearts") and not bool(p.get("no_hearts", false))   # 해변 레이스는 하트 없음
 	var items: Array = p.get("items", [])
 	if expanded:
 		custom_minimum_size = Vector2(EXP_W, EXP_H)

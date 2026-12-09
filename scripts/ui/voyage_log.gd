@@ -73,6 +73,13 @@ func _process(delta: float) -> void:
 			seg = Rules.kraken_every(r)
 			fill = clampi(seg - int(cd) + 1, 0, seg)
 			count = tr("THIS ROUND") if int(cd) <= 1 else tr("%d RND") % int(cd)
+	if s.has_method("race_status"):
+		# 해변 레이스: 크라켄 대신 우승 조건
+		var rs: Array = s.call("race_status")
+		threat = String(rs[0])
+		count = String(rs[1])
+		if rs.size() > 2 and rs[2] is Texture2D:
+			_icon.texture = rs[2]
 	var key := "%d|%d|%s|%s|%d|%d" % [r, lim, threat, count, seg, fill]
 	if key != _key:
 		_key = key

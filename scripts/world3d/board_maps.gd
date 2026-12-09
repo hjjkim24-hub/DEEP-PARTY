@@ -14,8 +14,122 @@ const TUT_SO := Vector3(0, 0, 12)
 
 
 static func get_map(id: String) -> Dictionary:
+	if id == "palm_shore":
+		return _palm_shore()
 	# 튜토리얼도 본 게임과 같은 판 (예전 튜토리얼 판: _tutorial)
 	return _sunken_island()
+
+
+# ── 팜 쇼어 (해변 레이스 · 2026-12-09) ─────────────────────────
+## 물 위의 길쭉한 열대 섬. 남서쪽 해변 START → 남쪽 해변을 따라 동쪽 → 동쪽 끝에서 위로 꺾여 섬 가운데를 서쪽으로
+## → 서쪽 언덕을 넘어 북쪽 해변을 따라 동쪽 끝 등대 아래 GOAL (Z 자 모양, 약 60칸). 크라켄 없음.
+## 갈래길 셋: ① 남쪽 해변 (길고 동전 · 상점) / 숲속 지름길 (짧지만 파도 · 밧줄)
+##            ② 서쪽 둘레길 (길고 무난) / 언덕 계단 지름길
+##            ③ 북쪽 해변 끝: 모래톱 길 / 나무 잔교 지름길
+const PS_S := Vector3(-52, 0, 18)     # START (남서 해변)
+const PS_A := Vector3(-24, 0, 17)     # 갈래 ①
+const PS_C := Vector3(32, 0, 15)      # 합류 ① → 동쪽 끝 오르막
+const PS_D := Vector3(38, 0, -2)      # 동쪽 끝에서 서쪽으로 꺾임
+const PS_E := Vector3(-8, 0, -3)      # 갈래 ②
+const PS_F := Vector3(-28, 0, -19)    # 합류 ② (북서)
+const PS_H := Vector3(22, 0, -23)     # 갈래 ③
+const PS_I := Vector3(44, 0, -19)     # 합류 ③
+const PS_G := Vector3(53, 0, -12)     # GOAL (북동 등대 아래)
+
+
+static func _palm_shore() -> Dictionary:
+	return {
+		"surface": true,
+		"island": Vector2(60, 27),
+		"half": Vector2(66, 32),
+		"spacing": 3.85, "tile": 2.8,
+		"link_w": 0.8,
+		"start": PS_S,
+		"routes": [
+			{"pts": [PS_S, Vector3(-44, 0, 20.5), Vector3(-34, 0, 19.5), PS_A], "tiles": ["plain", "minigame", "chance", "minigame", "plain", "minigame"]},
+			# ① 남쪽 해변 (길게 바닷가로 휘어 돎)
+			{"pts": [PS_A, Vector3(-16, 0, 23.5), Vector3(-4, 0, 25.0), Vector3(8, 0, 25.0), Vector3(20, 0, 23.5), PS_C], "wiggle": 0.6,
+				"tiles": ["minigame", "chance", "plain", "minigame", "plain", "minigame", "plain", "chance", "minigame", "plain", "minigame", "chance", "plain", "minigame", "plain"]},
+			# ① 숲속 지름길 (곧게)
+			{"pts": [PS_A, Vector3(-12, 0, 13), Vector3(4, 0, 11.5), Vector3(20, 0, 12.5), PS_C],
+				"tiles": ["plain", "minigame", "plain", "chance", "plain", "minigame", "plain", "minigame", "plain", "plain", "minigame", "plain", "plain", "plain"]},
+			# 동쪽 끝 오르막
+			{"pts": [PS_C, Vector3(42, 0, 11), Vector3(45, 0, 3), PS_D], "tiles": ["minigame", "chance", "plain", "minigame", "plain", "minigame"]},
+			# 섬 가운데를 서쪽으로 (마을 앞)
+			{"pts": [PS_D, Vector3(26, 0, -5), Vector3(12, 0, -2.5), Vector3(2, 0, -4.5), PS_E],
+				"tiles": ["plain", "minigame", "chance", "plain", "minigame", "plain", "minigame", "chance", "plain", "minigame", "plain", "minigame"]},
+			# ② 서쪽 둘레길
+			{"pts": [PS_E, Vector3(-22, 0, -1.5), Vector3(-34, 0, -5), Vector3(-38, 0, -13), PS_F], "wiggle": 0.5,
+				"tiles": ["plain", "minigame", "chance", "plain", "minigame", "plain", "minigame", "plain", "chance", "plain"]},
+			# ② 언덕 계단 지름길
+			{"pts": [PS_E, Vector3(-14, 1.0, -9), Vector3(-19, 2.2, -13.5), Vector3(-24, 1.0, -17), PS_F], "spacing": 3.6,
+				"tiles": ["plain", "minigame", "plain", "plain", "minigame"]},
+			# 북쪽 해변 (동쪽으로)
+			{"pts": [PS_F, Vector3(-16, 0, -23.5), Vector3(-2, 0, -25.0), Vector3(12, 0, -24.5), PS_H], "wiggle": 0.5,
+				"tiles": ["minigame", "plain", "chance", "minigame", "plain", "minigame", "plain", "chance", "minigame", "plain", "minigame", "plain"]},
+			# ③ 모래톱 길 (바닷가로 크게)
+			{"pts": [PS_H, Vector3(30, 0, -27.0), Vector3(39, 0, -25.5), PS_I], "tiles": ["minigame", "chance", "plain", "minigame", "plain", "minigame", "plain"]},
+			# ③ 나무 잔교 지름길 (석호 위를 곧게)
+			{"pts": [PS_H, Vector3(30, 0.9, -19.0), Vector3(37, 0.9, -18.0), PS_I], "bridge": true, "spacing": 4.4,
+				"tiles": ["plain", "plain", "plain", "plain"]},
+			# 등대까지 마지막 직선
+			{"pts": [PS_I, Vector3(49, 0, -16.5), PS_G], "end": "goal", "tiles": ["minigame", "chance"]},
+		],
+		"fill": ["minigame", "plain", "chance", "minigame", "plain"],
+		"extra_shops": 0,
+		"specials": [
+			{"at": Vector2(2, 25), "kind": "shop"},             # ① 해변 가운데
+			{"at": Vector2(14, -2.5), "kind": "shop"},          # 마을 앞
+			{"at": Vector2(-2, -25), "kind": "shop"},           # 북쪽 해변
+			{"at": Vector2(-10, 24.5), "kind": "pearl"},        # ① 해변: 진주 조개
+			{"at": Vector2(33, -27), "kind": "pearl"},          # ③ 모래톱
+			{"at": Vector2(16, 24.5), "kind": "current"},       # ① 해변: 해류 (앞으로)
+			{"at": Vector2(-30, -3.5), "kind": "current"},      # ② 둘레길
+			{"at": Vector2(-14, -24.5), "kind": "current"},     # 북쪽 해변
+			{"at": Vector2(-6, 12.5), "kind": "wave"},          # ① 지름길: 큰 파도
+			{"at": Vector2(14, 12), "kind": "wave"},
+			{"at": Vector2(-19, -13.5), "kind": "wave"},        # ② 언덕 꼭대기
+			{"at": Vector2(30, -19), "kind": "wave"},           # ③ 잔교
+			{"at": Vector2(4, 11.5), "kind": "rope"},           # ① 지름길: 밧줄
+			{"at": Vector2(37, -18), "kind": "rope"},           # ③ 잔교
+			{"at": Vector2(44, 6), "kind": "rope"},             # 동쪽 오르막
+			{"at": Vector2(30, -5), "kind": "wave"},            # 가운데 길
+		],
+		"plateaus": [{"c": Vector2(-19, -13.0), "r": Vector2(6.5, 5.5), "h": 2.2}],
+		"chasms": [{"c": Vector2(33.5, -18.5), "r": Vector2(6.5, 3.0), "depth": 2.4}],     # 잔교 밑 석호
+		"volcanoes": [],
+		"arches": [],
+		"landmarks": [
+			{"type": "lighthouse", "at": Vector2(57, -19)},
+			{"type": "village", "at": Vector2(4, 4.5)},
+			{"type": "shipwreck", "at": Vector2(-42, 29.5), "len": 14.0, "deck": 1.2},
+			{"type": "cargo", "at": Vector2(26, 5), "spread": 1.2},
+			{"type": "anchor", "at": Vector2(-56, 27)},
+		],
+		"palm_clear": 5.0,                ## 야자수 잎이 칸 · 말을 가리지 않게 길에서 넉넉히
+		"palms": [[Vector2(-36, 8), 5.0, 10], [Vector2(-8, 4), 5.0, 6], [Vector2(18, 4), 5.0, 8], [Vector2(-2, -14), 6.0, 12],
+			[Vector2(26, -13), 5.0, 8], [Vector2(-46, -6), 5.0, 8], [Vector2(-50, 6), 4.0, 6], [Vector2(48, 12), 4.0, 5],
+			[Vector2(-30, -10), 3.0, 4], [Vector2(8, 18), 4.0, 6], [Vector2(-28, 22.5), 2.5, 3]],
+		"inner_garden": false,
+		"decor_zones": [],
+		"garden_beds": [],
+		"kelp_forests": [],
+		"kelp_edge": 0,
+		"seagrass": 0,
+		"tidy": true,
+		"scatter": {"shell": 40, "pebble": 60, "star": 12},
+		"rocks": 12,
+		"rock_moss": 0.0,
+		"fish": [],
+		"jellies": [],
+		"treasures": [],
+		"amphoras": [],
+		"rays": 0,
+		"zoom_max": 7.8,
+		"overview": Vector3(0, 0, 0.5),
+		"overview_zoom": 6.6,
+		"fog": 0.0012,
+	}
 
 
 # ── 튜토리얼 보드 (작음) ─────────────────────────────────────
