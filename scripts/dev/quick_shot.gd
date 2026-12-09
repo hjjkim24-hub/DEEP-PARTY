@@ -1899,6 +1899,23 @@ func _run() -> void:
 					g._cinematic(tpos + Vector3(0, 6.2, 1.4), tpos, 1.0, 0.01)
 					await get_tree().create_timer(1.3).timeout
 					await _shot("tile_" + kind)
+			"chancecard":   # 찬스 칸 위에 떠 도는 표지판 가까이 (돌고 있어서 세 번 찍음)
+				var ci := -1
+				var cb := INF
+				for i in w.spaces.size():
+					if String(w.spaces[i]["kind"]) != "chance" or w.spaces[i].get("ship", false):
+						continue
+					var pp: Vector3 = w.spaces[i]["pos"]
+					var dd := Vector2(pp.x, pp.z).length()
+					if dd < cb:
+						cb = dd
+						ci = i
+				if ci >= 0:
+					var cpos: Vector3 = w.spaces[ci]["pos"] + Vector3(0, 2.9, 0)
+					g._cinematic(cpos + Vector3(0.0, 0.6, 3.2), cpos, 1.0, 0.01)
+					for k in 3:
+						await get_tree().create_timer(0.9).timeout
+						await _shot("chancecard_%d" % k)
 			"tiles":   # 칸 가까이 (칸 종류가 잘 읽히는지)
 				g._cinematic(Vector3(2.0, 17.0, 22.0), Vector3(2.0, 0.0, 5.0), 1.0, 0.01)
 			"outer":   # 판 바깥 볼거리까지 다 보이게 높이서
