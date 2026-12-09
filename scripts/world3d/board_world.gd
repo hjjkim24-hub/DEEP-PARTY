@@ -381,6 +381,8 @@ func _build_spaces() -> void:
 			var id := _node_at(p, kind, yaw)
 			if r.get("bridge", false):
 				spaces[id]["bridge"] = true
+			if r.get("pier", false) and j != 0 and j != n:
+				spaces[id]["pier"] = true      # 바다 위 나무 잔교 (널판 받침 · 말뚝)
 			if r.get("deck", false) and p.y > 1.0:
 				spaces[id]["deck"] = true
 			if rough and j != 0 and j != n:
@@ -499,8 +501,25 @@ func _island_height(x: float, z: float) -> float:
 		var c: Vector2 = pl["c"]
 		var r: Vector2 = pl["r"]
 		var pd := Vector2((x - c.x) / r.x, (z - c.y) / r.y).length() + _noise2(x * 2.0, z * 2.0) * 0.06
-		h += float(pl["h"]) * smoothstep(1.15, 0.75, pd)
+		if pl.has("edge"):
+			# 계단식 단: 가장자리가 짧고 가파른 바위 절벽 (edge = 반지름에 대한 절벽 폭 비율)
+			var e := float(pl["edge"])
+			h += float(pl["h"]) * smoothstep(1.0 + e, 1.0 - e, pd)
+		else:
+			h += float(pl["h"]) * smoothstep(1.15, 0.75, pd)
+	h -= chasm_cut(x, z)
 	return h
+
+
+## 협곡이 땅을 파낸 깊이 (단 위 협곡도 그 단 높이 기준으로)
+func chasm_cut(x: float, z: float) -> float:
+	var cut := 0.0
+	for ch in chasms:
+		var cc: Vector2 = ch["c"]
+		var rr: Vector2 = ch["r"]
+		var cd := Vector2((x - cc.x) / rr.x, (z - cc.y) / rr.y).length() + _noise2(x * 2.3, z * 2.3) * 0.07
+		cut += float(ch["depth"]) * smoothstep(1.05, 0.8, cd)
+	return cut
 
 
 ## 물 위 섬에서 풀밭이 될 정도 (해안에서 떨어질수록)
@@ -509,12 +528,14 @@ func grass_weight(x: float, z: float) -> float:
 
 
 func _in_chasm(x: float, z: float) -> bool:
+	if surface:
+		return chasm_cut(x, z) > 1.5
 	return natural_height(x, z) < -1.5
 
 
 func ground_height(x: float, z: float) -> float:
 	var h := natural_height(x, z)
-	if h < -1.5:
+	if (h < -1.5 and not surface) or (surface and chasm_cut(x, z) > 1.5):
 		return h
 	# 칸 근처는 칸 높이에 맞춰 평평하게, 칸 사이 길은 두 칸 높이를 잇는 경사로로 땅을 깎거나 돋움
 	# (그래서 계단이 언덕에 박혀 있는 것처럼 자연스럽게 놓임). 배 갑판 위 칸은 제외
@@ -522,8 +543,8 @@ func ground_height(x: float, z: float) -> float:
 	var target := 0.0
 	for i in _near(x, z):
 		var sp: Dictionary = spaces[i]
-		if sp.get("deck", false):
-			continue
+		if sp.get("deck", false) or sp.get("pier", false):
+			continue      # 배 갑판 · 바다 위 잔교 칸은 땅을 안 돋움
 		var b: Vector3 = sp["base"]
 		var r := PLAZA * 0.75 if sp["kind"] == "start" else 2.4
 		var d := Vector2(x - b.x, z - b.z).length()
@@ -1023,6 +1044,8 @@ func _tiles() -> void:
 					stud_x.append(Transform3D(Basis(), base + b * Vector3(cx * (PLAZA * 0.5 + 0.15), 0.21, cz * (PLAZA * 0.5 + 0.15))))
 			continue
 		var size := tile_size + (0.2 if kind == "junction" else 0.0)
+		if sp.get("pier", false):
+			_pier_platform(base, b, size)
 		# 칸 몸통: 다듬은 돌덩이 (옆면에 칸 색 안료가 살짝 번져 있음 · 아래쪽엔 이끼)
 		var stone_c := Color(0.6, 0.58, 0.53)
 		var body_c: Color = stone_c if kind == "junction" else stone_c.lerp((TILE_COLORS[kind] as Color).darkened(0.15), 0.22)
@@ -1094,6 +1117,11 @@ func _connectors() -> void:
 					_bridge(p0, p1, bas, glen, wood, rope)
 				# 아니면 징검다리 — 아무것도 없이 뚝 떨어져 있음
 				continue
+			if spaces[i].get("pier", false) or spaces[j].get("pier", false):
+				_pier_walk(p0, p1, a.y, b.y, bas, glen)
+				continue
+			if surface and absf(dy) > 2.0:
+				_grand_stairs(p0, p1, a.y, b.y, bas, glen)
 			var deck_link: bool = spaces[i].get("deck", false) or spaces[j].get("deck", false)
 			if deck_link:
 				if absf(dy) > 0.2:
@@ -3943,6 +3971,96 @@ func _tile_props() -> void:
 				_finish_gate(i)
 			"gate_tide", "gate_cliff", "gate_stairs":
 				_gate_posts(i)
+
+
+## 바다 위 잔교 칸 받침: 칸보다 넓은 널판 단 + 네 귀퉁이 굵은 말뚝 (바닷속까지) + 가로 버팀목
+func _pier_platform(base: Vector3, b: Basis, size: float) -> void:
+	var plank := _wood(Color(0.52, 0.38, 0.24), Vector3(1, 0, 0), 0.15)
+	var post := _wood(Color(0.32, 0.22, 0.14), Vector3(0, 1, 0), 0.5)
+	var w := size + 1.3
+	var n := 9
+	for k in n:
+		var z := lerpf(-w * 0.5, w * 0.5, (k + 0.5) / n)
+		_mi(_rbox(Vector3(w + _rng.randf_range(-0.08, 0.08), 0.12, w / n * 0.92), 0.02), plank, base + b * Vector3(0, -0.04, z), b)
+	for cx: float in [-1.0, 1.0]:
+		for cz: float in [-1.0, 1.0]:
+			var q := base + b * Vector3(cx * (w * 0.5 - 0.15), 0, cz * (w * 0.5 - 0.15))
+			_rod(q + Vector3(0, -4.0, 0), q + Vector3(0, 0.35, 0), 0.16, post, null, 8, 0.18)
+			_mi(_torus_mesh(0.18, 0.03), _mat(Color(0.75, 0.65, 0.45), 0.9), q + Vector3(0, 0.15, 0))
+	for cz: float in [-1.0, 1.0]:
+		_mi(_rbox(Vector3(w, 0.18, 0.16), 0.02), post, base + b * Vector3(0, -0.8, cz * (w * 0.5 - 0.15)), b)
+
+
+## 잔교 칸 사이: 널판 길 (가운데 말뚝 한 쌍) + 양옆 밧줄 난간
+func _pier_walk(p0: Vector3, p1: Vector3, y0: float, y1: float, bas: Basis, glen: float) -> void:
+	var plank := _wood(Color(0.5, 0.36, 0.22), Vector3(1, 0, 0), 0.15)
+	var plank2 := _wood(Color(0.44, 0.31, 0.19), Vector3(1, 0, 0), 0.15)
+	var post := _wood(Color(0.32, 0.22, 0.14), Vector3(0, 1, 0), 0.5)
+	var rope := _mat(Color(0.78, 0.68, 0.48), 0.9)
+	var a := Vector3(p0.x, y0 + TILE_H - 0.12, p0.z)
+	var c := Vector3(p1.x, y1 + TILE_H - 0.12, p1.z)
+	var span := (c - a).length()
+	var pitch := -atan2(c.y - a.y, glen)
+	var pb := bas * Basis(Vector3(1, 0, 0), pitch)
+	var n := maxi(3, int(round(span / 0.3)))
+	for k in n:
+		var f := (k + 0.5) / n
+		_mi(_rbox(Vector3(1.7 * link_w + _rng.randf_range(-0.07, 0.07), 0.08, span / n * 0.9), 0.02), plank if k % 3 else plank2,
+			a.lerp(c, f), pb * Basis(Vector3.UP, _rng.randf_range(-0.03, 0.03)))
+	var mid := a.lerp(c, 0.5)
+	for sd: float in [-1.0, 1.0]:
+		var q := mid + bas.x * sd * 0.95 * link_w
+		_rod(q + Vector3(0, -4.2, 0), q + Vector3(0, 0.9, 0), 0.1, post, null, 8, 0.12)
+		for e: float in [0.02, 0.98]:
+			var r0 := a.lerp(c, e) + bas.x * sd * 0.95 * link_w
+			_rod(r0 + Vector3(0, -0.1, 0), r0 + Vector3(0, 0.9, 0), 0.06, post, null, 6, 0.07)
+		for hgt: float in [0.85, 0.45]:
+			var prev := a + bas.x * sd * 0.95 * link_w + Vector3(0, hgt, 0)
+			for k in 4:
+				var t := (k + 1) / 4.0
+				var nx := a.lerp(c, t) + bas.x * sd * 0.95 * link_w + Vector3(0, hgt - sin(t * PI) * 0.1, 0)
+				_rod(prev, nx, 0.02, rope)
+				prev = nx
+
+
+## 단과 단을 잇는 큰 계단: 양옆 나무 난간 (기둥 + 밧줄) + 아래위 횃불 한 쌍
+func _grand_stairs(p0: Vector3, p1: Vector3, y0: float, y1: float, bas: Basis, glen: float) -> void:
+	var post := _wood(Color(0.36, 0.25, 0.15), Vector3(0, 1, 0), 0.3)
+	var rope := _mat(Color(0.78, 0.68, 0.48), 0.9)
+	var flame := StandardMaterial3D.new()
+	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.albedo_color = Color(1.0, 0.62, 0.22, 0.9)
+	flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var a := Vector3(p0.x, y0 + TILE_H, p0.z)
+	var c := Vector3(p1.x, y1 + TILE_H, p1.z)
+	var posts := 4
+	for sd: float in [-1.0, 1.0]:
+		var prev := Vector3.INF
+		for k in posts + 1:
+			var f := float(k) / posts
+			var q := a.lerp(c, f) + bas.x * sd * 1.25 * link_w
+			var gy := maxf(ground_height(q.x, q.z), lerpf(y0, y1, f) + 0.1)
+			var tp := Vector3(q.x, gy + 1.0, q.z)
+			_rod(Vector3(q.x, gy - 0.3, q.z), tp, 0.07, post, null, 6, 0.08)
+			if prev != Vector3.INF:
+				_rod(prev, tp, 0.03, rope)
+				_rod(prev - Vector3(0, 0.45, 0), tp - Vector3(0, 0.45, 0), 0.025, rope)
+			prev = tp
+		# 횃불: 계단 아래 · 위 양옆
+		for e: float in [0.0, 1.0]:
+			var q := a.lerp(c, e) + bas.x * sd * 1.75 * link_w + bas.z * (-0.6 if e < 0.5 else 0.6)
+			var gy := ground_height(q.x, q.z)
+			_rod(Vector3(q.x, gy - 0.2, q.z), Vector3(q.x, gy + 1.7, q.z), 0.06, post, null, 6, 0.07)
+			_mi(_cyl(0.18, 0.1, 0.22, 8), _mat(Color(0.2, 0.16, 0.12), 0.7), Vector3(q.x, gy + 1.78, q.z))
+			_mi(_cyl(0.0, 0.14, 0.42, 8), flame, Vector3(q.x, gy + 2.08, q.z))
+			_block(Vector2(q.x, q.z), 0.4)
+		if sd > 0.0:
+			var lt := OmniLight3D.new()
+			lt.light_color = Color(1.0, 0.6, 0.28)
+			lt.light_energy = 1.1
+			lt.omni_range = 5.5
+			lt.position = c + Vector3(0, 1.8, 0)
+			add_child(lt)
 
 
 ## 해변 레이스 도착점: 칸을 가로지르는 나무 기둥 문 + 펄럭이는 체크 무늬 천 + 양쪽 횃불 + 높은 깃대

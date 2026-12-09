@@ -1301,8 +1301,8 @@ func _run() -> void:
 		await _settle()
 		await _shot("race_start")
 		# 산을 감아 오르는 모습: 남동쪽 낮은 비스듬한 시점 · 흔들다리 · 꼭대기
-		for cam in [["race_side", Vector3(64, 26, 66), Vector3(6, 4, -2)], ["race_bridge", Vector3(8, 14, -6), Vector3(-6, 4.5, -16)],
-				["race_summit", Vector3(-14, 20, 14), Vector3(6, 11, -3)], ["race_pier", Vector3(10, 14, 50), Vector3(26, 0, 30)]]:
+		for cam in [["race_side", Vector3(64, 26, 66), Vector3(6, 4, -2)], ["race_bridge", Vector3(-26, 15, -4), Vector3(-10, 3, -5)], ["race_stairs", Vector3(60, 10, 22), Vector3(43, 1.5, 10)],
+				["race_pier", Vector3(10, 14, 54), Vector3(26, 0, 33)]]:
 			gr._cinematic(cam[1], cam[2], 1.0, 0.01)
 			await get_tree().create_timer(1.5).timeout
 			await _settle()

@@ -17,6 +17,7 @@ uniform vec3 dirt : source_color = vec3(0.47, 0.37, 0.26);
 
 varying vec3 wp;
 varying float grassy;
+varying vec3 wn;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -36,6 +37,7 @@ float fbm(vec2 p) {
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	grassy = COLOR.r;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
@@ -66,6 +68,28 @@ void fragment() {
 	path = smoothstep(0.15, 0.75, path + (fbm(wp.xz * 1.6) - 0.5) * 0.35);
 	vec3 path_c = mix(sand * vec3(0.86, 0.82, 0.76), dirt * mix(0.8, 1.15, fbm(wp.xz * 2.2)), g);
 	c = mix(c, path_c, path * 0.92);
+	// 가파른 비탈 (계단식 단 가장자리 · 협곡 벽): 층층이 쌓인 바위 절벽 (위쪽 가장자리엔 풀이 늘어짐)
+	float steep = 1.0 - smoothstep(0.5, 0.75, wn.y);
+	// 벽면 좌표: 벽이 바라보는 쪽에 맞춰 (x,y) / (z,y) 두 방향을 섞음 → 세로로 늘어진 줄무늬가 안 생김
+	float bx = smoothstep(0.3, 0.7, abs(wn.x) / (abs(wn.x) + abs(wn.z) + 0.001));
+	vec2 r1 = vec2(wp.x, wp.y);
+	vec2 r2 = vec2(wp.z, wp.y);
+	float layer_n = mix(fbm(r1 * vec2(0.35, 0.0) + 2.0), fbm(r2 * vec2(0.35, 0.0) + 2.0), bx);
+	// 층: 두께가 들쭉날쭉한 바위 켜 (켜 사이 어두운 틈)
+	float ly = wp.y * 1.6 + layer_n * 1.4;
+	float seam = smoothstep(0.4, 0.5, abs(fract(ly) - 0.5));      // 켜 경계에서만 1
+	float band = hash(vec2(floor(ly), 3.1));
+	float bl = mix(fbm(r1 * vec2(1.1, 2.4)), fbm(r2 * vec2(1.1, 2.4)), bx);
+	float fine = mix(noise(r1 * 9.0), noise(r2 * 9.0), bx);
+	vec3 rock = mix(vec3(0.36, 0.32, 0.28), vec3(0.6, 0.54, 0.45), band * 0.6 + bl * 0.4) * mix(0.85, 1.08, fine);
+	rock *= 1.0 - seam * 0.45;
+	// 세로 금 (바위가 쪼개진 틈)
+	float vc = mix(noise(vec2(wp.x * 1.3, floor(ly) * 7.0)), noise(vec2(wp.z * 1.3, floor(ly) * 7.0)), bx);
+	rock *= 1.0 - smoothstep(0.9, 0.97, vc) * 0.4;
+	// 이끼 · 물 자국: 켜 윗면과 아래쪽에 초록 얼룩
+	float moss = smoothstep(0.55, 0.8, mix(fbm(r1 * 0.8 + 7.0), fbm(r2 * 0.8 + 7.0), bx));
+	rock = mix(rock, vec3(0.26, 0.34, 0.17), moss * 0.55);
+	c = mix(c, rock, steep * (1.0 - path * 0.8));
 	// 젖음 · 물에 잠긴 곳
 	float above = wp.y - water_y;
 	float wet = 1.0 - smoothstep(0.02, 0.32 + 0.08 * noise(wp.xz * 0.9), above);
@@ -74,7 +98,7 @@ void fragment() {
 	c = mix(c, c * vec3(0.55, 0.78, 0.7), under);
 	ALBEDO = c;
 	NORMAL_MAP = texture(sand_normal, uv).rgb;
-	NORMAL_MAP_DEPTH = mix(mix(0.9, 0.3, wet), 0.5, g);
-	ROUGHNESS = mix(mix(0.95, 0.25, wet), 0.9, g);
+	NORMAL_MAP_DEPTH = mix(mix(0.9, 0.3, wet), 0.5, g) * (1.0 - steep);   // 벽면엔 바닥 무늬 결을 안 씀 (늘어져 보임)
+	ROUGHNESS = mix(mix(mix(0.95, 0.25, wet), 0.9, g), 0.85, steep);
 	SPECULAR = mix(0.3, 0.6, wet);
 }
