@@ -164,6 +164,7 @@ const PalmKit := preload("res://scripts/world3d/palm_kit.gd")
 const IslandShader := preload("res://shaders/island_ground.gdshader")
 const OceanShader := preload("res://shaders/ocean.gdshader")
 const WATER_Y := -0.45          ## 물 위 섬: 바다 수면 높이
+var bridges: Array = []          ## 흔들다리들: {a, b, sway(Node3D), axis, pivot}
 const SkyShip := preload("res://scripts/world3d/sky_ship.gd")
 const STEP := 0.5             ## 바닥 격자 간격
 const TILE := 2.2
@@ -1249,8 +1250,17 @@ func _bridge(p0: Vector3, p1: Vector3, bas: Basis, glen: float, _wood: Material,
 	var pb := bas * Basis(Vector3(1, 0, 0), pitch)
 	var span := (top1 - top0).length()
 	var mid := (top0 + top1) * 0.5
+	# 흔들 수 있게: 밧줄 높이 한가운데를 축으로 도는 sway 노드 (안쪽 노드가 되돌려 놓아 자식은 월드 좌표 그대로)
+	var pivot := mid + Vector3(0, 0.75, 0)
+	var sway := Node3D.new()
+	sway.position = pivot
+	add_child(sway)
+	var inner := Node3D.new()
+	inner.position = -pivot
+	sway.add_child(inner)
+	bridges.append({"a": p0, "b": p1, "sway": sway, "axis": (top1 - top0).normalized(), "pivot": pivot})
 	for sd: float in [-0.5, 0.5]:
-		_mi(_rbox(Vector3(0.16, 0.18, span + 0.3), 0.03), beam, mid + bas.x * sd * link_w + Vector3(0, -0.12, 0), pb)
+		_mi(_rbox(Vector3(0.16, 0.18, span + 0.3), 0.03), beam, mid + bas.x * sd * link_w + Vector3(0, -0.12, 0), pb, inner)
 	# 널: 가로로 긴 두툼한 널빤지를 틈을 조금씩 두고 촘촘히 (길이 · 두께 · 각도가 조금씩 다름)
 	var n := maxi(3, int(round(span / 0.34)))
 	for k in n:
@@ -1258,7 +1268,7 @@ func _bridge(p0: Vector3, p1: Vector3, bas: Basis, glen: float, _wood: Material,
 		var pos := top0.lerp(top1, f) + bas.x * _rng.randf_range(-0.03, 0.03)
 		var pw := 1.62 * link_w + _rng.randf_range(-0.09, 0.09)
 		_mi(_rbox(Vector3(pw, 0.09, span / n * 0.9), 0.025), wd if k % 3 != 1 else wd2, pos + Vector3(0, _rng.randf_range(0.0, 0.012), 0),
-			pb * Basis(Vector3.UP, _rng.randf_range(-0.035, 0.035)))
+			pb * Basis(Vector3.UP, _rng.randf_range(-0.035, 0.035)), inner)
 	for sd: float in [-0.84 * link_w, 0.84 * link_w]:
 		var tops := []
 		for e: float in [0.0, 1.0]:
@@ -1278,7 +1288,7 @@ func _bridge(p0: Vector3, p1: Vector3, bas: Basis, glen: float, _wood: Material,
 			for k in seg:
 				var t := float(k + 1) / seg
 				var nx: Vector3 = (tops[0] as Vector3).lerp(tops[1], t) + Vector3(0, float(rail[0]) - sin(t * PI) * float(rail[1]), 0)
-				_rod(prev, nx, 0.022, rp)
+				_rod(prev, nx, 0.022, rp, inner)
 				prev = nx
 
 
@@ -5335,6 +5345,57 @@ func close_whirlpool(root: Node3D) -> void:
 	var t := create_tween()
 	t.tween_method(func(v: float) -> void: m.set_shader_parameter("open", v), 1.0, 0.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	t.tween_callback(root.queue_free)
+
+
+## 물에 빠질 때 물보라: 위로 튀는 물방울 + 퍼지는 흰 거품 고리
+func water_splash(at: Vector3) -> void:
+	var c := CPUParticles3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.03
+	sm.height = 0.06
+	sm.radial_segments = 6
+	sm.rings = 3
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color(0.9, 0.96, 0.98, 0.75)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.roughness = 0.1
+	sm.material = dm
+	c.mesh = sm
+	c.amount = 140
+	c.lifetime = 1.1
+	c.one_shot = true
+	c.explosiveness = 0.9
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	c.emission_sphere_radius = 0.35
+	c.direction = Vector3.UP
+	c.spread = 35.0
+	c.gravity = Vector3(0, -9.0, 0)
+	c.initial_velocity_min = 3.0
+	c.initial_velocity_max = 6.5
+	c.scale_amount_min = 0.4
+	c.scale_amount_max = 1.2
+	c.position = at
+	add_child(c)
+	c.emitting = true
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.3
+	tm.outer_radius = 0.45
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(0.9, 0.96, 0.97, 0.85)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = rm
+	ring.position = at + Vector3(0, 0.02, 0)
+	ring.scale = Vector3(1, 0.15, 1)
+	add_child(ring)
+	var t := create_tween().set_parallel(true)
+	t.tween_property(ring, "scale", Vector3(3.2, 0.1, 3.2), 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(rm, "albedo_color:a", 0.0, 1.2)
+	get_tree().create_timer(2.0).timeout.connect(func() -> void:
+		c.queue_free()
+		ring.queue_free())
 
 
 func portal_burst(p: Vector3) -> void:

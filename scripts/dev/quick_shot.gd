@@ -2516,7 +2516,7 @@ func _whirltest(gr: Node, wr: Node) -> void:
 	run.call()
 	var k := 0
 	while not done[0] and k < 400:
-		for f in 2:
+		for f in 3:
 			await get_tree().process_frame
 		await _shot("whirl_%02d" % k)
 		k += 1

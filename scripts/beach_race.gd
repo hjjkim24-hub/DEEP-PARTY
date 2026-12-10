@@ -241,44 +241,93 @@ func _after_roll(p: Dictionary, n: int) -> int:
 	return n
 
 
-## 흔들다리 실패: 다리 위로 몇 걸음 → 발밑에 바닷물 소용돌이가 열려 빨려 들어감 → 갈림길 칸에서 솟아오름
+## 흔들다리 실패: 다리 한가운데까지 걸어감 → 다리가 점점 크게 흔들림 → 말이 균형을 잃고 협곡 물로 떨어짐
+## → 갈림길 칸에서 물 소용돌이로 솟아오름
 func _bridge_whirlpool(p: Dictionary, gate: int) -> void:
 	var node: Node3D = p["node"]
-	var nx: Array = world.spaces[gate].get("next", [])
 	var start: Vector3 = node.position
-	# 1. 다리 쪽으로 몇 걸음 (건너는 줄 알았는데…)
-	if not nx.is_empty():
-		var far: Vector3 = world.spaces[int(nx[0])]["pos"]
-		var dir := Vector3(far.x - start.x, 0, far.z - start.z)
-		var step_to := start + dir.normalized() * minf(3.2, dir.length() * 0.3)
-		node.look_at(Vector3(far.x, node.position.y, far.z), Vector3.UP)
-		# 다리 옆에서 비스듬히 (다리와 협곡이 함께 보이게)
-		var fw := dir.normalized()
-		var side := Vector3(fw.z, 0, -fw.x)
-		var cur := _camera.global_position - step_to
-		if side.dot(cur) < 0.0:
+	var gp: Vector3 = world.spaces[gate]["base"]
+	var br: Dictionary = {}
+	var best := 4.0
+	for b2 in world.bridges:
+		var da: Vector3 = b2["a"]
+		var db: Vector3 = b2["b"]
+		var d := minf(Vector2(da.x - gp.x, da.z - gp.z).length(), Vector2(db.x - gp.x, db.z - gp.z).length())
+		if d < best:
+			best = d
+			br = b2
+	var sway: Node3D = br.get("sway", null)
+	var mid := start
+	var axis := Vector3(0, 0, 1)
+	var side := Vector3(1, 0, 0)
+	if sway:
+		var a0: Vector3 = br["a"]
+		var b0: Vector3 = br["b"]
+		var near_a := Vector2(a0.x - gp.x, a0.z - gp.z).length() < Vector2(b0.x - gp.x, b0.z - gp.z).length()
+		var far: Vector3 = b0 if near_a else a0
+		mid = start.lerp(Vector3(far.x, start.y, far.z), 0.45)
+		axis = (Vector3(far.x, 0, far.z) - Vector3(start.x, 0, start.z)).normalized()
+		side = Vector3(axis.z, 0, -axis.x)
+		# 카메라 놓을 옆: 땅이 낮은 쪽 (높은 단 절벽 속에 카메라가 박히지 않게)
+		var c1 := mid + side * 6.0
+		var c2 := mid - side * 6.0
+		if world.ground_height(c2.x, c2.z) < world.ground_height(c1.x, c1.z):
 			side = -side
-		_follow = null
-		_cinematic(step_to + side * 4.8 - fw * 2.2 + Vector3(0, 2.8, 0), step_to + Vector3(0, 0.3, 0), 1.0, 0.5)
-		await get_tree().create_timer(0.5, false).timeout
-		Audio.play("creak")
-		var tw := create_tween()
-		tw.tween_property(node, "position", step_to, 0.7).set_trans(Tween.TRANS_SINE)
-		await tw.finished
-	else:
-		await _closeup(p, 0.45, 1.2)
-	# 2. 발밑에 소용돌이가 열리고 빙글빙글 빨려 들어감
-	Audio.play("portal")
-	var wp := world.open_whirlpool(node.position, 1.5)
-	await get_tree().create_timer(0.45, false).timeout
+		node.look_at(Vector3(far.x, node.position.y, far.z), Vector3.UP)
+	# 1. 다리 옆 카메라 · 다리 한가운데까지 걸어감 (삐걱)
+	_follow = null
+	var cam_pos := mid + side * 6.0 - axis * 1.5 + Vector3(0, 2.6, 0)
+	_cinematic(cam_pos, mid + Vector3(0, -0.6, 0), 1.0, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
+	Audio.play("creak")
+	var tw := create_tween()
+	tw.tween_property(node, "position", mid, 1.1).set_trans(Tween.TRANS_SINE)
+	await tw.finished
+	# 2. 다리가 점점 크게 흔들림 (말도 다리와 함께 기울어짐)
+	var piv: Vector3 = br.get("pivot", mid + Vector3(0, 0.75, 0))
+	var off := mid - piv
+	var tilt := [0.0]
+	# 마지막에 카메라 반대쪽(협곡 쪽)으로 기울어 떨어지게: 그쪽으로 기우는 각도 부호
+	var lean := 1.0 if (Basis(axis, 0.4) * Vector3.DOWN).dot(-side) > 0.0 else -1.0
+	var sway_fn := func(t: float) -> void:
+		var amp := lerpf(0.1, 0.32, t)
+		var ang := sin(t * TAU * 3.0) * amp
+		if t > 0.83:
+			ang = lerpf(sin(0.83 * TAU * 3.0) * lerpf(0.1, 0.32, 0.83), 0.45 * lean, (t - 0.83) / 0.17)      # 마지막엔 크게 한쪽으로
+		tilt[0] = ang
+		var bs := Basis(axis, ang)
+		if sway:
+			sway.basis = bs
+		node.position = piv + bs * off
+		node.rotation.z = 0.0
+		node.basis = Basis(axis, ang) * Basis(Vector3.UP, atan2(axis.x, axis.z) + PI) * Basis.from_scale(Vector3.ONE * PAWN_SCALE)
+	Audio.play("creak")
+	var ts := create_tween()
+	ts.tween_method(sway_fn, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_LINEAR)
+	get_tree().create_timer(0.9, false).timeout.connect(func() -> void: Audio.play("creak"))
+	await ts.finished
+	# 3. 균형을 잃고 기운 쪽으로 미끄러져 협곡 물로 떨어짐
+	var from := node.position
+	var land := from - side * 1.4
+	land.y = maxf(world.ground_height(land.x, land.z), world.WATER_Y)
 	Audio.play("whoosh")
-	var t := create_tween().set_parallel(true)
-	t.tween_property(node, "rotation:y", node.rotation.y + TAU * 3.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.tween_property(node, "position:y", node.position.y - 1.4, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE * 0.3, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await t.finished
+	# 카메라는 그 자리에서 고개만 숙여 떨어지는 말과 협곡 물을 따라봄
+	_cinematic(cam_pos, Vector3(land.x, lerpf(land.y, from.y, 0.35), land.z), 1.0, 0.7)
+	var tf := create_tween().set_parallel(true)
+	tf.tween_method(func(t: float) -> void:
+		var q := from.lerp(land, t)
+		q.y = lerpf(from.y, land.y, t * t) + sin(t * PI) * 0.6
+		node.position = q, 0.0, 1.0, 0.85)
+	tf.tween_property(node, "rotation:x", node.rotation.x + TAU * 1.25, 0.85)
+	# 다리는 천천히 제자리로
+	if sway:
+		tf.tween_property(sway, "basis", Basis(), 1.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(0.85, false).timeout
+	world.water_splash(Vector3(land.x, land.y, land.z))
+	Audio.play("splash")
 	node.visible = false
-	world.close_whirlpool(wp)
+	await get_tree().create_timer(0.7, false).timeout
+	node.basis = Basis.from_scale(Vector3.ONE * PAWN_SCALE * 0.3)
 	# 3. 갈림길로 (지나온 길에서 가장 가까운 갈림길)
 	var tr_l: Array = p.get("trail", [int(p["tile"])])
 	var k := tr_l.size() - 1
