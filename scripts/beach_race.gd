@@ -256,7 +256,7 @@ func _before_step(p: Dictionary, nxt: int) -> bool:
 	_cinematic(node.position + cdir * 6.2 + cside * 2.0 + Vector3(0, 3.0, 0), node.position + Vector3(0, 1.9, 0), 1.0, 0.45)
 	await get_tree().create_timer(0.45, false).timeout
 	shot_hint = "81_bridge_check"
-	await _info_card(BoardWorld.ICONS["gate_cliff"], tr("HANGING BRIDGE"), tr("Roll 5 or more to pass"), 1.6)      # 굴리기 전에 규칙 안내 (가운데 금테 창)
+	await _rule_card(BoardWorld.ICONS["gate_cliff"], tr("HANGING BRIDGE"), tr("Roll 5 or more to pass"), 1.8)      # 굴리기 전에 규칙 안내 (아이템 카드 모양)
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	await get_tree().create_timer(0.35, false).timeout
 	var m := _rng.randi_range(1, 6)

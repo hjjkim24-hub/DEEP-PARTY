@@ -827,6 +827,15 @@ func _build_ui() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+## 규칙 안내 카드 (가방 아이템 카드 모양): 그림 · 이름 · 작은 설명. hold 초 뒤 사라짐
+func _rule_card(icon: Texture2D, title: String, body: String, hold: float) -> void:
+	var rc := RuleCard.new()
+	rc.setup(icon, title, body)
+	_popup_root.add_child(rc)
+	await get_tree().create_timer(hold, false).timeout
+	await rc.fade_out()
+
+
 ## 규칙 안내 카드: 화면 가운데에 아이템 창과 같은 금테 창 (아이콘 · 이름 · 작은 글씨 설명). hold 초 뒤 사라짐
 func _info_card(icon: Texture2D, title: String, body: String, hold: float) -> void:
 	var dim := _modal_dim()
