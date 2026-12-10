@@ -827,6 +827,85 @@ func _build_ui() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+## 규칙 안내 카드: 화면 가운데에 아이템 창과 같은 금테 창 (아이콘 · 이름 · 작은 글씨 설명). hold 초 뒤 사라짐
+func _info_card(icon: Texture2D, title: String, body: String, hold: float) -> void:
+	var dim := _modal_dim()
+	dim.color = Color(0, 0.04, 0.04, 0.22)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel := _modal_panel(dim, Color(GOLD, 0.8))
+	(panel.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(22)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	if icon:
+		var tr_ := TextureRect.new()
+		tr_.texture = icon
+		tr_.custom_minimum_size = Vector2(52, 52)
+		tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(tr_)
+	var t := Label.new()
+	t.text = title
+	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", GOLD)
+	h.add_child(t)
+	var b := Label.new()
+	b.text = body
+	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	b.add_theme_font_size_override("font_size", 23)
+	b.add_theme_color_override("font_color", Color(0.93, 0.92, 0.86))
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(b)
+	await _show_modal(panel)
+	panel.position.y -= get_viewport().get_visible_rect().size.y * 0.14      # 가운데보다 조금 위 (말을 가리지 않게)
+	await get_tree().create_timer(hold, false).timeout
+	var tw := create_tween()
+	tw.tween_property(dim, "modulate:a", 0.0, 0.25)
+	await tw.finished
+	dim.queue_free()
+
+
+## 화면 아래 자막: 규칙 안내 같은 설명 (반투명 띠 위 흰 글씨). hold 초 동안 보였다가 사라짐
+func _subtitle(text: String, hold: float) -> void:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.04, 0.06, 0.62)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", sb)
+	var l := Label.new()
+	l.text = text
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.add_theme_font_size_override("font_size", 34)
+	l.add_theme_color_override("font_color", Color(0.96, 0.95, 0.9))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("outline_size", 6)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(l)
+	_popup_root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_bottom = -110.0
+	panel.offset_top = panel.offset_bottom - panel.get_combined_minimum_size().y
+	panel.modulate.a = 0.0
+	var t := create_tween()
+	t.tween_property(panel, "modulate:a", 1.0, 0.2)
+	t.tween_interval(hold)
+	t.tween_property(panel, "modulate:a", 0.0, 0.3)
+	t.tween_callback(panel.queue_free)
+	await get_tree().create_timer(0.2 + hold * 0.55, false).timeout      # 자막이 뜬 채로 다음 진행 (주사위가 굴러가는 동안에도 보임)
+
+
 func _outlined_label(text: String, font_size: int) -> Label:
 	var l := Label.new()
 	l.text = text

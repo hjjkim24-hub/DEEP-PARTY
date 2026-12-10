@@ -2554,12 +2554,8 @@ func _bridge_banner_shot(gr: Node, wr: Node) -> void:
 	for f in 6:
 		await get_tree().process_frame
 	await get_tree().create_timer(1.0).timeout
-	gr._banner(tr("Roll 5 or more to pass"), "", 60.0)
-	for f in 3:
+	gr._info_card(wr.ICONS["gate_cliff"], tr("HANGING BRIDGE"), tr("Roll 5 or more to pass"), 60.0)
+	for f in 4:
 		await get_tree().process_frame
 	await _settle()
-	await _shot("bridge_banner")
-	gr._dice.show_at(node.position + Vector3(0, gr.DICE_H, 0))
-	for f in 3:
-		await get_tree().process_frame
-	await _shot("bridge_banner_dice")
+	await _shot("bridge_card")
