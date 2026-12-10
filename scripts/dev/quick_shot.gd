@@ -2508,15 +2508,23 @@ func _whirltest(gr: Node, wr: Node) -> void:
 	print("WHIRL gate=", gate, " path_len=", path.size(), " fork=", path[path.size() - 3], " kind=", wr.spaces[int(path[path.size() - 3])]["kind"])
 	await get_tree().create_timer(0.5).timeout
 	await _settle()
+	# 미리 한 번 같은 자리를 비춰 둠 (처음 보는 장면은 그리는 준비에 오래 걸려 앞부분이 건너뛰어짐)
+	gr._closeup(p, 0.01, 1.9)
+	for f in 8:
+		await get_tree().process_frame
 	var done := [false]
 	Engine.time_scale = 0.05 if DisplayServer.get_name() != "headless" else 1.0
+	p.erase("at_gate")
+	gr.rig_bridge_roll = 2
+	var nxt := int((wr.spaces[gate]["next"] as Array)[0])
 	var run := func() -> void:
-		await gr._bridge_whirlpool(p, gate)
+		var ok: bool = await gr._before_step(p, nxt)
+		print("WHIRL check ok=", ok)
 		done[0] = true
 	run.call()
 	var k := 0
-	while not done[0] and k < 400:
-		for f in 3:
+	while not done[0] and k < 1500:
+		for f in (1 if k < 30 else 3):
 			await get_tree().process_frame
 		await _shot("whirl_%02d" % k)
 		k += 1

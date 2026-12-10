@@ -18,7 +18,7 @@ const RIDES := [["SURFBOARD", 6], ["BODYBOARD", 3], ["SWIM RING", 2], ["BAREFOOT
 ## 관문: 이름 · 조건 설명 · 검사
 const GATES := {
 	"gate_tide": ["TIDE BRIDGE", "Roll 4 or more to cross"],
-	"gate_cliff": ["HANGING BRIDGE", "Roll an even number to cross"],
+	"gate_cliff": ["HANGING BRIDGE", "Roll 5 or more to pass"],
 	"gate_stairs": ["LIGHTHOUSE STEPS", "Roll 6 or more to climb"],
 }
 
@@ -232,13 +232,52 @@ func _after_roll(p: Dictionary, n: int) -> int:
 		else:
 			p["gate_fail"] = true
 			shot_hint = "79_gate_fail"
-			if kind == "gate_cliff":
-				await _bridge_whirlpool(p, g)
-				return 0
 			Audio.play("remove")
 			await _banner(tr("BLOCKED!"), tr(String(GATES[kind][1])), 1.0)
 			return 0
 	return n
+
+
+## 흔들다리 앞에서 다리로 나서기 직전: 판정 주사위 (이동과 상관없음). 5 이상이면 통과, 아니면 떨어짐
+var rig_bridge_roll := 0      ## 점검용: 0 이 아니면 판정 주사위를 이 값으로
+
+
+func _before_step(p: Dictionary, nxt: int) -> bool:
+	var here := int(p["tile"])
+	if String(world.spaces[here]["kind"]) != "gate_cliff" or nxt == here:
+		return true
+	if not (world.spaces[here].get("next", []) as Array).has(nxt):
+		return true      # 뒤로 가는 길이면 판정 없음
+	var node: Node3D = p["node"]
+	# 말과 그 위 주사위가 함께 보이게: 조금 멀리서, 말 머리 위쪽을 봄
+	var cdir := _closeup_dir(p)
+	var cside := Vector3(cdir.z, 0, -cdir.x)
+	_follow = null
+	_cinematic(node.position + cdir * 6.2 + cside * 2.0 + Vector3(0, 3.0, 0), node.position + Vector3(0, 1.9, 0), 1.0, 0.45)
+	await get_tree().create_timer(0.45, false).timeout
+	shot_hint = "81_bridge_check"
+	await _banner(tr("Roll 5 or more to pass"), "", 1.2)      # 굴리기 전에 규칙 안내
+	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
+	await get_tree().create_timer(0.35, false).timeout
+	var m := _rng.randi_range(1, 6)
+	if rig_bridge_roll > 0:
+		m = rig_bridge_roll
+	Audio.play("dice_shake")
+	await _dice.roll_to(m)
+	Audio.play("dice_land")
+	await get_tree().create_timer(0.5, false).timeout
+	_dice.hide_dice()
+	if m >= 5:
+		Audio.play("add")
+		shot_hint = "78_gate_pass"
+		await _end_cine(0.3)
+		if _cam_follow_ok(p):
+			_follow = node
+		return true
+	p["gate_fail"] = true
+	shot_hint = "79_gate_fail"
+	await _bridge_whirlpool(p, here)
+	return false
 
 
 ## 흔들다리 실패: 다리 한가운데까지 걸어감 → 다리가 점점 크게 흔들림 → 말이 균형을 잃고 협곡 물로 떨어짐
@@ -377,8 +416,6 @@ func _gate_ok(kind: String, n: int) -> bool:
 	match kind:
 		"gate_tide":
 			return n >= 4
-		"gate_cliff":
-			return n % 2 == 0
 		"gate_stairs":
 			return n >= 6
 	return true
@@ -455,7 +492,8 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 		p["trail"] = tr_
 	_update_togo(p)
 	# 관문: 처음 닿으면 여기서 멈춤 (다음 차례에 조건을 맞춰야 건넘)
-	if GATES.has(String(world.spaces[tile]["kind"])) and int(p.get("gate_ok", -1)) != tile:
+	var gk := String(world.spaces[tile]["kind"])
+	if GATES.has(gk) and gk != "gate_cliff" and int(p.get("gate_ok", -1)) != tile:      # 흔들다리는 멈추지 않고 건너기 직전 판정
 		p["at_gate"] = tile
 		return true
 	if tile == _goal and not _game_over:
@@ -607,6 +645,9 @@ func _race_move(p: Dictionary, n: int) -> void:
 			else:
 				nxt = await _choose(p, opts, -1)
 				_put_dec(p, nxt)
+		if not await _before_step(p, nxt):
+			p["gate_fail"] = true
+			break
 		await _hop(p, nxt)
 		if _stop_here(p, nxt):
 			break

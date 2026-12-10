@@ -630,6 +630,7 @@ const KO := {
 	"GULL CLIFF": "갈매기 절벽",
 	"HANGING BRIDGE": "흔들다리",
 	"Roll an even number to cross": "짝수가 나와야 건너요",
+	"Roll 5 or more to pass": "5 이상이 나오면 통과합니다",
 	"LIGHTHOUSE STEPS": "등대 계단",
 	"Tide Bridge": "썰물 바위다리",
 	"Gull Cliff": "갈매기 절벽",

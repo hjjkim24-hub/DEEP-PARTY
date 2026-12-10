@@ -1463,6 +1463,9 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 			else:
 				nxt = await _choose(p, opts, int(forced.get(int(p["tile"]), -1)))
 				_put_dec(p, nxt)
+		if not await _before_step(p, nxt):
+			_steps_left = 0
+			break
 		await _hop(p, nxt)
 		_steps_left -= 1
 		_steps_label.text = str(_steps_left)
@@ -1931,6 +1934,11 @@ func _distance(from: int, prev: int, target: int) -> int:
 
 
 ## 주사위를 다 굴린 뒤 (보너스 주사위 · 관문 검사 등) — 움직일 칸 수를 돌려줌. 게임이 덮어씀
+## 한 칸 나아가기 직전 (false 면 이동을 여기서 끝냄 · 해변 레이스 흔들다리 판정)
+func _before_step(_p: Dictionary, _nxt: int) -> bool:
+	return true
+
+
 func _after_roll(_p: Dictionary, n: int) -> int:
 	return n
 
