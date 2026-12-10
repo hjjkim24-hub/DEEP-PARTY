@@ -18,7 +18,7 @@ const RIDES := [["SURFBOARD", 6], ["BODYBOARD", 3], ["SWIM RING", 2], ["BAREFOOT
 ## 관문: 이름 · 조건 설명 · 검사
 const GATES := {
 	"gate_tide": ["TIDE BRIDGE", "Roll 4 or more to cross"],
-	"gate_cliff": ["GULL CLIFF", "Roll an even number to climb"],
+	"gate_cliff": ["HANGING BRIDGE", "Roll an even number to cross"],
 	"gate_stairs": ["LIGHTHOUSE STEPS", "Roll 6 or more to climb"],
 }
 
@@ -231,11 +231,97 @@ func _after_roll(p: Dictionary, n: int) -> int:
 			await _banner(tr("CROSSED!"), tr(String(GATES[kind][0])), 0.8)
 		else:
 			p["gate_fail"] = true
-			Audio.play("remove")
 			shot_hint = "79_gate_fail"
+			if kind == "gate_cliff":
+				await _bridge_whirlpool(p, g)
+				return 0
+			Audio.play("remove")
 			await _banner(tr("BLOCKED!"), tr(String(GATES[kind][1])), 1.0)
 			return 0
 	return n
+
+
+## 흔들다리 실패: 다리 위로 몇 걸음 → 발밑에 바닷물 소용돌이가 열려 빨려 들어감 → 갈림길 칸에서 솟아오름
+func _bridge_whirlpool(p: Dictionary, gate: int) -> void:
+	var node: Node3D = p["node"]
+	var nx: Array = world.spaces[gate].get("next", [])
+	var start: Vector3 = node.position
+	# 1. 다리 쪽으로 몇 걸음 (건너는 줄 알았는데…)
+	if not nx.is_empty():
+		var far: Vector3 = world.spaces[int(nx[0])]["pos"]
+		var dir := Vector3(far.x - start.x, 0, far.z - start.z)
+		var step_to := start + dir.normalized() * minf(3.2, dir.length() * 0.3)
+		node.look_at(Vector3(far.x, node.position.y, far.z), Vector3.UP)
+		# 다리 옆에서 비스듬히 (다리와 협곡이 함께 보이게)
+		var fw := dir.normalized()
+		var side := Vector3(fw.z, 0, -fw.x)
+		var cur := _camera.global_position - step_to
+		if side.dot(cur) < 0.0:
+			side = -side
+		_follow = null
+		_cinematic(step_to + side * 4.8 - fw * 2.2 + Vector3(0, 2.8, 0), step_to + Vector3(0, 0.3, 0), 1.0, 0.5)
+		await get_tree().create_timer(0.5, false).timeout
+		Audio.play("creak")
+		var tw := create_tween()
+		tw.tween_property(node, "position", step_to, 0.7).set_trans(Tween.TRANS_SINE)
+		await tw.finished
+	else:
+		await _closeup(p, 0.45, 1.2)
+	# 2. 발밑에 소용돌이가 열리고 빙글빙글 빨려 들어감
+	Audio.play("portal")
+	var wp := world.open_whirlpool(node.position, 1.5)
+	await get_tree().create_timer(0.45, false).timeout
+	Audio.play("whoosh")
+	var t := create_tween().set_parallel(true)
+	t.tween_property(node, "rotation:y", node.rotation.y + TAU * 3.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(node, "position:y", node.position.y - 1.4, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE * 0.3, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await t.finished
+	node.visible = false
+	world.close_whirlpool(wp)
+	# 3. 갈림길로 (지나온 길에서 가장 가까운 갈림길)
+	var tr_l: Array = p.get("trail", [int(p["tile"])])
+	var k := tr_l.size() - 1
+	while k > 0 and String(world.spaces[int(tr_l[k])]["kind"]) != "junction":
+		k -= 1
+	var dest := int(tr_l[k])
+	_follow = null
+	# 카메라가 다리에서 갈림길 칸으로 미끄러지듯 옮겨감 (섬 전체로 멀어지지 않게)
+	var dp: Vector3 = world.spaces[dest]["pos"]
+	var cam_off := (start - dp)
+	cam_off.y = 0.0
+	cam_off = cam_off.normalized() if cam_off.length() > 0.1 else Vector3(0, 0, 1)
+	_cinematic(dp + cam_off * 4.6 + Vector3(0, 3.4, 0), dp + Vector3(0, 0.6, 0), 1.0, 1.0)
+	await _banner(tr("MOVING BACK TO THE FORK"), "", 0.7)
+	p["tile"] = dest
+	p["prev"] = -1
+	p["trail"] = tr_l.slice(0, k + 1)
+	p.erase("at_gate")
+	p.erase("gate_ok")
+	_update_togo(p)
+	var spot := _spot_on(dest, p)
+	var wp2 := world.open_whirlpool(spot, 1.5)
+	Audio.play("bubbles")
+	await get_tree().create_timer(0.4, false).timeout
+	Audio.play("splash")
+	node.position = spot + Vector3(0, -1.4, 0)
+	node.rotation.y = 0.0
+	node.visible = true
+	var t2 := create_tween().set_parallel(true)
+	t2.tween_property(node, "position", spot + Vector3(0, 0.6, 0), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t2.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t2.tween_property(node, "rotation:y", TAU * 2.0, 0.5)
+	await t2.finished
+	world.close_whirlpool(wp2)
+	var t3 := create_tween()
+	t3.tween_property(node, "position", spot, 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	await t3.finished
+	node.rotation.y = 0.0
+	Audio.play("dice_land")
+	shot_hint = "79_gate_whirl"
+	await get_tree().create_timer(0.4, false).timeout
+	if _cam_follow_ok(p):
+		_follow = node
 
 
 func _gate_ok(kind: String, n: int) -> bool:

@@ -5268,6 +5268,75 @@ func nearest_of_kind(kind: String, p: Vector3) -> int:
 
 
 ## 포탈 이동할 때 반짝 터지는 효과
+## 바닷물 소용돌이 포탈 (발밑에 열림). 돌려받은 노드는 close_whirlpool 로 닫음
+func open_whirlpool(at: Vector3, radius := 1.3) -> Node3D:
+	var root := Node3D.new()
+	root.position = at + Vector3(0, 0.04, 0)
+	add_child(root)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(radius * 2.0, radius * 2.0)
+	pm.subdivide_width = 24
+	pm.subdivide_depth = 24
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/whirlpool.gdshader")
+	m.set_shader_parameter("open", 0.0)
+	m.set_shader_parameter("depth", 0.0)      # 판 그대로 (칸 · 다리 안으로 파고들면 가려짐). 깊이는 색으로
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	root.set_meta("mat", m)
+	# 물보라: 가장자리에서 튀어 오르는 물방울
+	var c := CPUParticles3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.05
+	sm.height = 0.1
+	sm.radial_segments = 6
+	sm.rings = 3
+	sm.material = _mat(Color(0.82, 0.92, 0.94), 0.1)
+	c.mesh = sm
+	c.amount = 40
+	c.lifetime = 0.9
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	c.emission_ring_axis = Vector3.UP
+	c.emission_ring_radius = radius * 0.85
+	c.emission_ring_inner_radius = radius * 0.6
+	c.emission_ring_height = 0.05
+	c.direction = Vector3.UP
+	c.spread = 25.0
+	c.gravity = Vector3(0, -6.0, 0)
+	c.initial_velocity_min = 1.5
+	c.initial_velocity_max = 3.0
+	c.tangential_accel_min = 4.0
+	c.tangential_accel_max = 6.0
+	c.scale_amount_min = 0.5
+	c.scale_amount_max = 1.3
+	root.add_child(c)
+	c.emitting = true
+	root.set_meta("spray", c)
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(0.5, 0.85, 0.9)
+	lt.light_energy = 0.0
+	lt.omni_range = radius * 3.0
+	lt.position = Vector3(0, 0.4, 0)
+	root.add_child(lt)
+	var t := create_tween().set_parallel(true)
+	t.tween_method(func(v: float) -> void: m.set_shader_parameter("open", v), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(lt, "light_energy", 1.2, 0.5)
+	return root
+
+
+func close_whirlpool(root: Node3D) -> void:
+	if not is_instance_valid(root):
+		return
+	var m: ShaderMaterial = root.get_meta("mat")
+	(root.get_meta("spray") as CPUParticles3D).emitting = false
+	var t := create_tween()
+	t.tween_method(func(v: float) -> void: m.set_shader_parameter("open", v), 1.0, 0.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	t.tween_callback(root.queue_free)
+
+
 func portal_burst(p: Vector3) -> void:
 	var c := CPUParticles3D.new()
 	var sm := SphereMesh.new()

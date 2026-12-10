@@ -1242,7 +1242,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1282,6 +1282,10 @@ func _run() -> void:
 			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
 			for q in gr._pawns:
 				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		if "whirltest" in _want:
+			await _whirltest(gr, wr)
 			get_tree().quit(0)
 			return
 		gr._cinematic(Vector3.ZERO, Vector3.ZERO, 0.0, 0.01)
@@ -2474,3 +2478,47 @@ func _process(_d: float) -> void:
 		var n := maxi(int(_pf["n"]), 1)
 		print("PERF x=%s proc avg=%.2f max=%.2f | frame avg=%.1f max=%.1f | dc=%d obj=%d" % [str(snappedf(float(cx), 1.0)) if cx != null else "-", float(_pf["psum"]) / n, float(_pf["pmax"]), float(_pf["fsum"]) / n, float(_pf["fmax"]), int(_pf["dc"]), int(_pf["obj"])])
 		_pf = {"n": 0, "pmax": 0.0, "psum": 0.0, "fmax": 0.0, "fsum": 0.0, "dc": 0, "obj": 0, "t": 0.0, "last": now}
+
+
+## 흔들다리 실패 연출 점검: 1번 말을 관문(흔들다리 앞)에 세우고 소용돌이 장면을 천천히 돌려 여러 장 찍음
+func _whirltest(gr: Node, wr: Node) -> void:
+	var gate := -1
+	for i in wr.spaces.size():
+		if String(wr.spaces[i]["kind"]) == "gate_cliff":
+			gate = i
+	# 출발점에서 관문까지 가장 짧은 길 (지나온 길 기록용)
+	var prev := {wr.start_index: -1}
+	var queue := [wr.start_index]
+	while not queue.is_empty():
+		var c: int = queue.pop_front()
+		for nx in wr.spaces[c].get("next", []):
+			if not prev.has(int(nx)):
+				prev[int(nx)] = c
+				queue.append(int(nx))
+	var path := []
+	var c2 := gate
+	while c2 != -1:
+		path.push_front(c2)
+		c2 = int(prev[c2])
+	var p: Dictionary = gr._pawns[0]
+	p["tile"] = gate
+	p["trail"] = path
+	p["at_gate"] = gate
+	(p["node"] as Node3D).position = gr._spot_on(gate, p)
+	print("WHIRL gate=", gate, " path_len=", path.size(), " fork=", path[path.size() - 3], " kind=", wr.spaces[int(path[path.size() - 3])]["kind"])
+	await get_tree().create_timer(0.5).timeout
+	await _settle()
+	var done := [false]
+	Engine.time_scale = 0.05 if DisplayServer.get_name() != "headless" else 1.0
+	var run := func() -> void:
+		await gr._bridge_whirlpool(p, gate)
+		done[0] = true
+	run.call()
+	var k := 0
+	while not done[0] and k < 400:
+		for f in 2:
+			await get_tree().process_frame
+		await _shot("whirl_%02d" % k)
+		k += 1
+	Engine.time_scale = 1.0
+	print("WHIRL end tile=", p["tile"], " trail_len=", (p["trail"] as Array).size(), " togo=", gr.to_goal(p))
