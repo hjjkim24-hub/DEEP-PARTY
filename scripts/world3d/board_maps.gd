@@ -68,6 +68,9 @@ static func _palm_shore() -> Dictionary:
 		"extra_shops": 0,
 		"specials": [
 			{"at": Vector2(3.74, 7.53), "kind": "gate_cliff"},     # 흔들다리 앞 (건너기 직전 판정 주사위 · 안내창)
+			# 초반 들판: 딱 붙은 두 석상 칸 (옆에 파란 · 빨간 석상이 서 있음)
+			{"at": Vector2(-18.52, 17.33), "kind": "statue_blue"},   # 6 칸 앞으로
+			{"at": Vector2(-14.9, 18.83), "kind": "statue_red"},     # 6 칸 뒤로
 		],
 		# 산: 같은 가운데 · 같은 기울기로 점점 작은 단을 겹쳐 쌓음 (각 5 m, 가장자리 바위 절벽)
 		"plateaus": [

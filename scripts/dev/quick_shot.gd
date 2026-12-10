@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1312,6 +1312,20 @@ func _run() -> void:
 			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
 			for q in gr._pawns:
 				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		if "statuetest" in _want:
+			await _statue_test(gr, wr)
+			get_tree().quit(0)
+			return
+		if "tilepos" in _want:
+			var cur := int(wr.start_index)
+			for k in 16:
+				print("TILE ", k, " idx=", cur, " pos=", wr.spaces[cur]["base"], " kind=", wr.spaces[cur]["kind"])
+				var nx: Array = wr.spaces[cur].get("next", [])
+				if nx.is_empty():
+					break
+				cur = int(nx[0])
 			get_tree().quit(0)
 			return
 		if "racemap" in _want:
@@ -2614,3 +2628,54 @@ func _race_map_shots(gr: Node) -> void:
 		await get_tree().create_timer(1.0).timeout
 		await _settle()
 		await _shot(String(cam[0]))
+
+
+
+## 석상 연출 점검: 석상 두 개 가까이 사진 → 파란 석상 칸에 말을 세우고 연출을 천천히 돌려 여러 장
+func _statue_test(gr: Node, wr: Node) -> void:
+	TranslationServer.set_locale("ko")
+	var tile := -1
+	for i in wr.spaces.size():
+		if String(wr.spaces[i]["kind"]) == ("statue_red" if "statuered" in _want else "statue_blue"):
+			tile = i
+	var sn: Node3D = wr.statues[tile]["node"]
+	var p: Dictionary = gr._pawns[0]
+	var node: Node3D = p["node"]
+	# 지나온 길 (출발 → 칸)
+	var path := []
+	var cur := int(wr.start_index)
+	while cur != tile:
+		path.append(cur)
+		cur = int((wr.spaces[cur]["next"] as Array)[0])
+	path.append(tile)
+	p["trail"] = path
+	p["tile"] = tile
+	node.position = gr._spot_on(tile, p)
+	# 석상 가까이
+	var sp := sn.position
+	var fwd := Vector3(sin(sn.rotation.y), 0, cos(sn.rotation.y))
+	gr._cinematic(sp + fwd * 4.2 + Vector3(1.6, 2.6, 0), sp + Vector3(0, 2.4, 0), 1.0, 0.01)
+	for f in 6:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	await _settle()
+	await _shot("statue_close")
+	gr._cinematic(sp + fwd * 7.0 + Vector3(-4, 3.5, 0), sp + Vector3(1.5, 1.6, 0), 1.0, 0.01)
+	for f in 6:
+		await get_tree().process_frame
+	await _settle()
+	await _shot("statue_pair")
+	var done := [false]
+	Engine.time_scale = 0.05 if DisplayServer.get_name() != "headless" else 1.0
+	var run := func() -> void:
+		await gr._statue(p, -6 if "statuered" in _want else 6)
+		done[0] = true
+	run.call()
+	var k := 0
+	while not done[0] and k < 1500:
+		for f in 3:
+			await get_tree().process_frame
+		await _shot("statue_%02d" % k)
+		k += 1
+	Engine.time_scale = 1.0
+	print("STATUE end tile=", p["tile"], " trail=", (p["trail"] as Array).size())

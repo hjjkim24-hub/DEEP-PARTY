@@ -709,6 +709,10 @@ func _tile_effect(p: Dictionary) -> void:
 			await _banner(tr("UNDERTOW!"), tr("You get dragged %d spaces back") % Rules.RACE_WAVE_BACK, 0.8)
 			await _end_cine(0.3)
 			await _push_back(p, Rules.RACE_WAVE_BACK)
+		"statue_blue":
+			await _statue(p, 6)
+		"statue_red":
+			await _statue(p, -6)
 		"duel":
 			await _duel(p)
 		"gull":
@@ -717,6 +721,161 @@ func _tile_effect(p: Dictionary) -> void:
 			await _storm(p)
 		_:
 			await super(p)
+
+
+## 석상 칸: 안내창 → 석상과 말이 함께 보이게 카메라가 돌아감 → 석상 눈이 켜지며 두 줄기 빛 → 말 발밑에 석상 색 포탈
+## → 말이 빨려 들어감 → 검은 화면 → n 칸 앞(뒤) 칸의 포탈에서 솟아오름
+func _statue(p: Dictionary, n: int) -> void:
+	var blue := n > 0
+	var here := int(p["tile"])
+	var node: Node3D = p["node"]
+	await _rule_card(tr("BLUE STATUE") if blue else tr("RED STATUE"),
+		tr("The statue moves the player 6 spaces forward.") if blue else tr("The statue moves the player 6 spaces back."), 2.4)
+	var st: Dictionary = world.statues.get(here, {})
+	var tint := [Color(0.02, 0.04, 0.16), Color(0.15, 0.38, 1.0), Color(0.8, 0.92, 1.0)] if blue else [Color(0.16, 0.01, 0.01), Color(1.0, 0.2, 0.1), Color(1.0, 0.85, 0.7)]
+	var beam_c := Color(0.45, 0.75, 1.0) if blue else Color(1.0, 0.35, 0.2)
+	var foot: Vector3 = node.position
+	# 1. 석상과 말이 함께 보이는 옆 자리로 카메라가 삭 돌아감
+	_follow = null
+	if not st.is_empty():
+		# 석상 얼굴을 앞에서 비스듬히: 말 너머 · 석상 맞은편에서 옆으로 비켜 서서 석상과 말을 함께 담음
+		var sn: Node3D = st["node"]
+		var sp := sn.position + Vector3(0, 2.4, 0)
+		var mid := (sp + foot) * 0.5
+		var ax := Vector3(foot.x - sp.x, 0, foot.z - sp.z).normalized()
+		var side := Vector3(ax.z, 0, -ax.x)
+		if side.dot(_camera.global_position - mid) < 0.0:
+			side = -side
+		_cinematic(foot + ax * 5.2 + side * 3.6 + Vector3(0, 2.6, 0), mid + Vector3(0, 0.1, 0), 1.0, 0.8)
+	else:
+		await _closeup(p, 0.6, 1.4)
+	await get_tree().create_timer(0.85, false).timeout
+	# 2. 눈이 켜짐
+	Audio.play("portal")
+	var te := create_tween()
+	te.tween_method(func(v: float) -> void: world.statue_eyes(here, v), 0.0, 1.0, 0.45)
+	await te.finished
+	await get_tree().create_timer(0.25, false).timeout
+	# 3. 두 눈에서 빛줄기가 뻗어 말 발밑을 맞힘
+	var beams := []
+	var eye_pts := []
+	if not st.is_empty():
+		for e in st["eyes"]:
+			eye_pts.append((e as Node3D).global_position)
+	var hit := foot + Vector3(0, 0.08, 0)
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.albedo_color = Color(beam_c, 0.85)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.emission_enabled = true
+	bm.emission = beam_c
+	for ep: Vector3 in eye_pts:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.06
+		cyl.bottom_radius = 0.06
+		cyl.radial_segments = 8
+		cyl.height = 0.01
+		var mi := MeshInstance3D.new()
+		mi.mesh = cyl
+		mi.material_override = bm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		beams.append([mi, ep])
+	Audio.play("whoosh")
+	var grow := func(t: float) -> void:
+		for bb in beams:
+			var mi: MeshInstance3D = bb[0]
+			var ep: Vector3 = bb[1]
+			var tip: Vector3 = ep.lerp(hit, t)
+			var dv := tip - ep
+			var L := maxf(dv.length(), 0.01)
+			(mi.mesh as CylinderMesh).height = L
+			var yv := dv / L
+			var xv := yv.cross(Vector3(0, 0, 1) if absf(yv.z) < 0.9 else Vector3(1, 0, 0)).normalized()
+			mi.global_transform = Transform3D(Basis(xv, yv, xv.cross(yv)), ep + dv * 0.5)
+	var tg := create_tween()
+	tg.tween_method(grow, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tg.finished
+	# 4. 맞은 자리에 석상 색 포탈이 열림
+	world.portal_burst(foot)
+	var pt := world.open_whirlpool(foot, 1.5, tint)
+	await get_tree().create_timer(0.6, false).timeout
+	# 5. 말이 빙글빙글 빨려 들어감 · 빛줄기 사라짐
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(node, "rotation:y", node.rotation.y + TAU * 3.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(node, "position:y", foot.y - 1.5, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE * 0.3, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(bm, "albedo_color:a", 0.0, 0.6)
+	await tw.finished
+	node.visible = false
+	for bb in beams:
+		(bb[0] as Node).queue_free()
+	# 6. 검은 화면
+	var black := ColorRect.new()
+	black.color = Color(0, 0, 0, 0)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popup_root.add_child(black)
+	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await _fade_black(black, 1.0, 0.35)
+	world.close_whirlpool(pt)
+	world.statue_eyes(here, 0.0)
+	# 7. 도착 칸 정하기 (앞으로: 남은 거리가 짧은 쪽 길 · 뒤로: 지나온 길)
+	var trail: Array = p.get("trail", [here])
+	var dest := here
+	if blue:
+		for k in n:
+			var nx: Array = world.spaces[dest].get("next", [])
+			if nx.is_empty():
+				break
+			var pick: int = nx[0]
+			for o in nx:
+				if int(_dist.get(int(o), 999)) < int(_dist.get(pick, 999)):
+					pick = int(o)
+			dest = pick
+			trail.append(dest)
+	else:
+		for k in -n:
+			if trail.size() <= 1:
+				break
+			trail.pop_back()
+		dest = int(trail.back())
+	p["trail"] = trail
+	p["tile"] = dest
+	p["prev"] = -1
+	p.erase("at_gate")
+	p.erase("gate_ok")
+	_update_togo(p)
+	var spot := _spot_on(dest, p)
+	var to_cam := Vector3(0, 0, 1)
+	var nb: Array = world.spaces[dest].get("next", [])
+	if not nb.is_empty():
+		var nbp: Vector3 = world.spaces[int(nb[0])]["base"]
+		var fw := Vector3(nbp.x - spot.x, 0, nbp.z - spot.z).normalized()
+		to_cam = Vector3(fw.z, 0, -fw.x)
+	_cinematic(spot + to_cam * 5.0 + Vector3(0, 3.2, 0), spot + Vector3(0, 0.7, 0), 1.0, 0.01)
+	await get_tree().create_timer(0.35, false).timeout
+	var pt2 := world.open_whirlpool(spot, 1.5, tint)
+	await _fade_black(black, 0.0, 0.35)
+	black.queue_free()
+	# 8. 도착 칸 포탈에서 솟아오름
+	Audio.play("portal")
+	node.position = spot + Vector3(0, -1.5, 0)
+	node.rotation.y = 0.0
+	node.visible = true
+	var t2 := create_tween().set_parallel(true)
+	t2.tween_property(node, "position", spot + Vector3(0, 0.6, 0), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t2.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t2.tween_property(node, "rotation:y", TAU * 2.0, 0.5)
+	await t2.finished
+	world.close_whirlpool(pt2)
+	var t3 := create_tween()
+	t3.tween_property(node, "position", spot, 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	await t3.finished
+	node.rotation.y = 0.0
+	Audio.play("dice_land")
+	shot_hint = "86_statue_arrive"
+	await get_tree().create_timer(0.4, false).timeout
+	await _end_cine(0.4)
 
 
 func _rivals(p: Dictionary) -> Array:

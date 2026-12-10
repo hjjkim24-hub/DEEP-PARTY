@@ -80,7 +80,9 @@ const ICONS := {
 	"current": preload("res://textures/tiles/icon_current.png"),   ## 해변 레이스: 해류 (앞으로)
 	"goal": preload("res://textures/tiles/icon_goal.png"),         ## 해변 레이스: 도착
 	"gate_tide": preload("res://textures/tiles/icon_gate_tide.png"),       ## 관문: 썰물 바위다리 (4 이상)
-	"gate_cliff": preload("res://textures/tiles/icon_gate_cliff.png"),     ## 관문: 갈매기 절벽 (짝수)
+	"gate_cliff": preload("res://textures/tiles/icon_gate_cliff.png"),
+	"statue_blue": preload("res://textures/tiles/icon_statue_blue.png"),   ## 파란 석상: 6 칸 앞으로
+	"statue_red": preload("res://textures/tiles/icon_statue_red.png"),     ## 빨간 석상: 6 칸 뒤로     ## 관문: 갈매기 절벽 (짝수)
 	"gate_stairs": preload("res://textures/tiles/icon_gate_stairs.png"),   ## 관문: 등대 계단 (6 이상)
 	"duel": preload("res://textures/tiles/icon_duel.png"),                 ## 모래성 대결
 	"gull": preload("res://textures/tiles/icon_gull.png"),                 ## 갈매기 택시 (꼴찌를 1등 뒤로)
@@ -114,6 +116,7 @@ const TILE_COLORS := {
 	"goal": Color(0.12, 0.12, 0.12),   ## 도착: 먹색 + 흰 체크 깃발
 	"gate_tide": Color(0.34, 0.36, 0.38), "gate_cliff": Color(0.44, 0.36, 0.28), "gate_stairs": Color(0.56, 0.14, 0.12),   ## 관문: 돌 · 절벽 · 등대 빨강
 	"duel": Color(0.78, 0.6, 0.32),    ## 모래성: 모래색
+	"statue_blue": Color(0.12, 0.3, 0.62), "statue_red": Color(0.6, 0.14, 0.1),   ## 석상: 청금석 파랑 · 붉은 사암
 	"gull": Color(0.36, 0.56, 0.74),   ## 갈매기: 하늘색
 	"storm": Color(0.22, 0.2, 0.34),   ## 태풍: 먹구름 보라
 	"undertow": Color(0.06, 0.26, 0.4),## 이안류: 깊은 바다
@@ -141,6 +144,7 @@ const INK_COLORS := {
 	"goal": Color(1.0, 1.0, 1.0),
 	"gate_tide": Color(0.96, 0.96, 0.92), "gate_cliff": Color(1.0, 0.95, 0.86), "gate_stairs": Color(1.0, 0.95, 0.9),
 	"duel": Color(1.0, 0.98, 0.92), "gull": Color(1.0, 1.0, 1.0), "storm": Color(0.9, 0.88, 1.0), "undertow": Color(0.88, 0.97, 1.0),
+	"statue_blue": Color(0.9, 0.96, 1.0), "statue_red": Color(1.0, 0.92, 0.88),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -155,6 +159,7 @@ const KIND_NAMES := {
 	"wave": "Big Wave", "rope": "Rope Snare", "current": "Sea Current", "goal": "Finish",
 	"gate_tide": "Tide Bridge", "gate_cliff": "Gull Cliff", "gate_stairs": "Lighthouse Steps", "duel": "Sandcastle Duel",
 	"gull": "Gull Taxi", "storm": "Typhoon", "undertow": "Undertow",
+	"statue_blue": "Blue Statue", "statue_red": "Red Statue",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]
@@ -191,7 +196,8 @@ var plateaus: Array = []
 var chasms: Array = []
 var blobs: Array = []            ## 물 위 섬 모양: 겹친 타원 덩어리들 {c, r, rot} (없으면 둥근 네모)
 var rivers: Array = []           ## 개울: {pts (Vector2 배열), w, mouth (바다 쪽 끝에서 넓어지는 정도)}
-var bays: Array = []             ## 물 위 섬 해안을 파고든 만 (타원) {c, r, rot}
+var bays: Array = []
+var statues := {}                ## 석상 칸 번호 → {node, eyes (눈 MeshInstance 둘), eye_mat, lights, color}             ## 물 위 섬 해안을 파고든 만 (타원) {c, r, rot}
 var volcanoes: Array = []
 var arches: Array = []
 var zoom_max := 4.5           ## 카메라가 가장 멀리 (보드 전체)
@@ -263,6 +269,7 @@ func _ready() -> void:
 	_connectors()
 	if surface and not rivers.is_empty():
 		_rivers()
+	_statues()
 	_landmarks()
 	_tile_props()
 	_decor()
@@ -4190,6 +4197,193 @@ func _waterfall_mist(at: Vector3, w: float) -> void:
 	add_child(c)
 
 
+## 석상 칸 옆 돌 석상: 칸을 바라보고 섬. 받침 · 몸통 · 긴 얼굴(눈썹 · 코 · 입) · 눈 (평소엔 꺼진 돌 눈, 켜지면 빛남)
+func _statues() -> void:
+	for i in spaces.size():
+		var kind := String(spaces[i]["kind"])
+		if kind != "statue_blue" and kind != "statue_red":
+			continue
+		var base: Vector3 = spaces[i]["base"]
+		# 길 방향 → 옆 두 자리 중 다른 칸에서 더 먼 쪽에 세움
+		var dir := Vector3.ZERO
+		for j in spaces[i]["links"]:
+			var o: Vector3 = spaces[j]["base"]
+			var d := Vector3(o.x - base.x, 0, o.z - base.z).normalized()
+			dir += d if spaces[i].get("next", []).has(j) else -d
+		dir = dir.normalized() if dir.length() > 0.1 else Vector3(1, 0, 0)
+		var side := Vector3(dir.z, 0, -dir.x)
+		var best := Vector3.ZERO
+		var best_d := -1.0
+		for sg: float in [1.0, -1.0]:
+			var q := base + side * sg * 3.3
+			var md := INF
+			for k in spaces.size():
+				if k == i:
+					continue
+				var b: Vector3 = spaces[k]["base"]
+				md = minf(md, Vector2(q.x - b.x, q.z - b.z).length())
+			if coast_dist(q.x, q.z) > -1.0:
+				md -= 10.0
+			if md > best_d:
+				best_d = md
+				best = q
+		var gy := ground_height(best.x, best.z)
+		var at := Vector3(best.x, gy, best.z)
+		var face := atan2(base.x - at.x, base.z - at.z)     # 칸 쪽을 봄
+		statues[i] = _statue_model(at, face, kind == "statue_blue")
+		_block(Vector2(at.x, at.z), 1.4)
+
+
+func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
+	var root := Node3D.new()
+	root.position = at
+	root.rotation.y = face
+	add_child(root)
+	# 파란 석상: 푸른 기 도는 현무암 · 청금석 안료 / 빨간 석상: 붉은 사암 · 진사 안료
+	var stone_c := Color(0.42, 0.45, 0.5) if blue else Color(0.58, 0.4, 0.32)
+	var paint_c := Color(0.12, 0.26, 0.58) if blue else Color(0.6, 0.14, 0.08)
+	var stone := _smat(stone_c, "stone", 0.0, 0.55)
+	var stone2 := _smat(stone_c.darkened(0.15), "stone", 0.0, 0.85)
+	var paint := _smat(paint_c, "stone", 0.0, 0.25)
+	var b := Basis()
+	# 받침: 깨지고 이가 빠진 큰 돌판 두 장 (살짝 비뚤게) + 둘레 잔돌
+	_mi(_rbox(Vector3(2.1, 0.4, 1.8), 0.12), stone2, Vector3(0.03, 0.18, -0.02), Basis(Vector3.UP, 0.05), root)
+	_mi(_rbox(Vector3(1.75, 0.36, 1.5), 0.1), stone, Vector3(-0.02, 0.55, 0.0), Basis(Vector3.UP, -0.04), root)
+	_mi(_rbox(Vector3(1.77, 0.07, 1.52), 0.03), paint, Vector3(-0.02, 0.6, 0.0), Basis(Vector3.UP, -0.04), root)
+	var rr := RandomNumberGenerator.new()
+	rr.seed = int(at.x * 13.0 + at.z * 7.0)
+	for k in 6:
+		var a2 := rr.randf() * TAU
+		var rk := SphereMesh.new()
+		rk.radius = rr.randf_range(0.12, 0.24)
+		rk.height = rk.radius * rr.randf_range(1.0, 1.4)
+		rk.radial_segments = 7
+		rk.rings = 4
+		_mi(rk, stone2, Vector3(cos(a2) * 1.25, 0.05, sin(a2) * 1.1), Basis(Vector3(rr.randf(), 1, rr.randf()).normalized(), rr.randf() * TAU), root)
+	# 몸통 + 머리: 한 덩어리로 깎은 석상
+	var sculpt := _sculpt_statue(3.0, rr)
+	_mi(sculpt[0], stone, Vector3(0, 0.73, 0), b, root)
+	# 눈: 깊은 눈구멍 안쪽의 둥근 돌 (켜지면 빛남)
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color(0.1, 0.1, 0.11)
+	eye_mat.roughness = 0.4
+	eye_mat.emission_enabled = true
+	eye_mat.emission = Color(0.35, 0.65, 1.0) if blue else Color(1.0, 0.28, 0.16)
+	eye_mat.emission_energy_multiplier = 0.0
+	var eyes := []
+	var lights := []
+	for ep: Vector3 in sculpt[1]:
+		var e := SphereMesh.new()
+		e.radius = 0.065
+		e.height = 0.11
+		var pos := Vector3(0, 0.73, 0) + ep
+		eyes.append(_mi(e, eye_mat, pos, Basis().scaled(Vector3(1.3, 0.9, 0.7)), root))
+		var lt := OmniLight3D.new()
+		lt.light_color = eye_mat.emission
+		lt.light_energy = 0.0
+		lt.omni_range = 3.2
+		lt.position = pos + Vector3(0, 0, 0.3)
+		root.add_child(lt)
+		lights.append(lt)
+	return {"node": root, "eyes": eyes, "eye_mat": eye_mat, "lights": lights, "blue": blue}
+
+
+## 깎아 만든 석상 (발끝 받침 위 0 → 정수리 h). 앞은 +z.
+## 몸통은 어깨가 넓은 둥근 기둥, 머리는 길쭉한 얼굴. 앞쪽에 눈썹 · 움푹한 눈 · 긴 콧날 · 콧방울 · 입술 · 턱,
+## 옆엔 귀, 몸통엔 배 위에 모은 두 손과 팔 부조. 겉면은 비바람에 닳은 울퉁불퉁함.
+## 돌려줌: [메시, [왼눈 · 오른눈 자리], 가슴 문양 자리]
+func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
+	var seg := 56
+	var rows := 72
+	var ph := rr.randf() * 10.0
+	var pts := []
+	for j in rows + 1:
+		var y := float(j) / rows
+		var row := []
+		for i in seg + 1:
+			var th := PI + float(i) / seg * TAU      # 이음매는 등 뒤에
+			row.append(_statue_point(th, y, h, ph))
+		pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	for j in rows:
+		for i in seg:
+			var a: Vector3 = pts[j][i]
+			var b2: Vector3 = pts[j][i + 1]
+			var c: Vector3 = pts[j + 1][i]
+			var d: Vector3 = pts[j + 1][i + 1]
+			for v in [a, c, b2, b2, c, d]:
+				st.set_uv(Vector2(v.x + v.z, v.y) * 0.6)
+				st.add_vertex(v)
+	st.generate_normals()
+	st.generate_tangents()
+	# 눈 자리: 눈구멍 가운데 (겉면보다 살짝 안쪽)
+	var eyes := []
+	for ux: float in [-0.13, 0.13]:
+		var ye := 0.765
+		var rx := _statue_rx(ye)
+		var th := asin(clampf(ux / rx, -1.0, 1.0))
+		var sp := _statue_point(th, ye, h, ph)
+		eyes.append(sp + Vector3(0, 0, -0.015))
+	var chest := _statue_point(0.0, 0.34, h, ph) + Vector3(0, 0, 0.01)
+	return [st.commit(), eyes, chest]
+
+
+func _statue_rx(y: float) -> float:
+	var r := lerpf(0.6, 0.7, smoothstep(0.0, 0.42, y))             # 몸통 (어깨로 갈수록 넓게)
+	r = lerpf(r, 0.4, smoothstep(0.4, 0.53, y))                     # 어깨 → 목 → 머리
+	r += 0.02 * sin(y * 9.0)
+	if y > 0.93:
+		r *= sqrt(maxf(0.0, 1.0 - pow((y - 0.93) / 0.07, 2.0)))       # 정수리 (평평한 듯 둥글게 닫힘)
+	return r
+
+
+func _statue_point(th: float, y: float, h: float, ph: float) -> Vector3:
+	var rx := _statue_rx(y)
+	var rz := lerpf(0.42, 0.38, smoothstep(0.4, 0.53, y))
+	if y > 0.93:
+		rz *= sqrt(maxf(0.0, 1.0 - pow((y - 0.93) / 0.07, 2.0)))
+	var sx := sin(th)
+	var cz := cos(th)
+	var u := rx * sx                       # 얼굴에서 가로 자리 (m)
+	var wf := pow(maxf(cz, 0.0), 3.0)      # 앞쪽일수록 1
+	var ws := pow(absf(sx), 8.0) * float(cz > -0.3)
+	var g := func(v: float, c: float, w: float) -> float: return exp(-pow((v - c) / w, 2.0))
+	var d := 0.0
+	# 얼굴
+	d += 0.075 * g.call(y, 0.805, 0.022) * g.call(u, 0.0, 0.3) * wf                                  # 눈썹뼈
+	d -= 0.07 * g.call(y, 0.765, 0.026) * (g.call(u, -0.13, 0.065) + g.call(u, 0.13, 0.065)) * wf   # 눈구멍
+	d += 0.16 * g.call(u, 0.0, 0.048) * smoothstep(0.795, 0.66, y) * smoothstep(0.63, 0.665, y) * wf # 콧날 (아래로 갈수록 높게)
+	d += 0.05 * g.call(y, 0.655, 0.02) * g.call(u, 0.0, 0.095) * wf                                   # 콧방울
+	d += 0.035 * g.call(y, 0.618, 0.017) * g.call(u, 0.0, 0.14) * wf                                  # 윗입술
+	d -= 0.028 * g.call(y, 0.603, 0.006) * g.call(u, 0.0, 0.13) * wf                                  # 다문 입
+	d += 0.028 * g.call(y, 0.588, 0.014) * g.call(u, 0.0, 0.12) * wf                                  # 아랫입술
+	d += 0.055 * g.call(y, 0.555, 0.03) * g.call(u, 0.0, 0.17) * wf                                   # 턱
+	d -= 0.025 * g.call(y, 0.69, 0.04) * (g.call(absf(u), 0.25, 0.06)) * wf                           # 볼 그늘
+	d += 0.06 * g.call(y, 0.745, 0.06) * ws                                                            # 귀
+	# 몸통: 배 위에 모은 두 손 · 아래로 내린 팔
+	d += 0.05 * g.call(y, 0.2, 0.035) * g.call(u, 0.0, 0.32) * wf
+	d -= 0.02 * g.call(y, 0.2, 0.005) * g.call(u, 0.0, 0.3) * wf                                      # 손가락 사이 홈
+	d += 0.05 * g.call(absf(u), 0.52, 0.06) * smoothstep(0.06, 0.2, y) * smoothstep(0.44, 0.38, y) * float(cz > -0.2)
+	d += 0.03 * g.call(y, 0.48, 0.025) * wf                                                            # 쇄골 · 목 둘레
+	# 비바람에 닳은 겉면
+	d += (_noise2(sx * 1.7 + ph, y * 9.0 + cz * 1.7) - 0.5) * 0.04 + (_noise2(sx * 4.6 + ph + 3.0, y * 26.0 + cz * 4.6) - 0.5) * 0.016
+	var r := 1.0 + d / maxf(minf(rx, rz), 0.05)
+	return Vector3(rx * sx * r, y * h, rz * cz * r)
+
+
+## 석상 눈 켜기 · 끄기 (0 ~ 1)
+func statue_eyes(tile: int, on: float) -> void:
+	if not statues.has(tile):
+		return
+	var s: Dictionary = statues[tile]
+	(s["eye_mat"] as StandardMaterial3D).emission_energy_multiplier = on * 9.0
+	(s["eye_mat"] as StandardMaterial3D).albedo_color = Color(0.12, 0.12, 0.14).lerp(Color(1, 1, 1), on * 0.6)
+	for lt in s["lights"]:
+		(lt as OmniLight3D).light_energy = on * 2.2
+
+
 ## 바다 위 잔교 칸 받침: 칸보다 넓은 널판 단 + 네 귀퉁이 굵은 말뚝 (바닷속까지) + 가로 버팀목
 func _pier_platform(base: Vector3, b: Basis, size: float) -> void:
 	var plank := _wood(Color(0.52, 0.38, 0.24), Vector3(1, 0, 0), 0.15)
@@ -5486,7 +5680,7 @@ func nearest_of_kind(kind: String, p: Vector3) -> int:
 
 ## 포탈 이동할 때 반짝 터지는 효과
 ## 바닷물 소용돌이 포탈 (발밑에 열림). 돌려받은 노드는 close_whirlpool 로 닫음
-func open_whirlpool(at: Vector3, radius := 1.3) -> Node3D:
+func open_whirlpool(at: Vector3, radius := 1.3, tint: Array = []) -> Node3D:
 	var root := Node3D.new()
 	root.position = at + Vector3(0, 0.04, 0)
 	add_child(root)
@@ -5498,6 +5692,10 @@ func open_whirlpool(at: Vector3, radius := 1.3) -> Node3D:
 	m.shader = load("res://shaders/whirlpool.gdshader")
 	m.set_shader_parameter("open", 0.0)
 	m.set_shader_parameter("depth", 0.0)      # 판 그대로 (칸 · 다리 안으로 파고들면 가려짐). 깊이는 색으로
+	if tint.size() == 3:      # 석상 포탈: [깊은 색, 소용돌이 색, 빛 줄기 색]
+		m.set_shader_parameter("deep", tint[0])
+		m.set_shader_parameter("water", tint[1])
+		m.set_shader_parameter("foam", tint[2])
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
 	mi.material_override = m
