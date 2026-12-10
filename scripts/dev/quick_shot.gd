@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1312,6 +1312,10 @@ func _run() -> void:
 			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
 			for q in gr._pawns:
 				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		if "racemap" in _want:
+			await _race_map_shots(gr)
 			get_tree().quit(0)
 			return
 		if "bridgebanner" in _want:
@@ -2589,3 +2593,23 @@ func _bridge_banner_shot(gr: Node, wr: Node) -> void:
 		await get_tree().process_frame
 	await _settle()
 	await _shot("bridge_card")
+
+
+
+## 팜 쇼어 맵 전체: 화면 글씨를 끄고 위 · 남 · 북 · 동 · 서에서 (길이 모두 보이게)
+func _race_map_shots(gr: Node) -> void:
+	for cl in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		(cl as CanvasLayer).visible = false
+	for cam in [["map_top", Vector3(0, 84, 22), Vector3(0, 0, 4)],
+			["map_top_west", Vector3(-24, 50, 16), Vector3(-22, 0, 2)],
+			["map_top_east", Vector3(26, 50, 18), Vector3(26, 0, 4)],
+			["map_south", Vector3(6, 48, 74), Vector3(2, 3, 0)],
+			["map_north", Vector3(0, 48, -70), Vector3(2, 3, -1)],
+			["map_east", Vector3(98, 50, 10), Vector3(6, 2, 2)],
+			["map_west", Vector3(-100, 50, 10), Vector3(-2, 2, 2)]]:
+		gr._cinematic(cam[1], cam[2], 1.0, 0.01)
+		for f in 4:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		await _settle()
+		await _shot(String(cam[0]))
