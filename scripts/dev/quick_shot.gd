@@ -1242,7 +1242,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1282,6 +1282,10 @@ func _run() -> void:
 			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
 			for q in gr._pawns:
 				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		if "bridgebanner" in _want:
+			await _bridge_banner_shot(gr, wr)
 			get_tree().quit(0)
 			return
 		if "whirltest" in _want:
@@ -2530,3 +2534,32 @@ func _whirltest(gr: Node, wr: Node) -> void:
 		k += 1
 	Engine.time_scale = 1.0
 	print("WHIRL end tile=", p["tile"], " trail_len=", (p["trail"] as Array).size(), " togo=", gr.to_goal(p))
+
+
+## 흔들다리 판정 안내 문구 사진 (한국어): 관문 칸에 말을 세우고 판정 때와 같은 카메라 · 문구 · 주사위
+func _bridge_banner_shot(gr: Node, wr: Node) -> void:
+	TranslationServer.set_locale("ko")
+	var gate := -1
+	for i in wr.spaces.size():
+		if String(wr.spaces[i]["kind"]) == "gate_cliff":
+			gate = i
+	var p: Dictionary = gr._pawns[0]
+	var node: Node3D = p["node"]
+	p["tile"] = gate
+	node.position = gr._spot_on(gate, p)
+	var cdir: Vector3 = gr._closeup_dir(p)
+	var cside := Vector3(cdir.z, 0, -cdir.x)
+	gr._follow = null
+	gr._cinematic(node.position + cdir * 6.2 + cside * 2.0 + Vector3(0, 3.0, 0), node.position + Vector3(0, 1.9, 0), 1.0, 0.01)
+	for f in 6:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	gr._banner(tr("Roll 5 or more to pass"), "", 60.0)
+	for f in 3:
+		await get_tree().process_frame
+	await _settle()
+	await _shot("bridge_banner")
+	gr._dice.show_at(node.position + Vector3(0, gr.DICE_H, 0))
+	for f in 3:
+		await get_tree().process_frame
+	await _shot("bridge_banner_dice")
