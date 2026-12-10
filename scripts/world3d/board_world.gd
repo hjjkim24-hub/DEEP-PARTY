@@ -1111,7 +1111,12 @@ func _tile_top_mat(kind: String, on_ship_: bool = false) -> ShaderMaterial:
 		_mats[key] = m
 		return m
 	m.shader = TileShader
-	m.set_shader_parameter("tile_color", TILE_COLORS[kind])
+	var tc: Color = TILE_COLORS[kind]
+	var sat := float(cfg.get("tile_saturation", 1.0))      # 맵마다 칸 색을 차분하게 (1 = 그대로)
+	if sat < 1.0:
+		var gray := tc.get_luminance()
+		tc = Color(gray, gray, gray).lerp(tc, sat)
+	m.set_shader_parameter("tile_color", tc)
 	m.set_shader_parameter("ink_color", INK_COLORS[kind])
 	m.set_shader_parameter("icon_tex", _mip_tex(ICONS[kind]))
 	m.set_shader_parameter("border_tex", _mip_tex(BORDER_TEX))

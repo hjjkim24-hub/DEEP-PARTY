@@ -103,6 +103,7 @@ static func _palm_shore() -> Dictionary:
 		"kelp_edge": 0,
 		"seagrass": 0,
 		"tidy": true,
+		"tile_saturation": 0.55,     # 칸 색은 차분하게 (돌판에 바랜 안료 느낌)
 		"scatter": {"shell": 34, "pebble": 22, "star": 12},
 		"rocks": 5,
 		"rock_moss": 0.0,
