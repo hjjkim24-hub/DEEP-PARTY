@@ -631,6 +631,7 @@ const KO := {
 	"HANGING BRIDGE": "흔들다리",
 	"Roll an even number to cross": "짝수가 나와야 건너요",
 	"Roll 5 or more to pass": "5 이상이 나오면 통과합니다",
+	"Roll the die once more: 5 or more to pass. No extra moves.": "주사위를 한 번 더 굴려 5 이상이 나오면 통과합니다.\n추가로 이동하진 않습니다.",
 	"GATE": "관문",
 	"Judge die before crossing": "건너기 전 판정 주사위",
 	"5 or 6 to pass": "5 · 6 통과",
