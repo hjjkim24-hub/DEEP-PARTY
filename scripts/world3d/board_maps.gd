@@ -41,12 +41,10 @@ static func _palm_shore() -> Dictionary:
 			{"c": Vector2(-34, 12), "r": Vector2(22, 14), "rot": -0.3},
 			{"c": Vector2(-54, 6), "r": Vector2(8, 6), "rot": 0.5},
 		],
-		# 남쪽 들판과 산 사이를 파고든 작은 만 (잔교가 만 어귀를 곧게 건너고, 모래길은 만 안쪽 둘레를 돎)
+		# 남쪽 들판과 산 사이를 파고든 작은 만 (모래길이 만 안쪽 둘레를 돎)
 		"bays": [{"c": Vector2(-9, 32), "r": Vector2(14, 9.5), "rot": 0.12}],
 		"routes": [
 			{"pts": [Vector3(-50, 0, 8), Vector3(-43, 0, 14), Vector3(-36, 0, 10), Vector3(-30, 0, 15), Vector3(-26, 0, 19.3)]},
-			{"pts": [Vector3(-26, 0, 19.3), Vector3(-22, 0.9, 27.8), Vector3(-10, 0.9, 30.6), Vector3(0, 0.9, 30.2), Vector3(5, 0.9, 28.6), Vector3(5.5, 0, 24.8)], "pier": true},
-			{"pts": [Vector3(5.5, 0, 24.8), Vector3(12, 0, 22.2)], "spacing": 99.0},
 			{"pts": [Vector3(-26, 0, 19.3), Vector3(-19.5, 0, 17.2), Vector3(-13, 0, 19.4), Vector3(-7, 0, 18.6), Vector3(-1, 0, 20.6), Vector3(5, 0, 21.4), Vector3(12, 0, 22.2)]},
 			{"pts": [Vector3(12, 0, 22.2), Vector3(21, 0, 20.6), Vector3(30, 0, 17.2), Vector3(37.7, 0, 13.3), Vector3(43.1, 0, 8.2), Vector3(47.63, 0, 0.91)]},
 			{"pts": [Vector3(47.63, 0, 0.91), Vector3(37.06, 5, 1.58)], "spacing": 99.0},
@@ -64,8 +62,9 @@ static func _palm_shore() -> Dictionary:
 			{"pts": [Vector3(6.33, 15, 2.09), Vector3(13.24, 20, -0.83)], "spacing": 99.0},
 			{"pts": [Vector3(13.24, 20, -0.83), Vector3(16.92, 20, -2.39)], "spacing": 99.0, "end": "goal"},
 		],
-		# 칸 효과는 새로 짜기 전까지 비워 둠: 빈칸 + 갈림길 + 흔들다리 판정 칸만
-		"fill": ["plain"],
+		# 칸 효과는 새로 짜는 중: 빈칸 사이사이에 미니게임 발판 (간격을 들쭉날쭉하게 → 4~6 칸에 하나쯤)
+		"fill": ["plain", "plain", "minigame", "plain", "plain", "plain", "plain", "minigame", "plain", "plain", "plain",
+			"minigame", "plain", "plain", "plain", "plain", "plain", "minigame", "plain", "plain", "plain", "minigame"],
 		"extra_shops": 0,
 		"specials": [
 			{"at": Vector2(3.74, 7.53), "kind": "gate_cliff"},     # 흔들다리 앞 (건너기 직전 판정 주사위 · 안내창)
