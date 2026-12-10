@@ -1048,6 +1048,36 @@ func _run() -> void:
 		print("FX done")
 		get_tree().quit(0)
 		return
+	# teambag: 2:2 팀전에서 아이템 가방 창을 연 화면 (한국어)
+	if "teambag" in _want:
+		TranslationServer.set_locale("ko")
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.TEAM_2V2
+		GameState.selected_board = "sunken_island"
+		GameState.players[0]["team"] = "A"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2, "team": "B"}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5, "team": "A"}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 8, "team": "B"}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gb: Node = null
+		while gb == null or not ("hold_loop" in gb):
+			await get_tree().process_frame
+			gb = get_tree().current_scene
+		gb.hold_loop = true
+		while not gb._intro_done:
+			await get_tree().process_frame
+		var meb: Dictionary = gb._my_pawn()
+		meb["items"] = ["dice", "net", "golden_dice"]
+		gb._refresh_chip(meb)
+		await get_tree().create_timer(1.0).timeout
+		gb._open_bag(meb)
+		for f in 4:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.5).timeout
+		await _settle()
+		await _shot("team_bag")
+		get_tree().quit(0)
+		return
 	# teamhelp: 2:2 팀원 돕기 · 아군 덫
 	if "teamhelp" in _want:
 		GameState.debug_autoplay = true
