@@ -23,6 +23,13 @@ def coast(P, x, z):
         d = smin(d, sd, 6.0) if d < 1e8 else sd
     return d
 
+def coast_b(P, x, z):
+    d = coast(P, x, z)
+    for b in P.get("bays", []):
+        pd = ell_pd(x, z, b)
+        d = max(d, -(pd - 1.0) * min(b["r"]))
+    return d
+
 def level(P, x, z):
     h = 0.0
     for t in P["plateaus"]:
@@ -57,7 +64,7 @@ def main(path, outpng):
     for j in range(0, H, 2):
         for i in range(0, W, 2):
             x, z = i / S - 62, j / S - 46
-            d = coast(P, x, z)
+            d = coast_b(P, x, z)
             if d > 0:
                 c = (30, 80, 140)
             elif d > -4.5:
@@ -92,17 +99,17 @@ def main(path, outpng):
             x, y, z = p[0], p[1], p[2]
             ok = True
             if r.get("pier"):
-                ok = coast(P, x, z) > 1.5
+                ok = coast_b(P, x, z) > 1.5
             else:
                 for ox, oz in ((0, 0), (1.6, 0), (-1.6, 0), (0, 1.6), (0, -1.6)):
                     lv = level(P, x + ox, z + oz)
-                    if abs(lv - y) > 0.1 or coast(P, x + ox, z + oz) > -1.2:
+                    if abs(lv - y) > 0.1 or coast_b(P, x + ox, z + oz) > -1.2:
                         ok = False
             cx, cz = to_px(x, z)
             col = (255, 255, 255) if ok else (255, 0, 0)
             if not ok:
                 bad += 1
-                print("BAD route", ri, "pt", (round(x, 1), y, round(z, 1)), "level", level(P, x, z), "coast", round(coast(P, x, z), 1))
+                print("BAD route", ri, "pt", (round(x, 1), y, round(z, 1)), "level", level(P, x, z), "coast", round(coast_b(P, x, z), 1))
             dr.rectangle([cx - 12, cz - 12, cx + 12, cz + 12], outline=col, width=2)
         dr.text(to_px(pts[0][0], pts[0][2]), str(ri), fill=(255, 255, 0))
     for ri, r in enumerate(P["routes"]):
