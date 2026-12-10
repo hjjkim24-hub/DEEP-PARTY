@@ -197,7 +197,10 @@ var chasms: Array = []
 var blobs: Array = []            ## 물 위 섬 모양: 겹친 타원 덩어리들 {c, r, rot} (없으면 둥근 네모)
 var rivers: Array = []           ## 개울: {pts (Vector2 배열), w, mouth (바다 쪽 끝에서 넓어지는 정도)}
 var bays: Array = []
-var statues := {}                ## 석상 칸 번호 → {node, eyes (눈 MeshInstance 둘), eye_mat, lights, color}             ## 물 위 섬 해안을 파고든 만 (타원) {c, r, rot}
+var statues := {}                ## 석상 칸 번호 → {node, eyes (눈 MeshInstance 둘), eye_mat, lights, color}
+const STATUE_GAP := 4.3          ## 칸 가운데에서 석상까지
+const STATUE_H := 4.3            ## 석상 키 (받침 빼고)
+const STATUE_W := 1.55           ## 석상 굵기 배율 (어깨 너비 ≈ 2.1 m)             ## 물 위 섬 해안을 파고든 만 (타원) {c, r, rot}
 var volcanoes: Array = []
 var arches: Array = []
 var zoom_max := 4.5           ## 카메라가 가장 멀리 (보드 전체)
@@ -4199,12 +4202,14 @@ func _waterfall_mist(at: Vector3, w: float) -> void:
 
 ## 석상 칸 옆 돌 석상: 칸을 바라보고 섬. 받침 · 몸통 · 긴 얼굴(눈썹 · 코 · 입) · 눈 (평소엔 꺼진 돌 눈, 켜지면 빛남)
 func _statues() -> void:
+	# 석상 칸마다 길 옆 두 자리 (왼 · 오른). 석상들은 모두 같은 쪽에 나란히 서도록 두 쪽 점수를 합쳐 고름
+	var cands := {}
+	var score := {1.0: 0.0, -1.0: 0.0}
 	for i in spaces.size():
 		var kind := String(spaces[i]["kind"])
 		if kind != "statue_blue" and kind != "statue_red":
 			continue
 		var base: Vector3 = spaces[i]["base"]
-		# 길 방향 → 옆 두 자리 중 다른 칸에서 더 먼 쪽에 세움
 		var dir := Vector3.ZERO
 		for j in spaces[i]["links"]:
 			var o: Vector3 = spaces[j]["base"]
@@ -4212,26 +4217,29 @@ func _statues() -> void:
 			dir += d if spaces[i].get("next", []).has(j) else -d
 		dir = dir.normalized() if dir.length() > 0.1 else Vector3(1, 0, 0)
 		var side := Vector3(dir.z, 0, -dir.x)
-		var best := Vector3.ZERO
-		var best_d := -1.0
+		cands[i] = {}
 		for sg: float in [1.0, -1.0]:
-			var q := base + side * sg * 3.3
+			var q := base + side * sg * STATUE_GAP
 			var md := INF
 			for k in spaces.size():
 				if k == i:
 					continue
 				var b: Vector3 = spaces[k]["base"]
 				md = minf(md, Vector2(q.x - b.x, q.z - b.z).length())
-			if coast_dist(q.x, q.z) > -1.0:
+			if coast_dist(q.x, q.z) > -2.0:
 				md -= 10.0
-			if md > best_d:
-				best_d = md
-				best = q
-		var gy := ground_height(best.x, best.z)
-		var at := Vector3(best.x, gy, best.z)
+			var slope := absf(ground_height(q.x + 1.2, q.z) - ground_height(q.x - 1.2, q.z)) + absf(ground_height(q.x, q.z + 1.2) - ground_height(q.x, q.z - 1.2))
+			md -= slope * 3.0
+			score[sg] += minf(md, 6.0)
+			cands[i][sg] = q
+	var pick := 1.0 if score[1.0] >= score[-1.0] else -1.0
+	for i in cands.keys():
+		var q: Vector3 = cands[i][pick]
+		var base: Vector3 = spaces[i]["base"]
+		var at := Vector3(q.x, ground_height(q.x, q.z), q.z)
 		var face := atan2(base.x - at.x, base.z - at.z)     # 칸 쪽을 봄
-		statues[i] = _statue_model(at, face, kind == "statue_blue")
-		_block(Vector2(at.x, at.z), 1.4)
+		statues[i] = _statue_model(at, face, String(spaces[i]["kind"]) == "statue_blue")
+		_block(Vector2(at.x, at.z), 1.9)
 
 
 func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
@@ -4247,9 +4255,10 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 	var paint := _smat(paint_c, "stone", 0.0, 0.25)
 	var b := Basis()
 	# 받침: 깨지고 이가 빠진 큰 돌판 두 장 (살짝 비뚤게) + 둘레 잔돌
-	_mi(_rbox(Vector3(2.1, 0.4, 1.8), 0.12), stone2, Vector3(0.03, 0.18, -0.02), Basis(Vector3.UP, 0.05), root)
-	_mi(_rbox(Vector3(1.75, 0.36, 1.5), 0.1), stone, Vector3(-0.02, 0.55, 0.0), Basis(Vector3.UP, -0.04), root)
-	_mi(_rbox(Vector3(1.77, 0.07, 1.52), 0.03), paint, Vector3(-0.02, 0.6, 0.0), Basis(Vector3.UP, -0.04), root)
+	_mi(_rbox(Vector3(3.3, 0.35, 3.0), 0.12), stone2, Vector3(0.03, 0.15, -0.02), Basis(Vector3.UP, 0.04), root)
+	_mi(_rbox(Vector3(2.85, 0.32, 2.55), 0.1), stone2, Vector3(-0.02, 0.48, 0.02), Basis(Vector3.UP, -0.03), root)
+	_mi(_rbox(Vector3(2.5, 0.42, 2.2), 0.1), stone, Vector3(0.0, 0.84, 0.0), Basis(Vector3.UP, 0.02), root)
+	_mi(_rbox(Vector3(2.52, 0.08, 2.22), 0.03), paint, Vector3(0.0, 0.9, 0.0), Basis(Vector3.UP, 0.02), root)
 	var rr := RandomNumberGenerator.new()
 	rr.seed = int(at.x * 13.0 + at.z * 7.0)
 	for k in 6:
@@ -4259,10 +4268,10 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 		rk.height = rk.radius * rr.randf_range(1.0, 1.4)
 		rk.radial_segments = 7
 		rk.rings = 4
-		_mi(rk, stone2, Vector3(cos(a2) * 1.25, 0.05, sin(a2) * 1.1), Basis(Vector3(rr.randf(), 1, rr.randf()).normalized(), rr.randf() * TAU), root)
+		_mi(rk, stone2, Vector3(cos(a2) * 1.85, 0.05, sin(a2) * 1.65), Basis(Vector3(rr.randf(), 1, rr.randf()).normalized(), rr.randf() * TAU), root)
 	# 몸통 + 머리: 한 덩어리로 깎은 석상
-	var sculpt := _sculpt_statue(3.0, rr)
-	_mi(sculpt[0], stone, Vector3(0, 0.73, 0), b, root)
+	var sculpt := _sculpt_statue(STATUE_H, rr)
+	_mi(sculpt[0], stone, Vector3(0, 1.03, 0), b, root)
 	# 눈: 깊은 눈구멍 안쪽의 둥근 돌 (켜지면 빛남)
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.albedo_color = Color(0.1, 0.1, 0.11)
@@ -4274,14 +4283,14 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 	var lights := []
 	for ep: Vector3 in sculpt[1]:
 		var e := SphereMesh.new()
-		e.radius = 0.065
-		e.height = 0.11
-		var pos := Vector3(0, 0.73, 0) + ep
+		e.radius = 0.1
+		e.height = 0.17
+		var pos := Vector3(0, 1.03, 0) + ep
 		eyes.append(_mi(e, eye_mat, pos, Basis().scaled(Vector3(1.3, 0.9, 0.7)), root))
 		var lt := OmniLight3D.new()
 		lt.light_color = eye_mat.emission
 		lt.light_energy = 0.0
-		lt.omni_range = 3.2
+		lt.omni_range = 4.5
 		lt.position = pos + Vector3(0, 0, 0.3)
 		root.add_child(lt)
 		lights.append(lt)
@@ -4320,7 +4329,7 @@ func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
 	st.generate_tangents()
 	# 눈 자리: 눈구멍 가운데 (겉면보다 살짝 안쪽)
 	var eyes := []
-	for ux: float in [-0.135, 0.135]:
+	for ux: float in [-0.135 * STATUE_W, 0.135 * STATUE_W]:
 		var ye := 0.765
 		var best := Vector3.ZERO
 		var bd := INF
@@ -4389,7 +4398,7 @@ func _statue_point(th: float, y: float, h: float, ph: float) -> Vector3:
 	var n := (_noise2(qx * 3.0 + ph, y * 12.0 + qz * 3.0) - 0.5) * 0.024 + (_noise2(qx * 9.0 + ph + 3.0, y * 34.0 + qz * 9.0) - 0.5) * 0.01
 	x += signf(x) * (dx + n * absf(qx))
 	z += dz + n * qz
-	return Vector3(x, y * h, z)
+	return Vector3(x * STATUE_W, y * h, z * STATUE_W)
 
 
 ## 석상 눈 켜기 · 끄기 (0 ~ 1)

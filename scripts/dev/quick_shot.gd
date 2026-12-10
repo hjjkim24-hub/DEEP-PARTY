@@ -2654,7 +2654,7 @@ func _statue_test(gr: Node, wr: Node) -> void:
 	# 석상 가까이
 	var sp := sn.position
 	var fwd := Vector3(sin(sn.rotation.y), 0, cos(sn.rotation.y))
-	gr._cinematic(sp + fwd * 4.2 + Vector3(1.6, 2.6, 0), sp + Vector3(0, 2.4, 0), 1.0, 0.01)
+	gr._cinematic(sp + fwd * 6.0 + Vector3(1.6, 3.4, 0), sp + Vector3(0, 3.2, 0), 1.0, 0.01)
 	for f in 6:
 		await get_tree().process_frame
 	await get_tree().create_timer(1.0).timeout
@@ -2667,13 +2667,13 @@ func _statue_test(gr: Node, wr: Node) -> void:
 			other = int(i)
 	var sp2: Vector3 = (wr.statues[other]["node"] as Node3D).position
 	var midp := (sp + sp2) * 0.5
-	gr._cinematic(midp + fwd * 9.0 + Vector3(0, 3.4, 0), midp + Vector3(0, 1.8, 0), 1.0, 0.01)
+	gr._cinematic(midp + fwd * 12.0 + Vector3(0, 4.0, 0), midp + Vector3(0, 2.4, 0), 1.0, 0.01)
 	for f in 6:
 		await get_tree().process_frame
 	await _settle()
 	await _shot("statue_pair")
 	var fwd2 := Vector3(sin((wr.statues[other]["node"] as Node3D).rotation.y), 0, cos((wr.statues[other]["node"] as Node3D).rotation.y))
-	gr._cinematic(sp2 + fwd2 * 4.2 + Vector3(-1.6, 2.6, 0), sp2 + Vector3(0, 2.4, 0), 1.0, 0.01)
+	gr._cinematic(sp2 + fwd2 * 6.0 + Vector3(-1.6, 3.4, 0), sp2 + Vector3(0, 3.2, 0), 1.0, 0.01)
 	for f in 6:
 		await get_tree().process_frame
 	await _settle()
