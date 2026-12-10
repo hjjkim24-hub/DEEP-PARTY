@@ -198,9 +198,9 @@ var blobs: Array = []            ## 물 위 섬 모양: 겹친 타원 덩어리�
 var rivers: Array = []           ## 개울: {pts (Vector2 배열), w, mouth (바다 쪽 끝에서 넓어지는 정도)}
 var bays: Array = []
 var statues := {}                ## 석상 칸 번호 → {node, eyes (눈 MeshInstance 둘), eye_mat, lights, color}
-const STATUE_GAP := 4.3          ## 칸 가운데에서 석상까지
-const STATUE_H := 4.3            ## 석상 키 (받침 빼고)
-const STATUE_W := 1.55           ## 석상 굵기 배율 (어깨 너비 ≈ 2.1 m)             ## 물 위 섬 해안을 파고든 만 (타원) {c, r, rot}
+const STATUE_GAP := 4.7          ## 칸 가운데에서 석상까지
+const STATUE_H := 4.8            ## 석상 키 (받침 빼고)
+const STATUE_W := 1.7            ## 석상 굵기 배율 (어깨 너비 ≈ 2.3 m)             ## 물 위 섬 해안을 파고든 만 (타원) {c, r, rot}
 var volcanoes: Array = []
 var arches: Array = []
 var zoom_max := 4.5           ## 카메라가 가장 멀리 (보드 전체)
@@ -4255,10 +4255,10 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 	var paint := _smat(paint_c, "stone", 0.0, 0.25)
 	var b := Basis()
 	# 받침: 깨지고 이가 빠진 큰 돌판 두 장 (살짝 비뚤게) + 둘레 잔돌
-	_mi(_rbox(Vector3(3.3, 0.35, 3.0), 0.12), stone2, Vector3(0.03, 0.15, -0.02), Basis(Vector3.UP, 0.04), root)
-	_mi(_rbox(Vector3(2.85, 0.32, 2.55), 0.1), stone2, Vector3(-0.02, 0.48, 0.02), Basis(Vector3.UP, -0.03), root)
-	_mi(_rbox(Vector3(2.5, 0.42, 2.2), 0.1), stone, Vector3(0.0, 0.84, 0.0), Basis(Vector3.UP, 0.02), root)
-	_mi(_rbox(Vector3(2.52, 0.08, 2.22), 0.03), paint, Vector3(0.0, 0.9, 0.0), Basis(Vector3.UP, 0.02), root)
+	_mi(_rbox(Vector3(3.6, 0.35, 3.3), 0.1), stone2, Vector3(0.03, 0.15, -0.02), Basis(Vector3.UP, 0.04), root)
+	_mi(_rbox(Vector3(3.1, 0.32, 2.8), 0.08), stone2, Vector3(-0.02, 0.48, 0.02), Basis(Vector3.UP, -0.03), root)
+	_mi(_rbox(Vector3(2.75, 0.42, 2.4), 0.06), stone, Vector3(0.0, 0.84, 0.0), Basis(Vector3.UP, 0.02), root)
+	_mi(_rbox(Vector3(2.77, 0.08, 2.42), 0.02), paint, Vector3(0.0, 0.9, 0.0), Basis(Vector3.UP, 0.02), root)
 	var rr := RandomNumberGenerator.new()
 	rr.seed = int(at.x * 13.0 + at.z * 7.0)
 	for k in 6:
@@ -4302,16 +4302,33 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 ## 옆엔 귀, 몸통엔 배 위에 모은 두 손과 팔 부조. 겉면은 비바람에 닳은 울퉁불퉁함.
 ## 돌려줌: [메시, [왼눈 · 오른눈 자리], 가슴 문양 자리]
 func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
-	var seg := 64
-	var rows := 110
+	var seg := 128
+	var rows := 150
 	var ph := rr.randf() * 10.0
+	# 네모난 단면은 각도로 나누면 점이 모서리에만 몰림 → 둘레 길이를 따라 고르게 나눈 각도 표를 먼저 만듦
+	var dense := 4000
+	var acc := [0.0]
+	var prev := Vector2.ZERO
+	for k in dense + 1:
+		var thk := PI + float(k) / dense * TAU
+		var q := Vector2(signf(sin(thk)) * pow(absf(sin(thk)), 0.2), 0.62 * signf(cos(thk)) * pow(absf(cos(thk)), 0.2))
+		if k > 0:
+			acc.append(float(acc[k - 1]) + q.distance_to(prev))
+		prev = q
+	var total: float = acc[dense]
+	var ths := []
+	var kk := 0
+	for i in seg + 1:
+		var target := total * float(i) / seg
+		while kk < dense and float(acc[kk + 1]) < target:
+			kk += 1
+		ths.append(PI + float(kk) / dense * TAU)
 	var pts := []
 	for j in rows + 1:
 		var y := float(j) / rows
 		var row := []
 		for i in seg + 1:
-			var th := PI + float(i) / seg * TAU      # 이음매는 등 뒤에
-			row.append(_statue_point(th, y, h, ph))
+			row.append(_statue_point(ths[i], y, h, ph))      # 이음매는 등 뒤에
 		pts.append(row)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -4331,22 +4348,23 @@ func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
 	var eyes := []
 	for ux: float in [-0.135 * STATUE_W, 0.135 * STATUE_W]:
 		var ye := 0.765
-		var best := Vector3.ZERO
-		var bd := INF
-		for k in 121:
-			var th := -0.9 + k * 0.015
-			var sp := _statue_point(th, ye, h, ph)
-			if absf(sp.x - ux) < bd:
-				bd = absf(sp.x - ux)
-				best = sp
-		eyes.append(best + Vector3(0, 0, 0.01))
+		var lo := 0.0
+		var hi := PI * 0.5
+		for it in 40:
+			var mid := (lo + hi) * 0.5
+			if _statue_point(mid, ye, h, ph).x < absf(ux):
+				lo = mid
+			else:
+				hi = mid
+		var sp := _statue_point(lo * signf(ux), ye, h, ph)
+		eyes.append(sp + Vector3(0, 0, 0.02))
 	var chest := _statue_point(0.0, 0.34, h, ph) + Vector3(0, 0, 0.01)
 	return [st.commit(), eyes, chest]
 
 
 func _statue_rx(y: float) -> float:
 	var r := lerpf(0.6, 0.68, smoothstep(0.0, 0.42, y))             # 몸통 (어깨로 갈수록 넓게)
-	r = lerpf(r, 0.4, smoothstep(0.42, 0.5, y))                     # 어깨 → 목 → 머리 (짧게 꺾임)
+	r = lerpf(r, 0.4, smoothstep(0.445, 0.47, y))                   # 어깨에서 머리로 턱 꺾임 (각진 어깨 선반)
 	return r
 
 
@@ -4359,13 +4377,13 @@ func _sbox(v: float, a: float, b: float, s: float) -> float:
 ## 얼굴은 정으로 쪼아 낸 듯 각진 굴곡: 선반처럼 튀어나온 눈썹 · 네모난 눈구멍 · 삼각 쐐기 콧날 · 각진 입술 · 네모 턱 · 판자 같은 귀
 func _statue_point(th: float, y: float, h: float, ph: float) -> Vector3:
 	var rx := _statue_rx(y)
-	var rz := lerpf(0.42, 0.37, smoothstep(0.42, 0.5, y))
+	var rz := lerpf(0.42, 0.37, smoothstep(0.445, 0.47, y))
 	var top := 1.0
-	if y > 0.965:
-		top = 1.0 - smoothstep(0.965, 1.0, y) * 0.35                  # 정수리: 평평한 윗면 가장자리만 살짝 깎임
+	if y > 0.985:
+		top = 1.0 - smoothstep(0.985, 1.0, y) * 0.12                  # 정수리: 평평한 윗면, 모서리만 아주 살짝
 	var sx := sin(th)
 	var cz := cos(th)
-	var pe := 2.0 / 5.0                                              # 초타원 (5 제곱) → 네모에 가까운 단면
+	var pe := 2.0 / 10.0                                             # 초타원 (10 제곱) → 거의 네모난 단면, 모서리만 살짝 닳음
 	var qx := signf(sx) * pow(absf(sx), pe)
 	var qz := signf(cz) * pow(absf(cz), pe)
 	var x := rx * qx * top
@@ -4395,7 +4413,7 @@ func _statue_point(th: float, y: float, h: float, ph: float) -> Vector3:
 		dz += 0.025 * _sbox(y, 0.43, 0.47, 0.006) * front                                                # 목 둘레 띠
 	dz *= front
 	# 정으로 쪼아 낸 자국 · 닳은 모서리 (각을 해치지 않게 잘게)
-	var n := (_noise2(qx * 3.0 + ph, y * 12.0 + qz * 3.0) - 0.5) * 0.024 + (_noise2(qx * 9.0 + ph + 3.0, y * 34.0 + qz * 9.0) - 0.5) * 0.01
+	var n := (_noise2(qx * 3.0 + ph, y * 12.0 + qz * 3.0) - 0.5) * 0.012 + (_noise2(qx * 9.0 + ph + 3.0, y * 34.0 + qz * 9.0) - 0.5) * 0.008
 	x += signf(x) * (dx + n * absf(qx))
 	z += dz + n * qz
 	return Vector3(x * STATUE_W, y * h, z * STATUE_W)

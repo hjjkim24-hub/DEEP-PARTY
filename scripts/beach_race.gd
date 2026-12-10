@@ -740,13 +740,13 @@ func _statue(p: Dictionary, n: int) -> void:
 	if not st.is_empty():
 		# 석상 얼굴을 앞에서 비스듬히: 말 너머 · 석상 맞은편에서 옆으로 비켜 서서 석상과 말을 함께 담음
 		var sn: Node3D = st["node"]
-		var sp := sn.position + Vector3(0, 3.6, 0)
+		var sp := sn.position + Vector3(0, 3.9, 0)
 		var mid := (sp + foot) * 0.5
 		var ax := Vector3(foot.x - sp.x, 0, foot.z - sp.z).normalized()
 		var side := Vector3(ax.z, 0, -ax.x)
 		if side.dot(_camera.global_position - mid) < 0.0:
 			side = -side
-		_cinematic(foot + ax * 6.2 + side * 4.2 + Vector3(0, 2.8, 0), mid + Vector3(0, -0.2, 0), 1.0, 0.8)
+		_cinematic(foot + ax * 6.8 + side * 4.6 + Vector3(0, 3.0, 0), mid + Vector3(0, -0.2, 0), 1.0, 0.8)
 	else:
 		await _closeup(p, 0.6, 1.4)
 	await get_tree().create_timer(0.85, false).timeout
