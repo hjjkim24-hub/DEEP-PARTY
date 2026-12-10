@@ -2660,11 +2660,26 @@ func _statue_test(gr: Node, wr: Node) -> void:
 	await get_tree().create_timer(1.0).timeout
 	await _settle()
 	await _shot("statue_close")
-	gr._cinematic(sp + fwd * 7.0 + Vector3(-4, 3.5, 0), sp + Vector3(1.5, 1.6, 0), 1.0, 0.01)
+	# 두 석상을 함께 (석상 사이 가운데를 앞에서)
+	var other := -1
+	for i in wr.statues.keys():
+		if int(i) != tile:
+			other = int(i)
+	var sp2: Vector3 = (wr.statues[other]["node"] as Node3D).position
+	var midp := (sp + sp2) * 0.5
+	gr._cinematic(midp + fwd * 9.0 + Vector3(0, 3.4, 0), midp + Vector3(0, 1.8, 0), 1.0, 0.01)
 	for f in 6:
 		await get_tree().process_frame
 	await _settle()
 	await _shot("statue_pair")
+	var fwd2 := Vector3(sin((wr.statues[other]["node"] as Node3D).rotation.y), 0, cos((wr.statues[other]["node"] as Node3D).rotation.y))
+	gr._cinematic(sp2 + fwd2 * 4.2 + Vector3(-1.6, 2.6, 0), sp2 + Vector3(0, 2.4, 0), 1.0, 0.01)
+	for f in 6:
+		await get_tree().process_frame
+	await _settle()
+	await _shot("statue_close_other")
+	if "statueonly" in _want:
+		return
 	var done := [false]
 	Engine.time_scale = 0.05 if DisplayServer.get_name() != "headless" else 1.0
 	var run := func() -> void:

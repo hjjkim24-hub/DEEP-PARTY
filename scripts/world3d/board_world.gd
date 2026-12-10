@@ -4240,7 +4240,7 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 	root.rotation.y = face
 	add_child(root)
 	# 파란 석상: 푸른 기 도는 현무암 · 청금석 안료 / 빨간 석상: 붉은 사암 · 진사 안료
-	var stone_c := Color(0.42, 0.45, 0.5) if blue else Color(0.58, 0.4, 0.32)
+	var stone_c := Color(0.42, 0.45, 0.5) if blue else Color(0.64, 0.36, 0.27)
 	var paint_c := Color(0.12, 0.26, 0.58) if blue else Color(0.6, 0.14, 0.08)
 	var stone := _smat(stone_c, "stone", 0.0, 0.55)
 	var stone2 := _smat(stone_c.darkened(0.15), "stone", 0.0, 0.85)
@@ -4293,8 +4293,8 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 ## 옆엔 귀, 몸통엔 배 위에 모은 두 손과 팔 부조. 겉면은 비바람에 닳은 울퉁불퉁함.
 ## 돌려줌: [메시, [왼눈 · 오른눈 자리], 가슴 문양 자리]
 func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
-	var seg := 56
-	var rows := 72
+	var seg := 64
+	var rows := 110
 	var ph := rr.randf() * 10.0
 	var pts := []
 	for j in rows + 1:
@@ -4320,57 +4320,76 @@ func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
 	st.generate_tangents()
 	# 눈 자리: 눈구멍 가운데 (겉면보다 살짝 안쪽)
 	var eyes := []
-	for ux: float in [-0.13, 0.13]:
+	for ux: float in [-0.135, 0.135]:
 		var ye := 0.765
-		var rx := _statue_rx(ye)
-		var th := asin(clampf(ux / rx, -1.0, 1.0))
-		var sp := _statue_point(th, ye, h, ph)
-		eyes.append(sp + Vector3(0, 0, -0.015))
+		var best := Vector3.ZERO
+		var bd := INF
+		for k in 121:
+			var th := -0.9 + k * 0.015
+			var sp := _statue_point(th, ye, h, ph)
+			if absf(sp.x - ux) < bd:
+				bd = absf(sp.x - ux)
+				best = sp
+		eyes.append(best + Vector3(0, 0, 0.01))
 	var chest := _statue_point(0.0, 0.34, h, ph) + Vector3(0, 0, 0.01)
 	return [st.commit(), eyes, chest]
 
 
 func _statue_rx(y: float) -> float:
-	var r := lerpf(0.6, 0.7, smoothstep(0.0, 0.42, y))             # 몸통 (어깨로 갈수록 넓게)
-	r = lerpf(r, 0.4, smoothstep(0.4, 0.53, y))                     # 어깨 → 목 → 머리
-	r += 0.02 * sin(y * 9.0)
-	if y > 0.93:
-		r *= sqrt(maxf(0.0, 1.0 - pow((y - 0.93) / 0.07, 2.0)))       # 정수리 (평평한 듯 둥글게 닫힘)
+	var r := lerpf(0.6, 0.68, smoothstep(0.0, 0.42, y))             # 몸통 (어깨로 갈수록 넓게)
+	r = lerpf(r, 0.4, smoothstep(0.42, 0.5, y))                     # 어깨 → 목 → 머리 (짧게 꺾임)
 	return r
 
 
+## 매끈한 계단: a~b 사이에서 1 (가장자리 s 만큼만 부드럽게) → 깎아 낸 면처럼 각진 굴곡
+func _sbox(v: float, a: float, b: float, s: float) -> float:
+	return smoothstep(a - s, a + s, v) * smoothstep(b + s, b - s, v)
+
+
+## 각진 석상: 단면이 둥근 네모(초타원)라 앞 · 옆이 평평한 면이고 모서리만 둥글게 닳음.
+## 얼굴은 정으로 쪼아 낸 듯 각진 굴곡: 선반처럼 튀어나온 눈썹 · 네모난 눈구멍 · 삼각 쐐기 콧날 · 각진 입술 · 네모 턱 · 판자 같은 귀
 func _statue_point(th: float, y: float, h: float, ph: float) -> Vector3:
 	var rx := _statue_rx(y)
-	var rz := lerpf(0.42, 0.38, smoothstep(0.4, 0.53, y))
-	if y > 0.93:
-		rz *= sqrt(maxf(0.0, 1.0 - pow((y - 0.93) / 0.07, 2.0)))
+	var rz := lerpf(0.42, 0.37, smoothstep(0.42, 0.5, y))
+	var top := 1.0
+	if y > 0.965:
+		top = 1.0 - smoothstep(0.965, 1.0, y) * 0.35                  # 정수리: 평평한 윗면 가장자리만 살짝 깎임
 	var sx := sin(th)
 	var cz := cos(th)
-	var u := rx * sx                       # 얼굴에서 가로 자리 (m)
-	var wf := pow(maxf(cz, 0.0), 3.0)      # 앞쪽일수록 1
-	var ws := pow(absf(sx), 8.0) * float(cz > -0.3)
-	var g := func(v: float, c: float, w: float) -> float: return exp(-pow((v - c) / w, 2.0))
-	var d := 0.0
-	# 얼굴
-	d += 0.075 * g.call(y, 0.805, 0.022) * g.call(u, 0.0, 0.3) * wf                                  # 눈썹뼈
-	d -= 0.07 * g.call(y, 0.765, 0.026) * (g.call(u, -0.13, 0.065) + g.call(u, 0.13, 0.065)) * wf   # 눈구멍
-	d += 0.16 * g.call(u, 0.0, 0.048) * smoothstep(0.795, 0.66, y) * smoothstep(0.63, 0.665, y) * wf # 콧날 (아래로 갈수록 높게)
-	d += 0.05 * g.call(y, 0.655, 0.02) * g.call(u, 0.0, 0.095) * wf                                   # 콧방울
-	d += 0.035 * g.call(y, 0.618, 0.017) * g.call(u, 0.0, 0.14) * wf                                  # 윗입술
-	d -= 0.028 * g.call(y, 0.603, 0.006) * g.call(u, 0.0, 0.13) * wf                                  # 다문 입
-	d += 0.028 * g.call(y, 0.588, 0.014) * g.call(u, 0.0, 0.12) * wf                                  # 아랫입술
-	d += 0.055 * g.call(y, 0.555, 0.03) * g.call(u, 0.0, 0.17) * wf                                   # 턱
-	d -= 0.025 * g.call(y, 0.69, 0.04) * (g.call(absf(u), 0.25, 0.06)) * wf                           # 볼 그늘
-	d += 0.06 * g.call(y, 0.745, 0.06) * ws                                                            # 귀
-	# 몸통: 배 위에 모은 두 손 · 아래로 내린 팔
-	d += 0.05 * g.call(y, 0.2, 0.035) * g.call(u, 0.0, 0.32) * wf
-	d -= 0.02 * g.call(y, 0.2, 0.005) * g.call(u, 0.0, 0.3) * wf                                      # 손가락 사이 홈
-	d += 0.05 * g.call(absf(u), 0.52, 0.06) * smoothstep(0.06, 0.2, y) * smoothstep(0.44, 0.38, y) * float(cz > -0.2)
-	d += 0.03 * g.call(y, 0.48, 0.025) * wf                                                            # 쇄골 · 목 둘레
-	# 비바람에 닳은 겉면
-	d += (_noise2(sx * 1.7 + ph, y * 9.0 + cz * 1.7) - 0.5) * 0.04 + (_noise2(sx * 4.6 + ph + 3.0, y * 26.0 + cz * 4.6) - 0.5) * 0.016
-	var r := 1.0 + d / maxf(minf(rx, rz), 0.05)
-	return Vector3(rx * sx * r, y * h, rz * cz * r)
+	var pe := 2.0 / 5.0                                              # 초타원 (5 제곱) → 네모에 가까운 단면
+	var qx := signf(sx) * pow(absf(sx), pe)
+	var qz := signf(cz) * pow(absf(cz), pe)
+	var x := rx * qx * top
+	var z := rz * qz * top
+	var u := x
+	var front := smoothstep(0.55, 0.8, qz)                           # 앞면 (평평한 얼굴 · 가슴)
+	var sidew := smoothstep(0.8, 0.95, absf(qx)) * float(qz > -0.4)
+	var dz := 0.0
+	var dx := 0.0
+	if y > 0.5:
+		dz += 0.07 * _sbox(y, 0.792, 0.83, 0.006) * _sbox(absf(u), -1.0, 0.31, 0.015)                  # 눈썹 선반
+		dz -= 0.06 * _sbox(y, 0.745, 0.785, 0.007) * _sbox(absf(u), 0.055, 0.215, 0.012)               # 네모난 눈구멍
+		var t := clampf((0.79 - y) / 0.14, 0.0, 1.0)
+		var nw := lerpf(0.05, 0.13, t)
+		dz += lerpf(0.06, 0.24, t) * maxf(0.0, 1.0 - absf(u) / nw) * _sbox(y, 0.645, 0.8, 0.004)      # 쐐기 콧날 (아래로 갈수록 높고 넓게)
+		dz += 0.03 * _sbox(y, 0.612, 0.632, 0.004) * _sbox(absf(u), -1.0, 0.13, 0.01)                  # 윗입술
+		dz -= 0.025 * _sbox(y, 0.6, 0.607, 0.002) * _sbox(absf(u), -1.0, 0.12, 0.01)                   # 다문 입
+		dz += 0.022 * _sbox(y, 0.585, 0.6, 0.003) * _sbox(absf(u), -1.0, 0.11, 0.01)                   # 아랫입술
+		dz += 0.05 * _sbox(y, 0.535, 0.575, 0.006) * _sbox(absf(u), -1.0, 0.17, 0.012)                 # 네모 턱
+		dz -= 0.02 * _sbox(y, 0.64, 0.72, 0.01) * _sbox(absf(u), 0.2, 0.33, 0.015)                     # 볼 아래 깎인 면
+		dx += 0.055 * _sbox(y, 0.68, 0.83, 0.008) * _sbox(z, -0.12, 0.12, 0.02) * sidew                 # 판자 같은 귀
+	else:
+		dz += 0.045 * _sbox(y, 0.165, 0.235, 0.006) * _sbox(absf(u), -1.0, 0.33, 0.015)                # 배 위에 모은 두 손
+		for k in 4:
+			dz -= 0.012 * _sbox(absf(u), 0.04 + k * 0.075, 0.05 + k * 0.075, 0.004) * _sbox(y, 0.165, 0.235, 0.004)   # 손가락 홈
+		dx += 0.04 * _sbox(y, 0.06, 0.42, 0.01) * _sbox(z, -0.18, 0.2, 0.02) * sidew                   # 몸에 붙인 팔
+		dz += 0.025 * _sbox(y, 0.43, 0.47, 0.006) * front                                                # 목 둘레 띠
+	dz *= front
+	# 정으로 쪼아 낸 자국 · 닳은 모서리 (각을 해치지 않게 잘게)
+	var n := (_noise2(qx * 3.0 + ph, y * 12.0 + qz * 3.0) - 0.5) * 0.024 + (_noise2(qx * 9.0 + ph + 3.0, y * 34.0 + qz * 9.0) - 0.5) * 0.01
+	x += signf(x) * (dx + n * absf(qx))
+	z += dz + n * qz
+	return Vector3(x, y * h, z)
 
 
 ## 석상 눈 켜기 · 끄기 (0 ~ 1)
