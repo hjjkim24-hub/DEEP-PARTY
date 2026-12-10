@@ -17,8 +17,7 @@ func setup(title: String, text: String) -> void:
 	var g := Gradient.new()
 	g.set_color(0, Color(0.01, 0.03, 0.04, 0.0))
 	g.set_color(1, Color(0.01, 0.03, 0.04, 0.92))
-	g.add_point(0.5, Color(0.01, 0.03, 0.04, 0.0))
-	g.add_point(0.72, Color(0.01, 0.03, 0.04, 0.5))
+	g.add_point(0.45, Color(0.01, 0.03, 0.04, 0.55))      # 가방 창과 같은 막
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_from = Vector2(0, 0)
