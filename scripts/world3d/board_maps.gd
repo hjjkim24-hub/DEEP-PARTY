@@ -20,126 +20,106 @@ static func get_map(id: String) -> Dictionary:
 	return _sunken_island()
 
 
-# ── 팜 쇼어 (해변 레이스 · 2026-12-09) ─────────────────────────
-## 물 위 열대 섬. 남쪽 해변 START → 꼭대기 등대 GOAL. 섬은 4 단 계단식 산 (단 가장자리는 층진 바위 절벽).
-## 단 위 길은 평평하고, 단과 단은 큰 돌계단(나무 난간 · 횃불)으로만 오르내림 → 멀리서 봐도 층층이 올라가는 게 보임.
-##   해변(0): 출발 → 갈림길 ① 바다 위 나무 잔교 / 모래사장 안쪽 → 동쪽 해변 끝 '썰물 바위다리' 관문 → 큰 돌계단
-##   1단(3): 북쪽 둘레를 서쪽으로 → 갈림길 ② 서쪽으로 크게 도는 길 → 돌계단 / 돌계단 → 벼랑 끝 '갈매기 절벽' 관문
-##            → 협곡을 건너는 긴 흔들다리 (지름길)
-##   2단(6): 남쪽 테라스를 동쪽으로 → 돌계단 →  3단(9): 꼭대기 둘레를 북쪽으로 돌아 서쪽 → '등대 계단' 관문 → 마지막 돌계단
-##   꼭대기(12): 등대 앞 도착
-## 섬 파티 방식: 매 라운드 미니게임 → 탈것 주사위, 관문 셋, 모래성 대결 · 갈매기 택시 · 태풍 · 이안류, 조개 줍기 · 갈매기 도둑.
-const PS_MC := Vector2(8, -4)          # 산 가운데
-const PS_S := Vector3(-44, 0, 22)      # START (남서 해변)
-const PS_B1 := Vector3(6, 0, 27)       # 갈래 ① (해변)
-const PS_C1 := Vector3(44, 0, 24)      # 합류 ①
-const PS_P0 := Vector3(47.5, 0, 12)    # 동쪽 해변 끝 (관문 · 큰 돌계단 아래)
-const PS_P1 := Vector3(39, 3, 8)       # 1단 시작
-const PS_E1 := Vector3(-6, 3, -26)     # 갈래 ② (1단 북서)
-const PS_Q1 := Vector3(-18, 3, 10)     # 서쪽 둘레길 끝 (돌계단 아래)
-const PS_L1 := Vector3(-4, 6, -15)     # 지름길: 돌계단 위 벼랑
-const PS_L2 := Vector3(-10, 6, -12)    # 지름길: 흔들다리 앞 (관문)
-const PS_F := Vector3(-12, 6, 2)       # 합류 ② (2단)
-const PS_R := Vector3(24, 6, 0)        # 2단 끝 (돌계단 아래)
-const PS_U2 := Vector3(19, 9, -5)      # 3단 시작
-const PS_H := Vector3(-4, 9, -6)       # 3단 끝 (관문 · 마지막 돌계단 아래)
-const PS_V1 := Vector3(3, 12, -1)      # 꼭대기
-const PS_G := Vector3(9, 12, -4)       # GOAL (등대 앞)
-
-
+# ── 팜 쇼어 (해변 레이스 · 2026-12-10 다시 지음) ─────────────────────────
+## 자연스러운 모양의 길쭉한 섬 (남서 낮은 들판 + 북동 높은 산). 산은 5 m 씩 네 단 (꼭대기 20 m), 단 가장자리는 바위 절벽.
+## 남서쪽 끝 해변 START → 들판을 굽이굽이 → 남쪽 해변 갈림길 ① (바다 위 긴 잔교 / 모래사장) → 동쪽 해변 '썰물 바위다리' 관문
+## → 큰 돌계단 → 1단: 동쪽 끝을 돌아 북쪽 둘레를 서쪽으로 (산에서 흘러내리는 개울을 나무다리로 건넘)
+## → 갈림길 ② (서쪽으로 크게 돌기 / 돌계단 → 협곡 흔들다리 지름길) → 2단 남쪽을 동쪽으로 → 돌계단 → 3단 북쪽을 서쪽으로
+## → '등대 계단' 관문 → 마지막 돌계단 → 꼭대기 등대 앞 GOAL.
+## 개울은 2단 북쪽 샘에서 시작해 1단 · 들판으로 폭포 두 번 떨어져 북쪽 바다로.
+## (설계 도구: 위에서 본 높이 지도로 칸이 모두 단 위 · 해안 안쪽에 놓였는지 확인함)
 static func _palm_shore() -> Dictionary:
 	return {
 		"surface": true,
-		"island": Vector2(56, 31),
-		"half": Vector2(62, 42),
+		"island": Vector2(58, 34),
+		"half": Vector2(66, 46),
 		"spacing": 3.85, "tile": 2.8,
 		"link_w": 0.8,
-		"start": PS_S,
+		"start": Vector3(-50, 0, 8),
+		"blobs": [
+			{"c": Vector2(16, -2), "r": Vector2(41, 29), "rot": -0.4},
+			{"c": Vector2(-34, 12), "r": Vector2(22, 14), "rot": -0.3},
+			{"c": Vector2(-54, 6), "r": Vector2(8, 6), "rot": 0.5},
+		],
 		"routes": [
-			# 해변
-			{"pts": [PS_S, Vector3(-34, 0, 27), Vector3(-20, 0, 28.2), Vector3(-6, 0, 28.2), PS_B1], "wiggle": 0.5},
-			# ① 바다 위 나무 잔교 (섬 밖 바다 위로 크게 휘어 돎)
-			{"pts": [PS_B1, Vector3(13, 0.9, 36.5), Vector3(26, 0.9, 40.0), Vector3(39, 0.9, 36.0), PS_C1], "pier": true},
-			# ① 모래사장 안쪽 길
-			{"pts": [PS_B1, Vector3(20, 0, 26), Vector3(32, 0, 25.5), PS_C1]},
-			# 동쪽 해변 끝 → 큰 돌계단 → 1단
-			{"pts": [PS_C1, Vector3(47, 0, 17.5), PS_P0]},
-			{"pts": [PS_P0, PS_P1], "spacing": 99.0},
-			# 1단: 북쪽 둘레를 서쪽으로
-			{"pts": [PS_P1, Vector3(40, 3, -6), Vector3(34, 3, -16), Vector3(22, 3, -24), Vector3(8, 3, -27), PS_E1], "wiggle": 0.4},
-			# ② 서쪽으로 크게 도는 길 → 돌계단 → 2단
-			{"pts": [PS_E1, Vector3(-16, 3, -20), Vector3(-24, 3, -10), Vector3(-24, 3, 2), PS_Q1]},
-			{"pts": [PS_Q1, PS_F], "spacing": 99.0},
-			# ② 지름길: 돌계단 → 벼랑 → 협곡 위 긴 흔들다리
-			{"pts": [PS_E1, PS_L1], "spacing": 99.0},
-			{"pts": [PS_L1, PS_L2], "spacing": 99.0},
-			{"pts": [PS_L2, PS_F], "spacing": 99.0, "bridge": true},
-			# 2단: 남쪽 테라스를 동쪽으로 → 돌계단 → 3단
-			{"pts": [PS_F, Vector3(-4, 6, 8.5), Vector3(8, 6, 9.5), Vector3(18, 6, 6), PS_R]},
-			{"pts": [PS_R, PS_U2], "spacing": 99.0},
-			# 3단: 꼭대기 둘레를 북쪽으로 돌아 서쪽 → 관문 → 마지막 돌계단 → 꼭대기 · 등대
-			{"pts": [PS_U2, Vector3(16, 9, -11), Vector3(8, 9, -12.5), Vector3(0, 9, -11), PS_H]},
-			{"pts": [PS_H, PS_V1], "spacing": 99.0},
-			{"pts": [PS_V1, PS_G], "spacing": 99.0, "end": "goal"},
+			{"pts": [Vector3(-50, 0, 8), Vector3(-42, 0, 14), Vector3(-34, 0, 9), Vector3(-27, 0, 13), Vector3(-21, 0, 12), Vector3(-15, 0, 18), Vector3(-9, 0, 22)]},
+			{"pts": [Vector3(-9, 0, 22), Vector3(-8, 0.9, 31), Vector3(33.7, 0.9, 29.6), Vector3(43.59, 0.9, 22.16), Vector3(49.15, 0.9, 12.21), Vector3(37.66, 0, 13.27)], "pier": true},
+			{"pts": [Vector3(-9, 0, 22), Vector3(-1, 0, 23.5), Vector3(6, 0, 25), Vector3(37.66, 0, 13.27)]},
+			{"pts": [Vector3(37.66, 0, 13.27), Vector3(43.13, 0, 8.24), Vector3(47.63, 0, 0.91)]},
+			{"pts": [Vector3(47.63, 0, 0.91), Vector3(37.06, 5, 1.58)], "spacing": 99.0},
+			{"pts": [Vector3(37.06, 5, 1.58), Vector3(41.75, 5, -5.29), Vector3(41.79, 5, -12.9), Vector3(36.69, 5, -17.26), Vector3(27.18, 5, -19.21), Vector3(19.06, 5, -19.15)]},
+			{"pts": [Vector3(19.06, 5, -19.15), Vector3(10.7, 5, -15.83)], "spacing": 99.0},
+			{"pts": [Vector3(10.7, 5, -15.83), Vector3(4.71, 5, -13.3), Vector3(-4.14, 5, -5.97), Vector3(-9.22, 5, -0.02)]},
+			{"pts": [Vector3(-9.22, 5, -0.02), Vector3(-9.33, 5, 8.71), Vector3(-3.84, 5, 13.99), Vector3(2.98, 5, 15.99), Vector3(12.24, 5, 14.79)]},
+			{"pts": [Vector3(12.24, 5, 14.79), Vector3(17.01, 10, 8.1)], "spacing": 99.0},
+			{"pts": [Vector3(-9.22, 5, -0.02), Vector3(0.09, 10, 1.47)], "spacing": 99.0},
+			{"pts": [Vector3(0.09, 10, 1.47), Vector3(3.74, 10, 7.53)], "spacing": 99.0},
+			{"pts": [Vector3(3.74, 10, 7.53), Vector3(17.01, 10, 8.1)], "bridge": true, "spacing": 99.0},
+			{"pts": [Vector3(17.01, 10, 8.1), Vector3(25.26, 10, 4.51), Vector3(31.62, 10, -1), Vector3(35.01, 10, -8.41)]},
+			{"pts": [Vector3(35.01, 10, -8.41), Vector3(26.91, 15, -4.44)], "spacing": 99.0},
+			{"pts": [Vector3(26.91, 15, -4.44), Vector3(21.89, 15, -8.62), Vector3(15.78, 15, -7.66), Vector3(9.64, 15, -4.2), Vector3(6.33, 15, 2.09)]},
+			{"pts": [Vector3(6.33, 15, 2.09), Vector3(13.24, 20, -0.83)], "spacing": 99.0},
+			{"pts": [Vector3(13.24, 20, -0.83), Vector3(16.92, 20, -2.39)], "spacing": 99.0, "end": "goal"},
 		],
 		"fill": ["plain", "coin_plus", "plain", "chance", "coin_minus", "plain", "coin_plus", "plain"],
 		"extra_shops": 0,
 		"specials": [
-			# 해변
-			{"at": Vector2(-30, 27.5), "kind": "duel"},
-			{"at": Vector2(-20, 28.2), "kind": "shop"},
-			{"at": Vector2(-8, 28.2), "kind": "gull"},
+			# 들판
+			{"at": Vector2(-34, 9), "kind": "duel"},
+			{"at": Vector2(-21, 12), "kind": "shop"},
+			{"at": Vector2(-15, 18), "kind": "gull"},
 			# ① 잔교
-			{"at": Vector2(13, 36.5), "kind": "undertow"},
-			{"at": Vector2(26, 40), "kind": "pearl"},
-			{"at": Vector2(39, 36), "kind": "rope"},
-			# ① 안쪽 길
-			{"at": Vector2(20, 26), "kind": "wave"},
-			{"at": Vector2(32, 25.5), "kind": "current"},
+			{"at": Vector2(-8, 31), "kind": "undertow"},
+			{"at": Vector2(14, 30.3), "kind": "pearl"},
+			{"at": Vector2(43.6, 22.2), "kind": "rope"},
+			# ① 모래사장
+			{"at": Vector2(6, 25), "kind": "wave"},
+			{"at": Vector2(22, 19), "kind": "current"},
 			# 큰 돌계단 아래: 관문 썰물 바위다리 (4 이상)
-			{"at": Vector2(47.5, 12), "kind": "gate_tide"},
-			# 1단 북쪽
-			{"at": Vector2(40, -6), "kind": "wave"},
-			{"at": Vector2(22, -24), "kind": "shop"},
-			{"at": Vector2(8, -27), "kind": "current"},
-			# ② 서쪽 둘레길
-			{"at": Vector2(-16, -20), "kind": "storm"},
-			{"at": Vector2(-24, -10), "kind": "current"},
-			{"at": Vector2(-24, 2), "kind": "gull"},
-			# ② 지름길: 벼랑 (파도) · 흔들다리 앞 관문 갈매기 절벽 (짝수)
-			{"at": Vector2(-4, -15), "kind": "wave"},
-			{"at": Vector2(-10, -12), "kind": "gate_cliff"},
-			# 2단 남쪽 테라스
-			{"at": Vector2(-4, 8.5), "kind": "duel"},
-			{"at": Vector2(8, 9.5), "kind": "shop"},
-			{"at": Vector2(18, 6), "kind": "pearl"},
+			{"at": Vector2(47.63, 0.91), "kind": "gate_tide"},
+			# 1단 동쪽 · 북쪽
+			{"at": Vector2(41.79, -12.9), "kind": "wave"},
+			{"at": Vector2(27.18, -19.21), "kind": "shop"},
+			{"at": Vector2(4.71, -13.3), "kind": "current"},
+			# ② 서쪽으로 크게 돌기
+			{"at": Vector2(-9.33, 8.71), "kind": "storm"},
+			{"at": Vector2(-3.84, 13.99), "kind": "current"},
+			{"at": Vector2(2.98, 15.99), "kind": "gull"},
+			# ② 지름길: 벼랑 (파도) · 흔들다리 앞 관문
+			{"at": Vector2(0.09, 1.47), "kind": "wave"},
+			{"at": Vector2(3.74, 7.53), "kind": "gate_cliff"},
+			# 2단 남쪽
+			{"at": Vector2(21, 6.3), "kind": "duel"},
+			{"at": Vector2(25.26, 4.51), "kind": "shop"},
+			{"at": Vector2(31.62, -1), "kind": "pearl"},
 			# 3단
-			{"at": Vector2(16, -11), "kind": "rope"},
-			{"at": Vector2(8, -12.5), "kind": "undertow"},
+			{"at": Vector2(21.89, -8.62), "kind": "rope"},
+			{"at": Vector2(15.78, -7.66), "kind": "undertow"},
 			# 마지막 돌계단 아래: 관문 등대 계단 (6 이상)
-			{"at": Vector2(-4, -6), "kind": "gate_stairs"},
+			{"at": Vector2(6.33, 2.09), "kind": "gate_stairs"},
 		],
-		# 계단식 산: 같은 가운데에 점점 작은 단을 겹쳐 쌓음 (각 3 m, 가장자리 가파른 절벽)
+		# 산: 같은 가운데 · 같은 기울기로 점점 작은 단을 겹쳐 쌓음 (각 5 m, 가장자리 바위 절벽)
 		"plateaus": [
-			{"c": PS_MC, "r": Vector2(40, 28), "h": 3.0, "edge": 0.035},
-			{"c": PS_MC, "r": Vector2(26, 16), "h": 3.0, "edge": 0.045},
-			{"c": PS_MC, "r": Vector2(16, 10), "h": 3.0, "edge": 0.06},
-			{"c": PS_MC, "r": Vector2(8, 7), "h": 3.0, "edge": 0.09},
+			{"c": Vector2(16, -2), "r": Vector2(31, 18), "rot": -0.4, "h": 5.0, "edge": 0.03},
+			{"c": Vector2(16, -2), "r": Vector2(22, 12.5), "rot": -0.4, "h": 5.0, "edge": 0.045},
+			{"c": Vector2(16, -2), "r": Vector2(14, 7.5), "rot": -0.4, "h": 5.0, "edge": 0.07},
+			{"c": Vector2(16, -2), "r": Vector2(5.5, 3.5), "rot": -0.4, "h": 5.0, "edge": 0.12},
 		],
-		"chasms": [{"c": Vector2(-11, -5), "r": Vector2(5.0, 4.2), "depth": 7.5}],     # 흔들다리 밑 협곡 (바닥엔 바닷물)
+		"chasms": [{"c": Vector2(10.375, 7.815), "r": Vector2(4.5, 4.0), "depth": 12.0}],     # 흔들다리 밑 협곡 (바닥엔 바닷물)
+		"rivers": [{"pts": [Vector2(16.79, -12.97), Vector2(16.13, -14.54), Vector2(15.35, -16.38), Vector2(14.3, -18.87), Vector2(13.67, -21.64), Vector2(13.03, -25.72), Vector2(12.85, -29.98), Vector2(11.44, -35.9)], "w": 2.4}],
 		"volcanoes": [],
 		"arches": [],
 		"landmarks": [
-			{"type": "lighthouse", "at": Vector2(13.5, -6.0)},
-			{"type": "village", "at": Vector2(-12, 16)},
-			{"type": "shipwreck", "at": Vector2(-46, 31.0), "len": 13.0, "deck": 1.2},
-			{"type": "cargo", "at": Vector2(28, 10), "spread": 1.1},
-			{"type": "anchor", "at": Vector2(52, 28)},
+			{"type": "lighthouse", "at": Vector2(20.5, -2.2)},
+			{"type": "village", "at": Vector2(-31, 20)},
+			{"type": "shipwreck", "at": Vector2(-44, 30.0), "len": 13.0, "deck": 1.2},
+			{"type": "cargo", "at": Vector2(30, -13), "spread": 1.1},
+			{"type": "anchor", "at": Vector2(52, 20)},
 		],
 		"palm_clear": 4.6,
-		"palms": [[Vector2(-40, 10), 4.0, 7], [Vector2(-34, 18), 3.0, 4], [Vector2(28, 16), 3.5, 5], [Vector2(50, 0), 2.5, 3],
-			[Vector2(42, -18), 3.5, 5], [Vector2(-26, -20), 3.0, 4], [Vector2(26, -15), 3.0, 4], [Vector2(-4, 16), 2.5, 3],
-			[Vector2(-48, -4), 4.0, 5], [Vector2(18, -26), 2.5, 3], [Vector2(-2, 2), 2.0, 2], [Vector2(28, 2), 2.0, 2]],
+		"palms": [[Vector2(-46, 2), 4.0, 6], [Vector2(-38, 22), 3.0, 4], [Vector2(-24, 4), 3.5, 4], [Vector2(-14, 26), 2.5, 3],
+			[Vector2(48, 10), 3.0, 4], [Vector2(44, -22), 3.0, 4], [Vector2(-2, -22), 3.5, 5], [Vector2(28, -27), 3.0, 4],
+			[Vector2(-12, 4), 2.5, 3], [Vector2(32, 12), 2.5, 3], [Vector2(-56, 8), 2.0, 2], [Vector2(20, 24), 2.5, 3]],
 		"inner_garden": false,
 		"decor_zones": [],
 		"garden_beds": [],
@@ -147,18 +127,18 @@ static func _palm_shore() -> Dictionary:
 		"kelp_edge": 0,
 		"seagrass": 0,
 		"tidy": true,
-		"scatter": {"shell": 30, "pebble": 20, "star": 10},
-		"rocks": 4,
+		"scatter": {"shell": 34, "pebble": 22, "star": 12},
+		"rocks": 5,
 		"rock_moss": 0.0,
 		"fish": [],
 		"jellies": [],
 		"treasures": [],
 		"amphoras": [],
 		"rays": 0,
-		"zoom_max": 8.2,
-		"overview": Vector3(2, 4, 2),
-		"overview_zoom": 7.0,
-		"fog": 0.0012,
+		"zoom_max": 9.5,
+		"overview": Vector3(4, 8, 2),
+		"overview_zoom": 8.2,
+		"fog": 0.0011,
 	}
 
 

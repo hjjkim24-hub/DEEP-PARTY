@@ -189,6 +189,8 @@ var spacing := 3.4
 var start_pos := Vector3.ZERO
 var plateaus: Array = []
 var chasms: Array = []
+var blobs: Array = []            ## 물 위 섬 모양: 겹친 타원 덩어리들 {c, r, rot} (없으면 둥근 네모)
+var rivers: Array = []           ## 개울: {pts (Vector2 배열), w}
 var volcanoes: Array = []
 var arches: Array = []
 var zoom_max := 4.5           ## 카메라가 가장 멀리 (보드 전체)
@@ -239,6 +241,8 @@ func _ready() -> void:
 	start_pos = cfg["start"]
 	plateaus = cfg["plateaus"]
 	chasms = cfg["chasms"]
+	blobs = cfg.get("blobs", [])
+	rivers = cfg.get("rivers", [])
 	volcanoes = cfg["volcanoes"]
 	arches = cfg["arches"]
 	zoom_max = cfg["zoom_max"]
@@ -255,6 +259,8 @@ func _ready() -> void:
 		_board_rim()
 	_tiles()
 	_connectors()
+	if surface and not rivers.is_empty():
+		_rivers()
 	_landmarks()
 	_tile_props()
 	_decor()
@@ -484,10 +490,70 @@ func natural_height(x: float, z: float) -> float:
 
 ## 물 위 섬 땅: 둥근 네모 섬 (해안선은 들쭉날쭉). 안은 거의 평평한 풀밭, 해안 4m 는 모래사장으로 내려가 물에 잠김
 func coast_dist(x: float, z: float) -> float:
+	if not blobs.is_empty():
+		return _blob_coast(x, z)
 	var cr := 6.0
 	var q := Vector2(absf(x), absf(z)) - (island - Vector2(cr, cr))
 	var d := Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0) - cr
 	return d + (_noise2(x * 0.35, z * 0.35) - 0.5) * 2.2 + sin(x * 0.31 + z * 0.17) * 0.5
+
+
+## 자연스러운 섬: 기울어진 타원 덩어리들을 부드럽게 이어 붙이고, 큰 굽이 · 잔 굽이로 해안선을 들쭉날쭉하게
+func _blob_coast(x: float, z: float) -> float:
+	var d := 1e9
+	for b in blobs:
+		var r: Vector2 = b["r"]
+		var sd := (_ell_pd(x, z, b) - 1.0) * minf(r.x, r.y)
+		if d > 1e8:
+			d = sd
+		else:
+			var hh := maxf(6.0 - absf(d - sd), 0.0) / 6.0
+			d = minf(d, sd) - hh * hh * 6.0 * 0.25
+	return d + (_noise2(x * 0.12, z * 0.12) - 0.5) * 3.0 + (_noise2(x * 0.4 + 7.0, z * 0.4) - 0.5) * 1.2
+
+
+## 기울어진 타원 안에서의 거리 비율 (1 이 가장자리). rot = 타원 긴 축이 x 축에서 돈 각도
+func _ell_pd(x: float, z: float, e: Dictionary) -> float:
+	var c: Vector2 = e["c"]
+	var r: Vector2 = e["r"]
+	var dx := x - c.x
+	var dz := z - c.y
+	var rot := float(e.get("rot", 0.0))
+	if rot != 0.0:
+		var cs := cos(-rot)
+		var sn := sin(-rot)
+		var lx := dx * cs - dz * sn
+		dz = dx * sn + dz * cs
+		dx = lx
+	return Vector2(dx / r.x, dz / r.y).length()
+
+
+## 개울이 땅을 파낸 깊이 (가운데 줄기에서 가까울수록 깊게)
+func river_cut(x: float, z: float) -> float:
+	var cut := 0.0
+	for rv in rivers:
+		var w := float(rv.get("w", 2.4))
+		var d := _river_dist(rv["pts"], Vector2(x, z))
+		cut = maxf(cut, 0.75 * smoothstep(w * 0.5 + 1.0, w * 0.5 - 0.3, d))
+	return cut
+
+
+func _river_dist(pts: Array, p: Vector2) -> float:
+	var best := INF
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+func over_river(x: float, z: float) -> bool:
+	for rv in rivers:
+		if _river_dist(rv["pts"], Vector2(x, z)) < float(rv.get("w", 2.4)) * 0.5 + 0.6:
+			return true
+	return false
 
 
 func _island_height(x: float, z: float) -> float:
@@ -499,9 +565,9 @@ func _island_height(x: float, z: float) -> float:
 	if d > 0.4:
 		h = WATER_Y - 0.35 - (d - 0.4) * 0.55                            # 물속으로 완만히
 	for pl in plateaus:
-		var c: Vector2 = pl["c"]
-		var r: Vector2 = pl["r"]
-		var pd := Vector2((x - c.x) / r.x, (z - c.y) / r.y).length() + _noise2(x * 2.0, z * 2.0) * 0.06
+		var pd := _ell_pd(x, z, pl) + _noise2(x * 2.0, z * 2.0) * 0.06
+		if pl.has("rot"):
+			pd += (_noise2(x * 0.17 + 3.0, z * 0.17) - 0.5) * 0.07      # 절벽 줄이 자로 잰 듯하지 않게 크게 굽이침
 		if pl.has("edge"):
 			# 계단식 단: 가장자리가 짧고 가파른 바위 절벽 (edge = 반지름에 대한 절벽 폭 비율)
 			var e := float(pl["edge"])
@@ -509,6 +575,8 @@ func _island_height(x: float, z: float) -> float:
 		else:
 			h += float(pl["h"]) * smoothstep(1.15, 0.75, pd)
 	h -= chasm_cut(x, z)
+	if not rivers.is_empty():
+		h -= river_cut(x, z)
 	return h
 
 
@@ -1113,6 +1181,9 @@ func _connectors() -> void:
 			var mid := (p0 + p1) * 0.5
 			var over_chasm := _in_chasm(mid.x, mid.z)
 			var dy := b.y - a.y
+			if surface and not rivers.is_empty() and absf(dy) < 0.3 and over_river(mid.x, mid.z):
+				_bridge(p0, p1, bas, glen, wood, rope)      # 개울을 건너는 나무다리
+				continue
 			if over_chasm:
 				if spaces[i]["bridge"] and spaces[j]["bridge"]:
 					_bridge(p0, p1, bas, glen, wood, rope)
@@ -3981,6 +4052,103 @@ func _tile_props() -> void:
 				_finish_gate(i)
 			"gate_tide", "gate_cliff", "gate_stairs":
 				_gate_posts(i)
+
+
+## 개울 · 폭포: 가운데 줄기를 따라 땅 위에 물 띠를 깔고 (절벽에선 그대로 쏟아져 내려 폭포), 폭포 밑엔 물보라
+func _rivers() -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/river.gdshader")
+	for rv in rivers:
+		var pts: Array = rv["pts"]
+		var w := float(rv.get("w", 2.4))
+		# 0.35 m 간격으로 다시 나눔
+		var cs := []
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var n := maxi(1, int(a.distance_to(b) / 0.35))
+			for k in n:
+				cs.append(a.lerp(b, float(k) / n))
+		cs.append(pts[pts.size() - 1])
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var along := 0.0
+		var prev_y := INF
+		var rows := []
+		for k in cs.size():
+			var c: Vector2 = cs[k]
+			var dir: Vector2 = ((cs[mini(k + 1, cs.size() - 1)] as Vector2) - (cs[maxi(k - 1, 0)] as Vector2)).normalized()
+			var side := Vector2(-dir.y, dir.x)
+			var y := _island_height(c.x, c.y) + 0.48
+			if y < WATER_Y + 0.05:
+				y = WATER_Y + 0.05
+			var drop := 0.0 if prev_y == INF else prev_y - y
+			var stp := clampf(drop / 0.35, 0.0, 1.0)      # 한 칸(0.35 m)에 0.35 m 이상 떨어지면 폭포
+			if k > 0:
+				along += (c - (cs[k - 1] as Vector2)).length() + maxf(drop, 0.0)
+			rows.append([c, side, y, along, stp])
+			if prev_y != INF and drop > 1.2 and (rows.size() < 3 or float(rows[rows.size() - 2][4]) < 0.5):
+				pass
+			prev_y = y
+			if y <= WATER_Y + 0.05 and k > 4:
+				break
+		# 폭포가 끝나는 곳(가파르다 → 평평)엔 물보라
+		for k in range(1, rows.size()):
+			if float(rows[k - 1][4]) > 0.6 and float(rows[k][4]) < 0.3:
+				var cc: Vector2 = rows[k][0]
+				_waterfall_mist(Vector3(cc.x, float(rows[k][2]), cc.y), w)
+		for k in rows.size() - 1:
+			var r0: Array = rows[k]
+			var r1: Array = rows[k + 1]
+			var verts := []
+			for rr: Array in [r0, r1]:
+				var c: Vector2 = rr[0]
+				var sd: Vector2 = rr[1]
+				var yy := float(rr[2])
+				verts.append([Vector3(c.x - sd.x * w * 0.5, yy, c.y - sd.y * w * 0.5), Vector2(0, float(rr[3]) / w), float(rr[4])])
+				verts.append([Vector3(c.x + sd.x * w * 0.5, yy, c.y + sd.y * w * 0.5), Vector2(1, float(rr[3]) / w), float(rr[4])])
+			for idx in [0, 1, 2, 1, 3, 2]:
+				var v: Array = verts[idx]
+				st.set_color(Color(float(v[2]), 0, 0))
+				st.set_uv(v[1])
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[0])
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		for k in range(0, rows.size(), 4):
+			var cb: Vector2 = rows[k][0]
+			_block(cb, w * 0.5 + 0.4)
+
+
+func _waterfall_mist(at: Vector3, w: float) -> void:
+	var c := CPUParticles3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.14
+	sm.radial_segments = 6
+	sm.rings = 3
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.94, 0.97, 0.98, 0.28)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = m
+	c.mesh = sm
+	c.amount = 40
+	c.lifetime = 1.2
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	c.emission_box_extents = Vector3(w * 0.4, 0.1, w * 0.4)
+	c.direction = Vector3.UP
+	c.spread = 50.0
+	c.gravity = Vector3(0, -1.0, 0)
+	c.initial_velocity_min = 0.8
+	c.initial_velocity_max = 1.8
+	c.scale_amount_min = 1.0
+	c.scale_amount_max = 2.6
+	c.position = at + Vector3(0, 0.15, 0)
+	add_child(c)
 
 
 ## 바다 위 잔교 칸 받침: 칸보다 넓은 널판 단 + 네 귀퉁이 굵은 말뚝 (바닷속까지) + 가로 버팀목

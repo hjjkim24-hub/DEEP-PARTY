@@ -1343,8 +1343,8 @@ func _run() -> void:
 		await _settle()
 		await _shot("race_start")
 		# 산을 감아 오르는 모습: 남동쪽 낮은 비스듬한 시점 · 흔들다리 · 꼭대기
-		for cam in [["race_side", Vector3(64, 26, 66), Vector3(6, 4, -2)], ["race_bridge", Vector3(-26, 15, -4), Vector3(-10, 3, -5)], ["race_stairs", Vector3(60, 10, 22), Vector3(43, 1.5, 10)],
-				["race_pier", Vector3(10, 14, 54), Vector3(26, 0, 33)]]:
+		for cam in [["race_side", Vector3(70, 34, 62), Vector3(8, 6, 0)], ["race_bridge", Vector3(-6, 22, 18), Vector3(10, 7, 7)], ["race_stairs", Vector3(60, 12, 14), Vector3(44, 2, 2)],
+				["race_falls", Vector3(26, 14, -40), Vector3(14, 4, -18)], ["race_pier", Vector3(10, 16, 56), Vector3(16, 0, 28)]]:
 			gr._cinematic(cam[1], cam[2], 1.0, 0.01)
 			await get_tree().create_timer(1.5).timeout
 			await _settle()
@@ -2600,13 +2600,13 @@ func _bridge_banner_shot(gr: Node, wr: Node) -> void:
 func _race_map_shots(gr: Node) -> void:
 	for cl in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		(cl as CanvasLayer).visible = false
-	for cam in [["map_top", Vector3(0, 84, 22), Vector3(0, 0, 4)],
-			["map_top_west", Vector3(-24, 50, 16), Vector3(-22, 0, 2)],
-			["map_top_east", Vector3(26, 50, 18), Vector3(26, 0, 4)],
-			["map_south", Vector3(6, 48, 74), Vector3(2, 3, 0)],
-			["map_north", Vector3(0, 48, -70), Vector3(2, 3, -1)],
-			["map_east", Vector3(98, 50, 10), Vector3(6, 2, 2)],
-			["map_west", Vector3(-100, 50, 10), Vector3(-2, 2, 2)]]:
+	for cam in [["map_top", Vector3(0, 96, 24), Vector3(0, 0, 3)],
+			["map_top_west", Vector3(-26, 56, 18), Vector3(-24, 0, 4)],
+			["map_top_east", Vector3(22, 62, 16), Vector3(22, 4, -2)],
+			["map_south", Vector3(6, 52, 80), Vector3(4, 5, 0)],
+			["map_north", Vector3(6, 52, -76), Vector3(6, 5, -2)],
+			["map_east", Vector3(104, 54, 6), Vector3(8, 4, 2)],
+			["map_west", Vector3(-104, 54, 10), Vector3(0, 4, 2)]]:
 		gr._cinematic(cam[1], cam[2], 1.0, 0.01)
 		for f in 4:
 			await get_tree().process_frame
