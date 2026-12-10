@@ -2584,7 +2584,7 @@ func _bridge_banner_shot(gr: Node, wr: Node) -> void:
 	for f in 6:
 		await get_tree().process_frame
 	await get_tree().create_timer(1.0).timeout
-	gr._rule_card(wr.ICONS["gate_cliff"], tr("HANGING BRIDGE"), tr("Roll 5 or more to pass"), 60.0)
+	gr._rule_card(wr.ICONS["gate_cliff"], tr("GATE"), tr("HANGING BRIDGE"), tr("Judge die before crossing"), tr("5 or 6 to pass"), tr("Roll 5 or more to pass"), 60.0)
 	for f in 4:
 		await get_tree().process_frame
 	await _settle()

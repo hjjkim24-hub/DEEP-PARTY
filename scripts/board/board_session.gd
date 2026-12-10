@@ -828,9 +828,9 @@ func _build_ui() -> void:
 
 
 ## 규칙 안내 카드 (가방 아이템 카드 모양): 그림 · 이름 · 작은 설명. hold 초 뒤 사라짐
-func _rule_card(icon: Texture2D, title: String, body: String, hold: float) -> void:
+func _rule_card(icon: Texture2D, title: String, name_: String, short: String, foot: String, desc: String, hold: float) -> void:
 	var rc := RuleCard.new()
-	rc.setup(icon, title, body)
+	rc.setup(icon, title, name_, short, foot, desc)
 	_popup_root.add_child(rc)
 	await get_tree().create_timer(hold, false).timeout
 	await rc.fade_out()
