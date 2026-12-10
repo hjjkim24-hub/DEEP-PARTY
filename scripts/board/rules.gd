@@ -138,7 +138,19 @@ const CARDS := [
 	{"id": "snare", "weight": 9, "race": true, "title": "ROPE SNARE", "text": "Tie up a player of your choice. They miss their next turn."},
 	{"id": "tailwind", "weight": 10, "race": true, "title": "TAILWIND", "text": "A strong wind at your back. Move 3 spaces forward right now!"},
 	{"id": "swap", "weight": 4, "race": true, "title": "TIDE SWAP", "text": "Swap places with the player of your choice."},
+	{"id": "treasure", "weight": 3, "race": true, "title": "TREASURE CHEST", "text": "You dig up a buried chest. Get 15 coins!"},
+	{"id": "gull_ride", "weight": 5, "race": true, "title": "GULL RIDE", "text": "If you're in last place, a gull flies you to right behind the leader. Otherwise it drops you 3 coins."},
+	{"id": "ebb", "weight": 6, "race": true, "title": "EBB TIDE", "text": "The tide pulls you out. Go 3 spaces back."},
+	{"id": "typhoon", "weight": 2, "race": true, "title": "TYPHOON", "text": "Everyone still racing gets blown to someone else's spot!"},
 ]
+## 해변 레이스 찬스 카드 덱: 카드 → 나오는 비율 (합 100). 내게 좋은 카드 · 상대를 방해하는 카드 · 나쁜 카드를 섞음
+const RACE_DECK := {
+	"coins5": 15, "coins10": 8, "treasure": 3,          # 동전
+	"roll_again": 10, "tailwind": 10, "gull_ride": 5,   # 앞으로
+	"big_wave": 10, "snare": 7, "pickpocket": 9, "swap": 3,   # 상대 방해
+	"ebb": 6, "typhoon": 2,                             # 나쁜 카드 · 난장판
+	"lucky_spaces": 6, "trap_spaces": 6,                # 판 바꾸기 (3 라운드)
+}
 ## 해변 레이스에서 쓰는 보통 카드 (나머지는 하트 · 크라켄 · 순간이동이라 빠짐)
 const RACE_COMMON_CARDS := ["coins5", "coins10", "roll_again", "lucky_spaces", "trap_spaces", "pickpocket"]
 ## 생존전에서 빠지는 카드 (트로피용)
@@ -154,11 +166,16 @@ static func card(id: String) -> Dictionary:
 
 static func random_card(rng: RandomNumberGenerator, survival: bool = false, race: bool = false) -> Dictionary:
 	var deck := []
+	if race:
+		var tot := 0
+		for id in RACE_DECK:
+			tot += int(RACE_DECK[id])
+		var pick := rng.randi_range(1, tot)
+		for id in RACE_DECK:
+			pick -= int(RACE_DECK[id])
+			if pick <= 0:
+				return card(id)
 	for c in CARDS:
-		if race:
-			if c.get("race", false) or c["id"] in RACE_COMMON_CARDS:
-				deck.append(c)
-			continue
 		if c.get("race", false):
 			continue
 		if survival and c["id"] in TROPHY_CARDS:

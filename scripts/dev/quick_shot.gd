@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1312,6 +1312,20 @@ func _run() -> void:
 			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
 			for q in gr._pawns:
 				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		if "racecards" in _want:
+			# 레이스 찬스 카드 하나씩 써 보기 (1번 말을 10 칸쯤 앞에 두고)
+			var p: Dictionary = gr._pawns[0]
+			for k in 10:
+				var nx: Array = wr.spaces[int(p["tile"])].get("next", [])
+				p["trail"].append(int(nx[0]))
+				p["tile"] = int(nx[0])
+			(p["node"] as Node3D).position = gr._spot_on(int(p["tile"]), p)
+			for id in (load("res://scripts/board/rules.gd") as GDScript).get("RACE_DECK").keys():
+				var before := [int(p["tile"]), int(p["coins"])]
+				await gr._apply_card(p, String(id))
+				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"])
 			get_tree().quit(0)
 			return
 		if "statuetest" in _want:

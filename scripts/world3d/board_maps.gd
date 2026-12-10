@@ -71,6 +71,13 @@ static func _palm_shore() -> Dictionary:
 			# 초반 들판: 딱 붙은 두 석상 칸 (옆에 파란 · 빨간 석상이 서 있음)
 			{"at": Vector2(-18.52, 17.33), "kind": "statue_blue"},   # 6 칸 앞으로
 			{"at": Vector2(-14.9, 18.83), "kind": "statue_red"},     # 6 칸 뒤로
+			# 찬스 카드 칸 (들판 · 만 둘레 · 1단 북쪽 · 서쪽 돌기 · 2단 · 3단)
+			{"at": Vector2(-43, 14), "kind": "chance"},
+			{"at": Vector2(-1, 20.6), "kind": "chance"},
+			{"at": Vector2(27.18, -19.21), "kind": "chance"},
+			{"at": Vector2(-3.84, 13.99), "kind": "chance"},
+			{"at": Vector2(25.26, 4.51), "kind": "chance"},
+			{"at": Vector2(15.78, -7.66), "kind": "chance"},
 		],
 		# 산: 같은 가운데 · 같은 기울기로 점점 작은 단을 겹쳐 쌓음 (각 5 m, 가장자리 바위 절벽)
 		"plateaus": [

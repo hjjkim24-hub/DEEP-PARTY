@@ -990,6 +990,14 @@ func _card_icon(id: String) -> Texture2D:
 			return BoardWorld.ICONS["current"]
 		"swap":
 			return BoardWorld.ICONS["portal"]
+		"treasure":
+			return BoardWorld.ICONS["pearl"]
+		"gull_ride":
+			return BoardWorld.ICONS["gull"]
+		"ebb":
+			return BoardWorld.ICONS["undertow"]
+		"typhoon":
+			return BoardWorld.ICONS["storm"]
 	return super(id)
 
 
@@ -1002,6 +1010,22 @@ func _apply_card(p: Dictionary, id: String) -> void:
 		"tailwind":
 			Audio.play("whoosh")
 			await _race_move(p, Rules.RACE_CURRENT)
+		"treasure":
+			await _closeup(p, 0.4)
+			Audio.play("add")
+			_add_coins(p, 15)
+			await get_tree().create_timer(0.6, false).timeout
+			await _end_cine(0.3)
+		"gull_ride":
+			await _gull(p)
+		"ebb":
+			await _closeup(p, 0.4)
+			Audio.play("splash")
+			await get_tree().create_timer(0.3, false).timeout
+			await _end_cine(0.3)
+			await _push_back(p, 3)
+		"typhoon":
+			await _storm(p)
 		"swap":
 			var cands := _rivals(p)
 			if cands.is_empty():
