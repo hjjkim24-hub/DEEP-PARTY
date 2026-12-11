@@ -235,10 +235,22 @@ func _after_roll(p: Dictionary, n: int) -> int:
 			Audio.play("remove")
 			await _banner(tr("BLOCKED!"), tr(String(GATES[kind][1])), 1.0)
 			return 0
+	# 등대 계단: 결승까지 남은 칸보다 크게 나오면 이번 차례는 못 감
+	var left := int(_dist.get(int(p["tile"]), 9999))
+	if rig_exact_goal > 0:
+		n = rig_exact_goal
+	if left < 9999 and n > left:
+		_steps_label.text = str(n)
+		_steps_label.visible = true
+		shot_hint = "82_lighthouse_stairs"
+		Audio.play("remove")
+		await _rule_card(tr("LIGHTHOUSE STAIRS"), tr("You need the exact number to enter the lighthouse.\nRoll too high and you stay where you are this turn."), 2.6)
+		return 0
 	return n
 
 
 ## 흔들다리 앞에서 다리로 나서기 직전: 판정 주사위 (이동과 상관없음). 5 이상이면 통과, 아니면 떨어짐
+var rig_exact_goal := 0      ## 점검용: 0 이 아니면 주사위 합을 이 값으로 (등대 계단)
 var rig_bridge_roll := 0      ## 점검용: 0 이 아니면 판정 주사위를 이 값으로
 
 

@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1340,6 +1340,40 @@ func _run() -> void:
 				for q2 in gr._pawns:
 					nets.append(bool(q2.get("netted", false)))
 				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"], " netted ", nets)
+			get_tree().quit(0)
+			return
+		if "stairstest" in _want:
+			# 등대 계단: 결승 3칸 앞에서 5 → 0칸, 3 → 3칸
+			var p: Dictionary = gr._pawns[0]
+			var t := -1
+			for i in wr.spaces.size():
+				if int(gr._dist.get(i, 9999)) == 3:
+					t = i
+			p["tile"] = t
+			p["ride"] = 99
+			(p["node"] as Node3D).position = gr._spot_on(t, p)
+			gr._cinematic((p["node"] as Node3D).position + Vector3(6, 5, 6), (p["node"] as Node3D).position, 0.2, 0.2)
+			p["ride"] = gr.RIDES.size() - 1
+			if "stairsshot" in _want:
+				TranslationServer.set_locale("ko")
+				var nd: Node3D = p["node"]
+				var cdir: Vector3 = gr._closeup_dir(p)
+				gr._follow = null
+				gr._cinematic(nd.position + cdir * 6.2 + Vector3(0, 3.0, 0), nd.position + Vector3(0, 1.9, 0), 1.0, 0.01)
+				for f in 6:
+					await get_tree().process_frame
+				await get_tree().create_timer(1.0).timeout
+				gr._rule_card(tr("LIGHTHOUSE STAIRS"), tr("You need the exact number to enter the lighthouse.\nRoll too high and you stay where you are this turn."), 60.0)
+				for f in 4:
+					await get_tree().process_frame
+				await _settle()
+				await _shot("stairs_card")
+				get_tree().quit(0)
+				return
+			var r1: int = await gr._after_roll(p, 5)
+			var r2: int = await gr._after_roll(p, 3)
+			print("STAIRS tile ", t, " dist 3: roll5->", r1, " roll3->", r2)
+			await _shot("stairs_after")
 			get_tree().quit(0)
 			return
 		if "statuetest" in _want:

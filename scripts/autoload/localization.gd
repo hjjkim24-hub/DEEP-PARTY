@@ -629,6 +629,8 @@ const KO := {
 	"TIDE BRIDGE": "썰물 바위다리",
 	"GULL CLIFF": "갈매기 절벽",
 	"HANGING BRIDGE": "흔들다리",
+	"LIGHTHOUSE STAIRS": "등대 계단",
+	"You need the exact number to enter the lighthouse.\nRoll too high and you stay where you are this turn.": "결승까지 남은 칸과 딱 맞는 숫자가 나와야 등대에 들어갈 수 있습니다.\n숫자가 넘치면 이번 차례는 움직이지 않습니다.",
 	"Roll an even number to cross": "짝수가 나와야 건널 수 있습니다",
 	"Roll 5 or more to pass": "5 이상이 나오면 통과합니다",
 	"BLUE STATUE": "파란 석상",
