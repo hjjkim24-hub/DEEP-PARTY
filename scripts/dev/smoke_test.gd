@@ -4,7 +4,7 @@ extends Node
 ## 시작 로고 → 메인화면 → 설정/모드/로비/꾸미기 화면을 자동으로 한 바퀴 돌고 종료합니다.
 ## GitHub 자동 빌드에서 스크립트 오류를 미리 잡는 데 씁니다.
 
-const TIMEOUT_SEC := 1500.0
+const TIMEOUT_SEC := 2400.0   # 미니게임이 늘어서 25분으로는 빠듯함 (2026-12-11)
 
 
 func _ready() -> void:
