@@ -35,6 +35,8 @@ const MG_MAP := {
 	"rum_pour": "mg_ink_paint",
 	"row_race": "mg_f",
 	"sand_castle": "mg_e",               ## Funshine (햇살 해변)
+	"coconut_catch": "mg_e",
+	"flag_grab": "mg_c",
 	"sea_shanty": "mg_e",                ## 소개 화면 동안만 (게임이 시작되면 직접 만든 뱃노래로 바꿈)
 }
 const MG_PITCH := 1.04         ## 미니게임 음악은 살짝 빠르게
