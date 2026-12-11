@@ -17,12 +17,12 @@ const BOARD_TITLES := {"palm_shore": "PALM SHORE"}
 ## 라운드 시작 미니게임 등수대로 고르는 특수 주사위 (매 라운드 6가지 중 4가지가 깔림)
 ##   id: [이름, 나오는 숫자들]
 const RACE_DICE := {
-	"big": ["BIG DIE", [4, 5, 6], "Rolls 4, 5 or 6. Great for covering ground."],
-	"gamble": ["GAMBLE DIE", [0, 10], "All or nothing: 10 spaces, or 0 and you stay put."],
-	"normal": ["NORMAL DIE", [1, 2, 3, 4, 5, 6], "An ordinary die: 1 to 6."],
-	"small": ["SMALL DIE", [1, 2, 3], "Rolls 1, 2 or 3. Handy for landing exactly on the lighthouse stairs."],
-	"even": ["EVEN DIE", [2, 4, 6], "Rolls 2, 4 or 6."],
-	"odd": ["ODD DIE", [1, 3, 5], "Rolls 1, 3 or 5."],
+	"big": ["BIG DIE", [4, 5, 6], "Rolls 4, 5 or 6. Great for covering ground.", "Goes far"],
+	"gamble": ["GAMBLE DIE", [0, 10], "All or nothing: 10 spaces, or 0 and you stay put.", "All or nothing"],
+	"normal": ["NORMAL DIE", [1, 2, 3, 4, 5, 6], "An ordinary die: 1 to 6.", "Ordinary die"],
+	"small": ["SMALL DIE", [1, 2, 3], "Rolls 1, 2 or 3. Handy for landing exactly on the lighthouse stairs.", "Good for exact landings"],
+	"even": ["EVEN DIE", [2, 4, 6], "Rolls 2, 4 or 6.", "Even numbers only"],
+	"odd": ["ODD DIE", [1, 3, 5], "Rolls 1, 3 or 5.", "Odd numbers only"],
 }
 const DICE_ORDER := ["big", "gamble", "even", "normal", "odd", "small"]
 ## 관문: 이름 · 조건 설명 · 검사
@@ -209,248 +209,67 @@ func _round_minigame() -> Array:
 
 
 ## 주사위 고르기: 6가지 중 4가지가 깔리고, 미니게임 1등부터 하나씩 고름 (꼴찌는 남은 것)
-##   상점처럼 생긴 진열판 하나를 열어 두고 차례대로 고름. 가져간 주사위에는 가져간 사람 이름이 찍힘
+##   가방처럼 화면 아래에서 올라오는 서랍(DiceDrawer)을 열어 두고 차례대로 고름. 가져간 카드에는 가져간 사람 이름
 func _dice_draft(order: Array) -> void:
 	var pool: Array = DICE_ORDER.duplicate()
 	_shuffle(pool)
 	var offer: Array = pool.slice(0, 4)
 	offer.sort_custom(func(a: String, b: String) -> bool: return DICE_ORDER.find(a) < DICE_ORDER.find(b))
-	var st := _draft_stall(offer)
-	await (st["tween"] as Tween).finished
-	var taken := {}       # id → 가져간 사람
+	var nms := []
+	var vls := []
+	var shs := []
+	var lgs := []
+	var txs := []
+	for id: String in offer:
+		nms.append(tr(String(RACE_DICE[id][0])))
+		vls.append(_die_label(id).split("  ")[-1])
+		shs.append(tr(String(RACE_DICE[id][3])))
+		lgs.append(tr(String(RACE_DICE[id][2])))
+		txs.append(_die_icon(id))
+	var dr := DiceDrawer.new()
+	dr.setup(offer, nms, vls, shs, lgs, txs)
+	_popup_root.add_child(dr)
+	await get_tree().create_timer(0.35, false).timeout
+	var taken := {}
 	shot_hint = "77_dice_draft"
 	for k in order.size():
 		var q: Dictionary = order[k]
 		var left: Array = offer.filter(func(id: String) -> bool: return not taken.has(id))
 		var who := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
-		(st["turn"] as Label).text = tr("%s is picking (%d)") % [who, _rank_at(order, k) + 1]
+		var mine := _ctl(q) == "me" and not _is_auto(q) and left.size() > 1
+		dr.set_turn(tr("%s is picking (%d)") % [who, _rank_at(order, k) + 1], mine)
 		var pick: String = left[0]
 		if left.size() > 1:
 			var keep := _use_aux(q)
 			var want := _cpu_pick_die(q, left)
 			_rng = keep
-			_dialog_choice = -1
-			var mine := _ctl(q) == "me" and not _is_auto(q)
-			for i in offer.size():
-				var bt: Button = st["buttons"][i]
-				bt.disabled = not mine or taken.has(offer[i])
-				bt.visible = not taken.has(offer[i])
+			var c := -1
 			if _is_remote(q):
-				_dialog_choice = int(await _get_dec(q))
+				c = int(await _get_dec(q))
 			elif _is_auto(q):
-				await get_tree().create_timer(1.3, false).timeout
-				_dialog_choice = offer.find(want)
-				# CPU 가 고르는 카드가 살짝 빛남
-				var cd: Control = st["cards"][_dialog_choice]
-				cd.set_meta("hover", true)
-				cd.queue_redraw()
-				await get_tree().create_timer(0.35, false).timeout
-			while _dialog_choice < 0 or taken.has(offer[clampi(_dialog_choice, 0, offer.size() - 1)]):
-				if _dialog_choice >= 0:
-					_dialog_choice = -1
-				await get_tree().process_frame
+				await get_tree().create_timer(0.9, false).timeout
+				dr.show_pick(offer.find(want))
+				await get_tree().create_timer(0.6, false).timeout
+				c = offer.find(want)
+			else:
+				c = int(await dr.picked)
+			if c < 0 or c >= offer.size() or taken.has(offer[c]):
+				c = offer.find(left[0])
 			if not _is_remote(q):
-				_put_dec(q, _dialog_choice)
-			pick = offer[_dialog_choice]
+				_put_dec(q, c)
+			pick = offer[c]
 		else:
+			dr.show_pick(offer.find(pick))
 			await get_tree().create_timer(0.6, false).timeout
 		taken[pick] = q
 		q["rdie"] = pick
-		_draft_mark(st, offer.find(pick), q, who)
+		dr.mark_taken(offer.find(pick), who, _pawn_col(q))
 		await get_tree().create_timer(0.45, false).timeout
-	(st["turn"] as Label).text = tr("Everyone has a die - roll on!")
-	for bt: Button in st["buttons"]:
-		bt.visible = false
+	dr.set_turn(tr("Everyone has a die - roll on!"), false)
 	shot_hint = "77_dice_this_round"
-	await get_tree().create_timer(1.6, false).timeout
-	var dim: Control = st["dim"]
-	var t := create_tween()
-	t.tween_property(dim, "modulate:a", 0.0, 0.25)
-	await t.finished
-	dim.queue_free()
-
-
-## 주사위 진열판 (상점 진열장과 같은 모양): {dim, cards, buttons, turn, tween}
-func _draft_stall(offer: Array) -> Dictionary:
-	var dim := _modal_dim()
-	dim.color = Color(0, 0.02, 0.025, 0.0)
-	create_tween().tween_property(dim, "color:a", 0.7, 0.25)
-	var stall := Control.new()
-	stall.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stall.size = Vector2(1240, 860)
-	dim.add_child(stall)
-	var vp := get_viewport().get_visible_rect().size
-	var sc := minf(vp.x / 1320.0, vp.y / 920.0)
-	stall.scale = Vector2.ONE * sc
-	stall.position = (vp - stall.size * sc) * 0.5
-	stall.draw.connect(func() -> void:
-		var r := Rect2(Vector2.ZERO, stall.size)
-		var top := Color(0.05, 0.11, 0.12, 0.97)
-		var bot := Color(0.015, 0.035, 0.04, 0.98)
-		stall.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([top, top, bot, bot]))
-		for k in 8:
-			stall.draw_circle(Vector2(r.size.x * 0.5, 60), 520.0 - k * 55.0, Color(0.95, 0.65, 0.3, 0.012 + k * 0.004))
-		stall.draw_rect(r, Color(HudStyle.BRASS, 0.85), false, 2.0)
-		stall.draw_rect(r.grow(-10), Color(HudStyle.BRASS, 0.3), false, 1.0)
-		for c in [[Vector2(-5, -5), 1.0, 1.0], [Vector2(r.end.x + 5, -5), -1.0, 1.0], [Vector2(-5, r.end.y + 5), 1.0, -1.0], [r.end + Vector2(5, 5), -1.0, -1.0]]:
-			var o: Vector2 = c[0]
-			stall.draw_line(o, o + Vector2(c[1] * 26.0, 0), HudStyle.BRASS_HI, 2.0)
-			stall.draw_line(o, o + Vector2(0, c[2] * 26.0), HudStyle.BRASS_HI, 2.0)
-		stall.draw_line(Vector2(380, 132), Vector2(600, 132), Color(HudStyle.BRASS, 0.7), 1.0)
-		stall.draw_line(Vector2(640, 132), Vector2(860, 132), Color(HudStyle.BRASS, 0.7), 1.0)
-		var m := Vector2(620, 132)
-		stall.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -5), m + Vector2(5, 0), m + Vector2(0, 5), m + Vector2(-5, 0)]), HudStyle.BRASS_HI)
-		stall.draw_rect(Rect2(60, 642, 1120, 3), Color(HudStyle.BRASS, 0.35), true)
-		stall.draw_rect(Rect2(60, 645, 1120, 10), Color(0, 0, 0, 0.35), true))
-	var title := HudStyle.label(tr("PICK YOUR DIE"), 52, HudStyle.BONE_HI, HudStyle.SERIF)
-	var tf := FontVariation.new()
-	tf.base_font = HudStyle.SERIF
-	tf.spacing_glyph = 10
-	title.add_theme_font_override("font", tf)
-	title.add_theme_constant_override("shadow_outline_size", 10)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 40)
-	title.size = Vector2(1240, 70)
-	stall.add_child(title)
-	var cap := HudStyle.label(tr("Pick in minigame order"), 15, Color(HudStyle.BRASS_HI, 0.85), HudStyle.SERIF)
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cap.position = Vector2(0, 144)
-	cap.size = Vector2(1240, 22)
-	stall.add_child(cap)
-	var base_msg := tr("Point at a die for details")
-	var msg := HudStyle.label(base_msg, 19, Color(HudStyle.BONE, 0.85), HudStyle.SERIF)
-	msg.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg.position = Vector2(90, 672)
-	msg.size = Vector2(1060, 60)
-	stall.add_child(msg)
-	var turn := HudStyle.label("", 24, HudStyle.BRASS_HI, HudStyle.SERIF)
-	turn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	turn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	turn.position = Vector2(0, 760)
-	turn.size = Vector2(1240, 40)
-	stall.add_child(turn)
-	var cards := []
-	var buttons := []
-	for k in offer.size():
-		var id := String(offer[k])
-		var card := Control.new()
-		card.mouse_filter = Control.MOUSE_FILTER_STOP
-		card.position = Vector2(70 + k * 280, 196)
-		card.size = Vector2(260, 440)
-		card.set_meta("hover", false)
-		card.set_meta("owner_col", Color(0, 0, 0, 0))
-		stall.add_child(card)
-		cards.append(card)
-		card.draw.connect(func() -> void:
-			var r := Rect2(Vector2.ZERO, card.size)
-			var on: bool = card.get_meta("hover")
-			if on:
-				for i in 5:
-					card.draw_rect(r.grow(3.0 + i * 4.0), Color(HudStyle.BRASS, 0.05), true)
-			var tc := Color(0.07, 0.17, 0.19, 0.97)
-			var bc := Color(0.02, 0.05, 0.06, 0.98)
-			card.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([tc, tc, bc, bc]))
-			var ctr := Vector2(r.size.x * 0.5, 108)
-			for i in 6:
-				card.draw_circle(ctr, 92.0 - i * 13.0, Color(0.35, 0.6, 0.62, 0.03 + i * 0.012))
-			var oc: Color = card.get_meta("owner_col")
-			var line := oc if oc.a > 0.0 else (HudStyle.BRASS_HI if on else Color(HudStyle.BRASS, 0.7))
-			card.draw_rect(r, line, false, 2.5 if oc.a > 0.0 else (1.5 if on else 1.0))
-			card.draw_rect(r.grow(-6), Color(line, 0.3), false, 1.0)
-			card.draw_line(Vector2(30, 212), Vector2(r.size.x - 30, 212), Color(HudStyle.BRASS, 0.35), 1.0)
-			var m := Vector2(r.size.x * 0.5, 212)
-			card.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)]), Color(HudStyle.BRASS, 0.85)))
-		var ic := HudStyle.tex(_die_icon(id), Vector2(176, 176))
-		ic.position = Vector2(42, 22)
-		card.add_child(ic)
-		card.set_meta("icon", ic)
-		var nm := HudStyle.label(tr(String(RACE_DICE[id][0])), 22, HudStyle.BONE_HI, HudStyle.SERIF)
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.position = Vector2(8, 224)
-		nm.size = Vector2(244, 30)
-		card.add_child(nm)
-		var vl := HudStyle.label(_die_label(id).split("  ")[-1], 30, HudStyle.GOLD_NUM, HudStyle.OLD)
-		vl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vl.position = Vector2(8, 262)
-		vl.size = Vector2(244, 40)
-		card.add_child(vl)
-		var own := HudStyle.label("", 20, HudStyle.BONE_HI, HudStyle.SERIF)
-		own.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		own.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		own.position = Vector2(8, 384)
-		own.size = Vector2(244, 30)
-		card.add_child(own)
-		card.set_meta("owner", own)
-		var pick := HudStyle.key_button(str(k + 1), tr("PICK"), true)
-		pick.set_meta("sfx", "equip")
-		card.add_child(pick)
-		pick.position = Vector2(55, 378)
-		pick.ready.connect(func() -> void: pick.position.x = (260 - pick.size.x) * 0.5, CONNECT_ONE_SHOT)
-		pick.disabled = true
-		var idx := k
-		pick.pressed.connect(func() -> void:
-			if not pick.disabled:
-				_dialog_choice = idx)
-		buttons.append(pick)
-		var long_txt := tr(String(RACE_DICE[id][2]))
-		var show_desc := func() -> void:
-			card.set_meta("hover", true)
-			card.queue_redraw()
-			msg.text = long_txt
-		var hide_desc := func() -> void:
-			card.set_meta("hover", false)
-			card.queue_redraw()
-			msg.text = base_msg
-		card.mouse_entered.connect(show_desc)
-		card.mouse_exited.connect(hide_desc)
-		pick.mouse_entered.connect(show_desc)
-	# 키보드 1~4
-	var keys := Control.new()
-	keys.set_script(preload("res://scripts/ui/key_relay.gd"))
-	stall.add_child(keys)
-	keys.key_pressed.connect(func(code: int) -> void:
-		if code >= KEY_1 and code <= KEY_4:
-			var i := code - KEY_1
-			if i < buttons.size() and not (buttons[i] as Button).disabled:
-				(buttons[i] as Button).pressed.emit())
-	# 여는 연출 (상점과 같음)
-	Audio.play("toast")
-	stall.modulate.a = 0.0
-	stall.position.y += 30.0 * sc
-	for k in cards.size():
-		(cards[k] as Control).modulate.a = 0.0
-		(cards[k] as Control).position.y += 24.0
-	var t := create_tween()
-	t.tween_property(stall, "modulate:a", 1.0, 0.25)
-	t.parallel().tween_property(stall, "position:y", stall.position.y - 30.0 * sc, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	for k in cards.size():
-		var cd: Control = cards[k]
-		t.parallel().tween_property(cd, "modulate:a", 1.0, 0.25).set_delay(0.15 + k * 0.07)
-		t.parallel().tween_property(cd, "position:y", cd.position.y - 24.0, 0.3).set_delay(0.15 + k * 0.07).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	t.tween_callback(func() -> void: Audio.play("tab"))
-	return {"dim": dim, "cards": cards, "buttons": buttons, "turn": turn, "tween": t}
-
-
-## 가져간 주사위: 테두리가 그 사람 색, 아래에 이름, 그림이 반짝
-func _draft_mark(st: Dictionary, i: int, q: Dictionary, who: String) -> void:
-	var card: Control = st["cards"][i]
-	var col := _pawn_col(q)
-	card.set_meta("owner_col", col)
-	card.set_meta("hover", false)
-	card.queue_redraw()
-	var own: Label = card.get_meta("owner")
-	own.text = who
-	own.add_theme_color_override("font_color", col.lightened(0.25))
-	(st["buttons"][i] as Button).visible = false
-	var ic: Control = card.get_meta("icon")
-	ic.pivot_offset = ic.size * 0.5
-	var bt := create_tween()
-	bt.tween_property(ic, "scale", Vector2.ONE * 1.15, 0.08)
-	bt.tween_property(ic, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
-	Audio.play("equip")
+	await get_tree().create_timer(1.4, false).timeout
+	dr.close()
+	await get_tree().create_timer(0.25, false).timeout
 
 
 func _die_icon(id: String) -> Texture2D:

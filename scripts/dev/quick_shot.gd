@@ -1396,7 +1396,21 @@ func _run() -> void:
 			TranslationServer.set_locale("ko")
 			var order: Array = gr._pawns.duplicate()
 			gr._mg_ranks = {}
-			if "draftshot" in _want:
+			if "drafthuman" in _want:
+				# 사람(나)이 2등: 키보드로 → 한 번, 스페이스로 가져가기
+				GameState.debug_autoplay = false
+				order[1]["cpu"] = false
+				gr._dice_draft(order)
+				await get_tree().create_timer(3.5, false).timeout
+				for code in [KEY_RIGHT, KEY_SPACE]:
+					var ev := InputEventKey.new()
+					ev.keycode = code
+					ev.physical_keycode = code
+					ev.pressed = true
+					Input.parse_input_event(ev)
+					await get_tree().create_timer(0.3, false).timeout
+				await get_tree().create_timer(6.0, false).timeout
+			elif "draftshot" in _want:
 				gr._dice_draft(order)
 				for k in 3:
 					await get_tree().create_timer(1.4 if k == 0 else 2.1, false).timeout
