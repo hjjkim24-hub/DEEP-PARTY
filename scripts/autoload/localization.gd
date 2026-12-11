@@ -833,7 +833,7 @@ const KO := {
 	"Get 5 coins.": "동전 5개를 받습니다.",
 	"+10 COINS": "동전 +10",
 	"Get 10 coins.": "동전 10개를 받습니다.",
-	"ROLL AGAIN": "추가 주사위",
+	"ROLL AGAIN": "한 번 더",
 	"Roll the dice one more time, right now!": "지금 바로 주사위를 한 번 더 굴립니다.",
 	"LUCKY SPACES": "타일 변환",
 	"Lucky spaces (+5 coins) pop up around the board!": "보드 곳곳에 동전을 주는 칸(+5)이 생깁니다!",
