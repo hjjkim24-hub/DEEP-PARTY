@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1312,6 +1312,17 @@ func _run() -> void:
 			print("RACE END round=", gr._round, " winner=", w.get("name", "?"), " finished=", w.get("finished", false), " coin_win=", w.get("coin_win", false))
 			for q in gr._pawns:
 				print("RACE final ", q["name"], " to_goal=", gr.to_goal(q), " coins=", q["coins"])
+			get_tree().quit(0)
+			return
+		if "racecardpop" in _want:
+			# 레이스 찬스 카드 그림 확인 (앞면이 보일 때 찍기)
+			var R = load("res://scripts/board/rules.gd")
+			for id in ["snare", "coins10"]:
+				gr._card_popup(R.card(id))
+				for k in 6:
+					await get_tree().create_timer(0.6, false).timeout
+					await _shot("cardpop_%s_%d" % [id, k])
+				await get_tree().create_timer(2.0, false).timeout
 			get_tree().quit(0)
 			return
 		if "racecards" in _want:

@@ -4414,6 +4414,11 @@ func _draw_card(p: Dictionary) -> void:
 	await _apply_card(p, String(c["id"]))
 
 
+## 찬스 카드 그림 경로 (보드마다 다른 그림을 쓰려면 덮어쓰기)
+func _card_art_path(id: String) -> String:
+	return "res://textures/ui/cards/art/%s.png" % id
+
+
 func _card_icon(id: String) -> Texture2D:
 	match id:
 		"trophy_minigame":
@@ -4581,7 +4586,7 @@ func _card_popup(c: Dictionary) -> void:
 	fsb.shadow_offset = Vector2(0, 2)
 	frame.add_theme_stylebox_override("panel", fsb)
 	front.add_child(frame)
-	var art_path := "res://textures/ui/cards/art/%s.png" % id
+	var art_path := _card_art_path(id)
 	if ResourceLoader.exists(art_path):
 		var art := TextureRect.new()
 		art.texture = load(art_path)

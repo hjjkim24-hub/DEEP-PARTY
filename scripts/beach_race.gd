@@ -989,6 +989,12 @@ func _draw_card(p: Dictionary) -> void:
 	await _apply_card(p, String(c["id"]))
 
 
+## 해변 레이스용 카드 그림 (없으면 원래 그림)
+func _card_art_path(id: String) -> String:
+	var p := "res://textures/ui/cards/art_beach/%s.png" % id
+	return p if ResourceLoader.exists(p) else super(id)
+
+
 func _card_icon(id: String) -> Texture2D:
 	match id:
 		"big_wave":
