@@ -14,7 +14,17 @@ extends "res://scripts/board/board_session.gd"
 
 const BOARD_TITLES := {"palm_shore": "PALM SHORE"}
 ## 미니게임 등수 → 탈것 (이름 · 보너스 주사위 최대값)
-const RIDES := [["SURFBOARD", 6], ["BODYBOARD", 3], ["SWIM RING", 2], ["BAREFOOT", 0]]
+## 라운드 시작 미니게임 등수대로 고르는 특수 주사위 (매 라운드 6가지 중 4가지가 깔림)
+##   id: [이름, 나오는 숫자들]
+const RACE_DICE := {
+	"big": ["BIG DIE", [4, 5, 6]],
+	"gamble": ["GAMBLE DIE", [0, 10]],
+	"normal": ["NORMAL DIE", [1, 2, 3, 4, 5, 6]],
+	"small": ["SMALL DIE", [1, 2, 3]],
+	"even": ["EVEN DIE", [2, 4, 6]],
+	"odd": ["ODD DIE", [1, 3, 5]],
+}
+const DICE_ORDER := ["big", "gamble", "even", "normal", "odd", "small"]
 ## 관문: 이름 · 조건 설명 · 검사
 const GATES := {
 	"gate_tide": ["TIDE BRIDGE", "Roll 4 or more to cross"],
@@ -103,7 +113,7 @@ func _after_intro() -> void:
 	shot_hint = "70_race_rules"
 	await _serious_banner(tr("RACE TO THE LIGHTHOUSE"), tr("PALM SHORE"),
 		tr("Reach the finish or collect %d coins first!") % Rules.RACE_COIN_GOAL, HudStyle.BRASS, 1.8)
-	await _banner(tr("WIN THE MINIGAME, GET A FASTER RIDE!"), tr("1st surfboard +1~6 · 2nd bodyboard +1~3 · 3rd swim ring +1~2"), 1.8)
+	await _banner(tr("WIN THE MINIGAME, PICK YOUR DICE FIRST!"), tr("Each round, players pick a special die in minigame order"), 1.8)
 	await _game_loop()
 
 
@@ -185,7 +195,7 @@ func _round_minigame() -> Array:
 	Engine.time_scale = 1.0
 	Audio.play("start")
 	shot_hint = "76_round_minigame"
-	await _banner(tr("MINIGAME!"), tr("Win to get a faster ride this round"), 0.9)
+	await _banner(tr("MINIGAME!"), tr("Win to pick your dice first"), 0.9)
 	var order: Array
 	if rig_ranking.size() == _pawns.size():
 		order = rig_ranking.duplicate()
@@ -194,52 +204,140 @@ func _round_minigame() -> Array:
 		order = await _play_minigame(rig_minigame)
 	rig_ranking = []
 	rig_minigame = ""
+	await _dice_draft(order)
+	return order
+
+
+## 주사위 고르기: 6가지 중 4가지가 깔리고, 미니게임 1등부터 하나씩 고름 (꼴찌는 남은 것)
+func _dice_draft(order: Array) -> void:
+	var pool: Array = DICE_ORDER.duplicate()
+	_shuffle(pool)
+	var offer: Array = pool.slice(0, 4)
+	offer.sort_custom(func(a: String, b: String) -> bool: return DICE_ORDER.find(a) < DICE_ORDER.find(b))
+	var taken := []
+	shot_hint = "77_dice_draft"
+	for k in order.size():
+		var q: Dictionary = order[k]
+		var left: Array = offer.filter(func(id: String) -> bool: return not id in taken)
+		if left.is_empty():
+			left = offer.duplicate()
+		var pick: String = left[0]
+		if left.size() > 1 and k < order.size() - 1:
+			var opts := []
+			var locked := []
+			for i in offer.size():
+				var id: String = offer[i]
+				opts.append(_die_label(id))
+				if id in taken:
+					locked.append(i)
+			var keep := _use_aux(q)
+			var want := _cpu_pick_die(q, left)
+			_rng = keep
+			var who := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
+			var c := await _ask(q, tr("PICK YOUR DIE"), tr("%s picks a die for this round") % who, opts, offer.find(want), null, locked)
+			pick = offer[clampi(c, 0, offer.size() - 1)]
+			if pick in taken:
+				pick = left[0]
+		taken.append(pick)
+		q["rdie"] = pick
+	# 누가 어떤 주사위를 골랐는지
 	var dim := _modal_dim()
 	var panel := _modal_panel(dim, Color(AQUA, 0.7))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
 	var title := Label.new()
-	title.text = tr("RIDES THIS ROUND")
+	title.text = tr("DICE THIS ROUND")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 38)
 	v.add_child(title)
 	for k in order.size():
 		var q: Dictionary = order[k]
-		var rk := mini(_rank_at(order, k), RIDES.size() - 1)
-		q["ride"] = rk
-		var row := _result_row(rk + 1, q, 0, false)
-		var ride := Label.new()
-		var bonus: int = RIDES[rk][1]
-		ride.text = tr(String(RIDES[rk][0])) + ("   +1~%d" % bonus if bonus > 0 else "")
-		ride.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		ride.add_theme_font_size_override("font_size", 24)
-		ride.add_theme_color_override("font_color", GOLD if rk == 0 else (PEARL if bonus > 0 else Color(PEARL, 0.5)))
-		row.add_child(ride)
+		var row := _result_row(_rank_at(order, k) + 1, q, 0, false)
+		var dl := Label.new()
+		dl.text = _die_label(String(q.get("rdie", "normal")))
+		dl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		dl.add_theme_font_size_override("font_size", 24)
+		dl.add_theme_color_override("font_color", GOLD if k == 0 else PEARL)
+		row.add_child(dl)
 		v.add_child(row)
 	await _show_modal(panel)
-	shot_hint = "77_rides"
-	await get_tree().create_timer(2.4, false).timeout
+	shot_hint = "77_dice_this_round"
+	await get_tree().create_timer(2.2, false).timeout
 	dim.queue_free()
-	return order
 
 
-## 주사위 뒤: 탈것 보너스 주사위 → 관문 검사 (못 건너면 0칸)
+## 버튼 글: "큰 주사위 4~6", "도박 주사위 0 / 10", "짝수 주사위 2·4·6"
+func _die_label(id: String) -> String:
+	var vals: Array = RACE_DICE[id][1]
+	var txt := ""
+	if id == "normal" or id == "big" or id == "small":
+		txt = "%d~%d" % [vals[0], vals[-1]]
+	elif id == "gamble":
+		txt = "0 / 10"
+	else:
+		txt = "·".join(vals.map(func(x: int) -> String: return str(x)))
+	return "%s  %s" % [tr(String(RACE_DICE[id][0])), txt]
+
+
+## CPU: 결승이 가까우면 딱 맞출 수 있는 주사위, 아니면 많이 가는 주사위 (난이도별)
+func _cpu_pick_die(p: Dictionary, left_ids: Array) -> String:
+	var lv := _cpu_level(p)
+	if lv == 0 and _rng.randf() < 0.6:
+		return left_ids[_rng.randi() % left_ids.size()]
+	var togo := int(_dist.get(int(p["tile"]), 99))
+	var lead := true
+	for q in _rivals(p):
+		if int(_dist.get(int(q["tile"]), 99)) < togo:
+			lead = false
+	var best: String = left_ids[0]
+	var bs := -INF
+	for id: String in left_ids:
+		var vals: Array = RACE_DICE[id][1]
+		var sc := 0.0
+		for v: int in vals:
+			if togo <= 12:
+				if v == togo:
+					sc += togo + 8.0
+				elif v < togo:
+					sc += v
+			else:
+				sc += v
+		sc /= float(vals.size())
+		# 어려움: 앞서면 고르게 나오는 쪽, 뒤처지면 도박도 좋아함
+		if lv == 2 and id == "gamble":
+			sc += -1.0 if lead else 1.0
+		if lv == 1:
+			sc += _rng.randf_range(-0.8, 0.8)
+		if sc > bs:
+			bs = sc
+			best = id
+	return best
+
+
+## 해변 레이스: 고른 특수 주사위로 숫자
+func _roll_value(p: Dictionary) -> int:
+	var vals: Array = RACE_DICE.get(String(p.get("rdie", "normal")), RACE_DICE["normal"])[1]
+	return int(vals[_rng.randi() % vals.size()])
+
+
+## 도박 주사위 (0 / 10) 는 보통 주사위 면이 없어서: 굴린 뒤 주사위 대신 큰 숫자가 툭
+func _roll_show(p: Dictionary, n: int) -> void:
+	if n >= 1 and n <= 6:
+		await _dice.roll_to(n)
+		return
+	await _dice.roll_to(1 if n == 0 else 6)
+	_dice.hide_dice()
+	_float_text(p, str(n), GOLD if n > 0 else Color(1.0, 0.55, 0.5), ITEM_TEX["dice"])
+	Audio.play("coins" if n > 0 else "remove")
+	await get_tree().create_timer(0.5, false).timeout
+
+
+## 주사위 뒤: 관문 검사 (못 건너면 0칸) · 등대 계단
 func _after_roll(p: Dictionary, n: int) -> int:
-	var rk := int(p.get("ride", RIDES.size() - 1))
-	var bonus: int = RIDES[rk][1]
-	if bonus > 0:
-		_steps_label.text = str(n)
-		_steps_label.visible = true
-		_pop(_steps_label)
-		await get_tree().create_timer(0.45, false).timeout
-		var m := _rng.randi_range(1, bonus)
-		Audio.play("dice_shake")
-		await _dice.roll_to(m)
-		Audio.play("dice_land")
-		_float_text(p, "%s +%d" % [tr(String(RIDES[rk][0])), m], GOLD, ITEM_TEX["dice"])
-		n += m
-		await get_tree().create_timer(0.35, false).timeout
+	if n <= 0:
+		p["gate_fail"] = true      # 도박 주사위 0: 제자리 (칸 효과도 없음)
+		return 0
 	if p.has("at_gate"):
 		var g := int(p["at_gate"])
 		var kind := String(world.spaces[g]["kind"])

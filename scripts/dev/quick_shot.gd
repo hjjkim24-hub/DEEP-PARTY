@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1340,6 +1340,31 @@ func _run() -> void:
 				for q2 in gr._pawns:
 					nets.append(bool(q2.get("netted", false)))
 				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"], " netted ", nets)
+			get_tree().quit(0)
+			return
+		if "drafttest" in _want:
+			# 주사위 고르기: 미니게임 순서대로 4명이 고름
+			TranslationServer.set_locale("ko")
+			var order: Array = gr._pawns.duplicate()
+			gr._mg_ranks = {}
+			if "draftshot" in _want:
+				gr._dice_draft(order)
+				for k in 3:
+					await get_tree().create_timer(0.9 if k == 0 else 1.6, false).timeout
+					await _shot("dice_draft_%d" % k)
+				await get_tree().create_timer(3.5, false).timeout
+				await _shot("dice_draft_sum")
+			else:
+				await gr._dice_draft(order)
+			var got := []
+			for q in order:
+				got.append(String(q.get("rdie", "?")))
+			print("DRAFT ", got)
+			var hist := {}
+			for k in 300:
+				var v: int = gr._roll_value(order[0])
+				hist[v] = int(hist.get(v, 0)) + 1
+			print("DRAFT roll hist ", order[0]["rdie"], " ", hist)
 			get_tree().quit(0)
 			return
 		if "shoptest" in _want:
@@ -1443,10 +1468,8 @@ func _run() -> void:
 				if int(gr._dist.get(i, 9999)) == 3:
 					t = i
 			p["tile"] = t
-			p["ride"] = 99
 			(p["node"] as Node3D).position = gr._spot_on(t, p)
 			gr._cinematic((p["node"] as Node3D).position + Vector3(6, 5, 6), (p["node"] as Node3D).position, 0.2, 0.2)
-			p["ride"] = gr.RIDES.size() - 1
 			if "stairsshot" in _want:
 				TranslationServer.set_locale("ko")
 				var nd: Node3D = p["node"]

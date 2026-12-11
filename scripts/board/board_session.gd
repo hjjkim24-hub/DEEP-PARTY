@@ -1508,10 +1508,10 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	var netted := bool(p.get("netted", false))
 	var fixed := int(p.get("fixed_roll", 0))     # 황금 주사위: 고른 숫자 그대로
 	p.erase("fixed_roll")
-	var n: int = rig if rig > 0 else (fixed if fixed > 0 else (_rng.randi_range(1, 3) if netted else _rng.randi_range(1, 6)))
+	var n: int = rig if rig > 0 else (fixed if fixed > 0 else (_rng.randi_range(1, 3) if netted else _roll_value(p)))
 	Audio.play("dice_shake")
 	_pawn_bump(node)
-	await _dice.roll_to(n)
+	await _roll_show(p, n)
 	Audio.play("dice_land")
 	if netted:
 		_free_net(p)
@@ -1601,6 +1601,16 @@ static func _keep_words(t: String) -> String:
 
 
 ## 아이템을 쓴 뒤 다시 주사위 앞으로
+## 주사위 숫자 (보드마다: 해변 레이스는 고른 특수 주사위)
+func _roll_value(_p: Dictionary) -> int:
+	return _rng.randi_range(1, 6)
+
+
+## 주사위가 굴러 숫자가 보이는 연출 (기본: 보통 주사위)
+func _roll_show(_p: Dictionary, n: int) -> void:
+	await _dice.roll_to(n)
+
+
 ## 주사위 굴리기 전에 고르는 것 (기본: 없음). true 를 돌려주면 이번 차례는 이동 없이 끝
 func _pre_turn(_p: Dictionary) -> bool:
 	return false
