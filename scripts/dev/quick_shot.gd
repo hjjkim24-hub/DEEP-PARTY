@@ -619,6 +619,55 @@ func _run() -> void:
 			await _mg_shot(wv.split(":")[1], wv.begins_with("mgintro:"))
 			get_tree().quit(0)
 			return
+	# diceicons: 해변 레이스 특수 주사위 아이콘 (배경 투명) → textures/ui/dice/<id>.png
+	if "diceicons" in _want:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(320, 320)
+		vp.transparent_bg = true
+		vp.own_world_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		var envn := WorldEnvironment.new()
+		var en := Environment.new()
+		en.background_mode = Environment.BG_CLEAR_COLOR
+		en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		en.ambient_light_color = Color(0.75, 0.72, 0.68)
+		en.ambient_light_energy = 0.6
+		en.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		envn.environment = en
+		vp.add_child(envn)
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-50, -35, 0)
+		sun.light_energy = 1.5
+		vp.add_child(sun)
+		var fill := DirectionalLight3D.new()
+		fill.rotation_degrees = Vector3(-20, 140, 0)
+		fill.light_energy = 0.4
+		vp.add_child(fill)
+		var camn := Camera3D.new()
+		camn.fov = 30.0
+		vp.add_child(camn)
+		camn.look_at_from_position(Vector3(2.4, 2.2, 3.3), Vector3.ZERO, Vector3.UP)
+		var die = load("res://scripts/world3d/dice3d.gd").new()
+		vp.add_child(die)
+		await get_tree().process_frame
+		die.visible = true
+		die.spinning = false
+		die.set_process(false)
+		var body: MeshInstance3D = die.get_child(0)
+		DirAccess.make_dir_recursive_absolute("res://textures/ui/dice")
+		for id in ["normal", "big", "gamble", "even", "odd", "small"]:
+			die.set_skin("" if id == "normal" else id)
+			die.scale = Vector3.ONE * (0.72 if id == "small" else 1.0)     # 작은 주사위는 작게
+			# 칸 1 (위) · 2 · 3 이 보이게: 위 · 앞 · 오른쪽
+			body.basis = Basis(Vector3.UP, 0.0)
+			for f in 6:
+				await RenderingServer.frame_post_draw
+			var img := vp.get_texture().get_image()
+			img.save_png(ProjectSettings.globalize_path("res://textures/ui/dice/%s.png" % id))
+			print("DICEICON ", id)
+		get_tree().quit(0)
+		return
 	# tutmap: 튜토리얼 보드 전체 모습 (안내창 · UI 없이 위에서 · 비스듬히)
 	if "tutmap" in _want:
 		GameState.tutorial_active = true
@@ -1350,10 +1399,23 @@ func _run() -> void:
 			if "draftshot" in _want:
 				gr._dice_draft(order)
 				for k in 3:
-					await get_tree().create_timer(0.9 if k == 0 else 1.6, false).timeout
+					await get_tree().create_timer(0.9 if k == 0 else 2.0, false).timeout
 					await _shot("dice_draft_%d" % k)
 				await get_tree().create_timer(3.5, false).timeout
 				await _shot("dice_draft_sum")
+				# 도박 주사위로 10
+				var p0: Dictionary = gr._pawns[0]
+				p0["rdie"] = "gamble"
+				var nd: Node3D = p0["node"]
+				gr._follow = null
+				gr._move_camera(nd.position + Vector3(0, 1.3, 0), 1.0, 0.3)
+				await get_tree().create_timer(0.5, false).timeout
+				gr._pre_turn(p0)
+				gr._dice.show_at(nd.position + Vector3(0, gr.DICE_H, 0))
+				await get_tree().create_timer(0.6, false).timeout
+				await gr._roll_show(p0, 10)
+				await get_tree().create_timer(0.2, false).timeout
+				await _shot("dice_gamble_10")
 			else:
 				await gr._dice_draft(order)
 			var got := []

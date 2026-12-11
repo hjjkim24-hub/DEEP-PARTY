@@ -66,6 +66,33 @@ static func _mip(t: Texture2D) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## 주사위 겉모습 바꾸기 (해변 레이스 특수 주사위). skin = "" 이면 보통 상아 주사위
+##   textures/dice/race/<skin>_atlas.png · _normal.png · _rough.png
+var _skin := ""
+var _skins := {}
+
+
+func set_skin(skin: String) -> void:
+	if skin == _skin or _body == null:
+		return
+	_skin = skin
+	var m := _body.material_override as StandardMaterial3D
+	if not _skins.has(skin):
+		if skin == "":
+			_skins[skin] = [_mip(ATLAS), _mip(NORMAL), _mip(ROUGH)]
+		else:
+			var base := "res://textures/dice/race/%s_" % skin
+			if not ResourceLoader.exists(base + "atlas.png"):
+				return
+			_skins[skin] = [_mip(load(base + "atlas.png")), _mip(load(base + "normal.png")), _mip(load(base + "rough.png"))]
+	var t: Array = _skins[skin]
+	m.albedo_texture = t[0]
+	m.normal_texture = t[1]
+	m.roughness_texture = t[2]
+	# 상아 빛(에미션)은 상아 주사위에만 (검붉은 도박 주사위가 뿌옇게 뜨지 않게)
+	m.emission = Color(0.14, 0.11, 0.07) if skin in ["", "even", "odd", "small", "big"] else Color(0.03, 0.01, 0.01)
+
+
 func _process(delta: float) -> void:
 	if not visible:
 		return

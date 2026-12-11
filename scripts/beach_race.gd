@@ -234,7 +234,7 @@ func _dice_draft(order: Array) -> void:
 			var want := _cpu_pick_die(q, left)
 			_rng = keep
 			var who := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
-			var c := await _ask(q, tr("PICK YOUR DIE"), tr("%s picks a die for this round") % who, opts, offer.find(want), null, locked)
+			var c := await _ask_die(q, tr("PICK YOUR DIE"), tr("%s picks a die for this round") % who, offer, locked, offer.find(want))
 			pick = offer[clampi(c, 0, offer.size() - 1)]
 			if pick in taken:
 				pick = left[0]
@@ -254,8 +254,12 @@ func _dice_draft(order: Array) -> void:
 	for k in order.size():
 		var q: Dictionary = order[k]
 		var row := _result_row(_rank_at(order, k) + 1, q, 0, false)
+		var rid := String(q.get("rdie", "normal"))
+		var dic := _icon(_die_icon(rid), 44)
+		dic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(dic)
 		var dl := Label.new()
-		dl.text = _die_label(String(q.get("rdie", "normal")))
+		dl.text = _die_label(rid)
 		dl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		dl.add_theme_font_size_override("font_size", 24)
 		dl.add_theme_color_override("font_color", GOLD if k == 0 else PEARL)
@@ -265,6 +269,100 @@ func _dice_draft(order: Array) -> void:
 	shot_hint = "77_dice_this_round"
 	await get_tree().create_timer(2.2, false).timeout
 	dim.queue_free()
+
+
+func _die_icon(id: String) -> Texture2D:
+	var path := "res://textures/ui/dice/%s.png" % id
+	return load(path) if ResourceLoader.exists(path) else ITEM_TEX["dice"]
+
+
+## 주사위 고르기 창: 주사위 그림 카드 4장 (이미 가져간 건 흐리게 잠김). 사람 · 다른 PC · CPU 모두 _ask 와 같은 방식
+func _ask_die(p: Dictionary, title: String, body: String, offer: Array, locked: Array, auto_choice: int) -> int:
+	var dim := _modal_dim()
+	var panel := _modal_panel(dim, Color(GOLD, 0.8))
+	_dialog_panel = panel
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	panel.add_child(v)
+	var t := Label.new()
+	t.text = title
+	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 40)
+	v.add_child(t)
+	var b := Label.new()
+	b.text = body
+	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_color_override("font_color", Color(PEARL, 0.85))
+	v.add_child(b)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	_dialog_buttons = []
+	_dialog_choice = -1
+	for k in offer.size():
+		var id := String(offer[k])
+		var btn := _glass_button("")
+		btn.custom_minimum_size = Vector2(176, 226)
+		btn.disabled = k in locked
+		var box := VBoxContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", 6)
+		box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		btn.add_child(box)
+		var ic := _icon(_die_icon(id), 128)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(ic)
+		var nl := Label.new()
+		nl.text = tr(String(RACE_DICE[id][0]))
+		nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nl.add_theme_font_size_override("font_size", 20)
+		box.add_child(nl)
+		var vl := Label.new()
+		vl.text = _die_label(id).split("  ")[-1]
+		vl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vl.add_theme_font_size_override("font_size", 18)
+		vl.add_theme_color_override("font_color", GOLD)
+		box.add_child(vl)
+		if k in locked:
+			btn.modulate = Color(1, 1, 1, 0.32)
+		var idx := k
+		btn.pressed.connect(func() -> void: _dialog_choice = idx)
+		row.add_child(btn)
+		_dialog_buttons.append(btn)
+	_dialog_open = true
+	await _show_modal(panel)
+	if _ctl(p) != "me":
+		_block(panel, p)
+	if _is_remote(p):
+		_dialog_choice = int(await _get_dec(p))
+		await get_tree().create_timer(0.4, false).timeout
+	elif _is_auto(p):
+		await get_tree().create_timer(1.5, false).timeout
+		_dialog_choice = auto_choice
+	while _dialog_choice < 0:
+		await get_tree().process_frame
+	if not _is_remote(p):
+		_put_dec(p, _dialog_choice)
+	# 고른 카드가 살짝 커짐
+	if _dialog_choice >= 0 and _dialog_choice < _dialog_buttons.size():
+		var pb: Button = _dialog_buttons[_dialog_choice]
+		pb.pivot_offset = pb.size * 0.5
+		create_tween().tween_property(pb, "scale", Vector2.ONE * 1.08, 0.12)
+		Audio.play("place")
+		await get_tree().create_timer(0.35, false).timeout
+	_dialog_open = false
+	_dialog_buttons = []
+	dim.queue_free()
+	return _dialog_choice
 
 
 ## 버튼 글: "큰 주사위 4~6", "도박 주사위 0 / 10", "짝수 주사위 2·4·6"
@@ -321,16 +419,17 @@ func _roll_value(p: Dictionary) -> int:
 	return int(vals[_rng.randi() % vals.size()])
 
 
-## 도박 주사위 (0 / 10) 는 보통 주사위 면이 없어서: 굴린 뒤 주사위 대신 큰 숫자가 툭
+## 고른 특수 주사위의 면으로 멈춤 (칸 k 에 숫자 vals[(k-1) % 개수] 가 그려져 있음 · tools/make_race_dice.py)
+##   그물 · 황금 주사위처럼 그 주사위에 없는 숫자가 나오면 보통 주사위로
 func _roll_show(p: Dictionary, n: int) -> void:
-	if n >= 1 and n <= 6:
-		await _dice.roll_to(n)
-		return
-	await _dice.roll_to(1 if n == 0 else 6)
-	_dice.hide_dice()
-	_float_text(p, str(n), GOLD if n > 0 else Color(1.0, 0.55, 0.5), ITEM_TEX["dice"])
-	Audio.play("coins" if n > 0 else "remove")
-	await get_tree().create_timer(0.5, false).timeout
+	var id := String(p.get("rdie", "normal"))
+	var vals: Array = RACE_DICE.get(id, RACE_DICE["normal"])[1]
+	if id != "normal" and n in vals:
+		_dice.set_skin(id)
+		await _dice.roll_to(vals.find(n) + 1)
+	else:
+		_dice.set_skin("")
+		await _dice.roll_to(clampi(n, 1, 6))
 
 
 ## 주사위 뒤: 관문 검사 (못 건너면 0칸) · 등대 계단
@@ -390,6 +489,7 @@ func _before_step(p: Dictionary, nxt: int) -> bool:
 	await get_tree().create_timer(0.45, false).timeout
 	shot_hint = "81_bridge_check"
 	await _rule_card(tr("HANGING BRIDGE"), tr("Roll the die once more: 5 or more to pass. No extra moves."), 2.8)      # 굴리기 전에 규칙 안내 (아이템 카드 모양)
+	_dice.set_skin("")
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	await get_tree().create_timer(0.35, false).timeout
 	var m := _rng.randi_range(1, 6)
@@ -751,6 +851,9 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 ## CPU 갈림길: 대개 도착점에 가까운 쪽 (가끔은 동전 · 상점이 많은 쪽으로)
 ## 차례 시작: 주사위를 굴릴지, 이번 차례를 상점에 쓸지 고름 (상점을 고르면 이동 없음)
 func _pre_turn(p: Dictionary) -> bool:
+	# 머리 위에서 도는 주사위도 고른 특수 주사위 모습으로
+	var rd := String(p.get("rdie", "normal"))
+	_dice.set_skin("" if rd == "normal" else rd)
 	if not _can_shop(p):
 		return false      # 살 수 있는 게 없으면 묻지 않고 바로 주사위
 	var keep := _use_aux(p)
@@ -896,6 +999,7 @@ func _duel(p: Dictionary) -> void:
 		_follow = null
 		_move_camera(node.position + Vector3(0, 1.0, 0), 1.2, 0.5)
 		await get_tree().create_timer(0.5, false).timeout
+		_dice.set_skin("")
 		_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 		await get_tree().create_timer(0.3, false).timeout
 		var v := _rng.randi_range(1, 6)

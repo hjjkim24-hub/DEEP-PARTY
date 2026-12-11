@@ -1524,6 +1524,7 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		await get_tree().create_timer(0.5, false).timeout
 		var m := _rng.randi_range(1, 3)
 		Audio.play("dice_shake")
+		_dice.set_skin("")
 		await _dice.roll_to(m)
 		Audio.play("dice_land")
 		_float_text(p, "+%d" % m, GOLD, ITEM_TEX["dice"])
