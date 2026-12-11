@@ -29,6 +29,26 @@ var _start_dist := 1
 var _race_bar: RaceBar
 
 
+func _init() -> void:
+	board_music = "race_beach"     # 해변 음악 (tools/music/beach_race.py)
+	board_ambience = "surf"        # 파도 소리
+	board_ambience_db = -15.0
+
+
+## 가끔 멀리서 갈매기 울음 (보드가 보일 때만)
+var _gull_t := 9.0
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if not _intro_done or _ended or not world.visible:
+		return
+	_gull_t -= delta / maxf(Engine.time_scale, 1.0)
+	if _gull_t <= 0.0:
+		_gull_t = _rng.randf_range(14.0, 30.0)
+		Audio.play("gull_far")
+
+
 func survival() -> bool:
 	return false
 
@@ -228,12 +248,12 @@ func _after_roll(p: Dictionary, n: int) -> int:
 			p["gate_ok"] = g
 			Audio.play("add")
 			shot_hint = "78_gate_pass"
-			await _banner(tr("CROSSED!"), tr(String(GATES[kind][0])), 0.8)
+			await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 		else:
 			p["gate_fail"] = true
 			shot_hint = "79_gate_fail"
 			Audio.play("remove")
-			await _banner(tr("BLOCKED!"), tr(String(GATES[kind][1])), 1.0)
+			await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 			return 0
 	# 등대 계단: 결승까지 남은 칸보다 크게 나오면 이번 차례는 못 감
 	var left := int(_dist.get(int(p["tile"]), 9999))
@@ -462,19 +482,130 @@ func _victory_moment() -> void:
 	var w := _winner
 	if bool(w.get("finished", false)):
 		shot_hint = "71_race_finish"
-		_follow = null
-		var gp: Vector3 = world.spaces[_goal]["pos"]
-		_move_camera(gp, 1.2, 0.8)
-		await get_tree().create_timer(0.8, false).timeout
-		Audio.play("trophy")
-		world.bubbles_at(gp + Vector3(0, 1.5, 0), 30, 1.2, true)
+		await _finish_ceremony(w)
 		await _serious_banner(tr("FINISH LINE!"), tr("%s REACHED THE LIGHTHOUSE") % tr(String(w["name"])), "", HudStyle.BRASS, 1.6)
+		await _end_cine(0.6)
 	elif bool(w.get("coin_win", false)):
 		shot_hint = "72_race_coins"
 		await _closeup(w, 0.6)
 		Audio.play("coins")
 		await _serious_banner(tr("TREASURE HAUL!"), tr("%s COLLECTED %d COINS") % [tr(String(w["name"])), Rules.RACE_COIN_GOAL], "", HudStyle.BRASS, 1.6)
 		await _end_cine(0.4)
+
+
+## 결승 도착 연출: 카메라가 말 둘레를 돌고, 말은 콩콩 뛰며 환호, 등대 불이 켜지고 꽃종이가 터짐
+var _orbit_c := Vector3.ZERO
+var _orbit_r := 5.6
+var _orbit_h := 1.6
+
+
+func _finish_ceremony(w: Dictionary) -> void:
+	var node: Node3D = w["node"]
+	Engine.time_scale = 1.0      # CPU 가 빨리 감기 중이어도 우승 장면은 제 속도로
+	_follow = null
+	var c := node.position + Vector3(0, 1.1, 0)
+	_orbit_c = c
+	# 등대가 말 뒤로 보이는 쪽에서 시작
+	var lh: Vector3 = world.lh_top if world.lh_top.x != INF else c + Vector3(0, 6, -4)
+	var away := c - lh
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3(0, 0, 1)
+	var a0 := atan2(away.z, away.x)
+	_orbit_r = 6.4
+	_orbit_h = 1.2
+	_orbit_set(a0 + 0.9)
+	_cinematic(_cine_xf.origin, c, 1.0, 0.9)
+	await get_tree().create_timer(0.7, false).timeout
+	# 말이 등대 쪽 반대 (카메라 쪽) 를 봄
+	var look := Vector3(cos(a0), 0, sin(a0))
+	node.rotation.y = atan2(look.x, look.z)
+	Audio.stop_music(0.5)
+	Audio.play("race_victory")
+	Audio.play("popper")
+	world.lighthouse_celebrate(1.4)
+	# 카메라: 천천히 돌면서 살짝 올라감
+	var orbit := create_tween().set_parallel(true)
+	orbit.tween_method(_orbit_set, a0 + 0.9, a0 - 0.5, 4.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	orbit.tween_property(self, "_orbit_h", 3.0, 4.6).set_trans(Tween.TRANS_SINE)
+	# 꽃종이
+	_confetti(node.position + Vector3(0, 1.4, 0), _pawn_col(w))
+	# 콩콩 뛰기 (두 번째 · 네 번째는 한 바퀴 돌며)
+	var y0 := node.position.y
+	for k in 5:
+		var up := 1.15 if k % 2 == 1 else 0.85
+		var t := create_tween()
+		t.tween_property(node, "scale", Vector3(0.9, 1.12, 0.9) * PAWN_SCALE, 0.06)
+		t.tween_property(node, "position:y", y0 + up, 0.24).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		t.parallel().tween_property(node, "scale", Vector3.ONE * PAWN_SCALE, 0.18)
+		if k % 2 == 1:
+			t.parallel().tween_property(node, "rotation:y", node.rotation.y + TAU, 0.44).set_trans(Tween.TRANS_CUBIC)
+		t.tween_property(node, "position:y", y0, 0.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		t.tween_property(node, "scale", Vector3(1.18, 0.8, 1.18) * PAWN_SCALE, 0.06)
+		t.tween_property(node, "scale", Vector3.ONE * PAWN_SCALE, 0.14).set_trans(Tween.TRANS_BACK)
+		await t.finished
+		if k == 2:
+			Audio.play("popper")
+			_confetti(node.position + Vector3(0, 1.4, 0), _pawn_col(w))
+	await orbit.finished
+	# 마지막: 뒤로 물러나며 등대 꼭대기까지 보이게
+	var back := Vector3(cos(a0), 0, sin(a0))
+	var side := Vector3(-back.z, 0, back.x)
+	var end_from := c + back * 12.0 + side * 4.0 + Vector3(0, 8.0, 0)
+	var end_at := c.lerp(lh, 0.4) if world.lh_top.x != INF else c
+	var t2 := create_tween()
+	var xf0 := _cine_xf
+	t2.tween_method(func(v: float) -> void:
+		var o := xf0.origin.lerp(end_from, v)
+		var tgt := c.lerp(end_at, v)
+		_cine_xf = Transform3D(Basis.looking_at(tgt - o, Vector3.UP), o), 0.0, 1.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await t2.finished
+
+
+func _orbit_set(a: float) -> void:
+	var o := _orbit_c + Vector3(cos(a) * _orbit_r, _orbit_h, sin(a) * _orbit_r)
+	_cine_xf = Transform3D(Basis.looking_at(_orbit_c - o, Vector3.UP), o)
+
+
+func _pawn_col(p: Dictionary) -> Color:
+	var c = p.get("color", Color.WHITE)
+	if c is Color:
+		return c
+	return GameState.PALETTE[int(c) % GameState.PALETTE.size()]
+
+
+## 꽃종이: 말 색 · 금색 · 흰색 종잇조각이 위로 터졌다가 팔랑이며 떨어짐
+func _confetti(at: Vector3, col: Color) -> void:
+	for cc: Color in [col, Color(0.95, 0.78, 0.35), Color(0.96, 0.95, 0.9)]:
+		var pt := CPUParticles3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.09, 0.14)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = cc
+		m.roughness = 0.6
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		q.material = m
+		pt.mesh = q
+		pt.amount = 70
+		pt.one_shot = true
+		pt.explosiveness = 0.92
+		pt.lifetime = 3.2
+		pt.direction = Vector3.UP
+		pt.spread = 38.0
+		pt.initial_velocity_min = 6.0
+		pt.initial_velocity_max = 10.0
+		pt.gravity = Vector3(0, -5.5, 0)
+		pt.damping_min = 2.2
+		pt.damping_max = 3.4
+		pt.angular_velocity_min = -540.0
+		pt.angular_velocity_max = 540.0
+		pt.particle_flag_rotate_y = true
+		pt.angle_min = 0.0
+		pt.angle_max = 360.0
+		pt.position = at
+		add_child(pt)
+		pt.emitting = true
+		get_tree().create_timer(4.0, false).timeout.connect(pt.queue_free)
 
 
 ## 순위: 도착한 사람 → 동전 우승 → 도착점에 가까운 순 → 동전
@@ -517,16 +648,57 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 
 
 ## CPU 갈림길: 대개 도착점에 가까운 쪽 (가끔은 동전 · 상점이 많은 쪽으로)
+## CPU 갈림길: 쉬움은 아무 데나, 보통은 대개 짧은 길, 어려움은 흔들다리 위험까지 따져 고름
 func _cpu_pick_path(p: Dictionary, opts: Array) -> int:
+	var lv := _cpu_level(p)
+	if lv == 0 and _rng.randf() < 0.7:
+		return int(opts[_rng.randi() % opts.size()])
 	var best: int = opts[0]
-	var bd := 99999
+	var bd := 99999.0
 	for o in opts:
-		if int(_dist.get(int(o), 9999)) < bd:
-			bd = int(_dist.get(int(o), 9999))
+		var d := float(_dist.get(int(o), 9999))
+		if lv == 2 and _path_has_bridge(int(o)):
+			d += 7.0      # 흔들다리는 5 이상 (1/3) 이어야 통과, 떨어지면 갈림길로 되돌아옴
+		if d < bd:
+			bd = d
 			best = int(o)
-	if _rng.randf() < 0.7:
-		return best
-	return int(opts[_rng.randi() % opts.size()])
+	if lv == 1 and _rng.randf() < 0.3:
+		return int(opts[_rng.randi() % opts.size()])
+	return best
+
+
+## 이 칸에서 다음 갈림길까지 가는 길에 흔들다리가 있나
+func _path_has_bridge(start: int) -> bool:
+	var t := start
+	for k in 24:
+		if String(world.spaces[t]["kind"]) == "gate_cliff":
+			return true
+		var nx: Array = world.spaces[t].get("next", [])
+		if nx.size() != 1:
+			return false
+		t = int(nx[0])
+	return false
+
+
+## CPU 가 상대를 고를 때 (난이도별). progress: 결승에 가까운 사람, coins: 동전 많은 사람
+func _cpu_target(p: Dictionary, cands: Array, by: String) -> int:
+	var lv := _cpu_level(p)
+	if lv == 0 and _rng.randf() < 0.75:
+		return _rng.randi() % cands.size()      # 쉬움: 대개 아무나
+	if lv == 1 and _rng.randf() < 0.35:
+		return _rng.randi() % cands.size()      # 보통: 가끔 아무나
+	var best := 0
+	for k in cands.size():
+		if by == "progress":
+			# 결승까지 남은 칸이 적은 사람 (같으면 동전 많은 사람)
+			var a := int(_dist.get(int(cands[k]["tile"]), 9999))
+			var b := int(_dist.get(int(cands[best]["tile"]), 9999))
+			if a < b or (a == b and int(cands[k]["coins"]) > int(cands[best]["coins"])):
+				best = k
+		else:
+			if int(cands[k].get(by, 0)) > int(cands[best].get(by, 0)):
+				best = k
+	return best
 
 
 ## 모래성 대결: 원하는 상대와 주사위 대결 → 이기면 3칸 앞, 진 쪽은 3칸 뒤 (같으면 무승부)
@@ -536,7 +708,7 @@ func _duel(p: Dictionary) -> void:
 		return
 	await _closeup(p, 0.4)
 	await _banner(tr("SANDCASTLE DUEL"), tr("Challenge a rival to a dice duel!"), 0.8)
-	var q: Dictionary = await _pick_player(p, cands, tr("Who do you challenge?"), "coins")
+	var q: Dictionary = await _pick_player(p, cands, tr("Who do you challenge?"), "progress")
 	shot_hint = "82_duel"
 	var rolls := []
 	for who in [p, q]:
@@ -555,12 +727,12 @@ func _duel(p: Dictionary) -> void:
 		await get_tree().create_timer(0.5, false).timeout
 		_dice.hide_dice()
 	if int(rolls[0]) == int(rolls[1]):
-		await _banner(tr("DRAW!"), tr("The sandcastles both stand."), 0.9)
+		await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 		await _end_cine(0.3)
 		return
 	var win: Dictionary = p if int(rolls[0]) > int(rolls[1]) else q
 	var lose: Dictionary = q if win == p else p
-	await _banner(tr("%s WINS THE DUEL!") % tr(String(win["name"])), tr("Winner +%d spaces · loser -%d spaces") % [Rules.RACE_CURRENT, Rules.RACE_WAVE_BACK], 1.0)
+	await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	await _push_back(lose, Rules.RACE_WAVE_BACK)
 	await _race_move(win, Rules.RACE_CURRENT)
 	await _end_cine(0.3)
@@ -583,13 +755,13 @@ func _gull(p: Dictionary) -> void:
 			leader = q
 	if not last or leader == p:
 		Audio.play("add")
-		await _banner(tr("GULL TAXI"), tr("Only for the last place — the gull brings you a shell instead (+3 coins)."), 1.0)
+		await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 		_add_coins(p, 3)
 		await _end_cine(0.3)
 		return
 	var tr_l: Array = leader.get("trail", [int(leader["tile"])])
 	var dest := int(tr_l[tr_l.size() - 2]) if tr_l.size() >= 2 else int(leader["tile"])
-	await _banner(tr("GULL TAXI!"), tr("Fly to right behind the leader!"), 0.9)
+	await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	Audio.play("whoosh")
 	await _warp_to(p, dest)
 	p["trail"] = tr_l.slice(0, maxi(tr_l.size() - 1, 1))
@@ -606,7 +778,7 @@ func _storm(p: Dictionary) -> void:
 	shot_hint = "84_storm"
 	Audio.play("kraken_rumble")
 	_shake_camera(0.6, 1.0)
-	await _banner(tr("TYPHOON!"), tr("Everyone gets blown to someone else's spot!"), 1.0)
+	await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	var racers := []
 	for q in _pawns:
 		if not bool(q.get("finished", false)):
@@ -699,7 +871,7 @@ func _tile_effect(p: Dictionary) -> void:
 			if p.has("at_gate"):
 				await _closeup(p, 0.4)
 				shot_hint = "80_gate_stop"
-				await _banner(tr(String(GATES[kind][0])), tr(String(GATES[kind][1])) + " " + tr("next turn"), 1.2)
+				await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 				await _end_cine(0.3)
 		"coin_plus", "coin_minus":
 			if _tile_mods.has(int(p["tile"])):
@@ -712,13 +884,13 @@ func _tile_effect(p: Dictionary) -> void:
 				if plus:
 					await _coin_fx(p, amt)
 				_add_coins(p, amt if plus else -amt)
-				await _banner(tr("SHELL PICKING") if plus else tr("SEAGULL THIEF"), (tr("+%d coins") if plus else tr("A seagull snatched %d coins!")) % amt, 0.7)
+				await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 				await _end_cine(0.3)
 		"undertow":
 			await _closeup(p, 0.4)
 			shot_hint = "81_undertow"
 			Audio.play("splash")
-			await _banner(tr("UNDERTOW!"), tr("You get dragged %d spaces back") % Rules.RACE_WAVE_BACK, 0.8)
+			await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 			await _end_cine(0.3)
 			await _push_back(p, Rules.RACE_WAVE_BACK)
 		"statue_blue":
@@ -902,13 +1074,13 @@ func _rivals(p: Dictionary) -> Array:
 func _wave(p: Dictionary, from_card: bool = false) -> void:
 	var cands := _rivals(p)
 	if cands.is_empty():
-		await _banner(tr("BIG WAVE"), tr("Nobody to hit."), 0.9)
+		await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 		return
 	if not from_card:
 		await _closeup(p, 0.4)
-		await _banner(tr("BIG WAVE"), tr("Send a wave at a rival!"), 0.8)
+		await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	# CPU 는 대개 가장 앞선 상대를 노림
-	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to hit with a big wave!"), "coins")
+	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to hit with a big wave!"), "progress")
 	var node: Node3D = target["node"]
 	_follow = null
 	_move_camera(node.position, 1.15, 0.5)
@@ -919,7 +1091,7 @@ func _wave(p: Dictionary, from_card: bool = false) -> void:
 	if world.has_method("_spray_at"):
 		world._spray_at(node.position + Vector3(0, 0.3, 0), 30, 1.2, true)
 	var n := await _push_back(target, Rules.RACE_WAVE_BACK)
-	await _banner(tr("WASHED BACK!"), tr("%s goes back %d spaces") % [tr(String(target["name"])), n], 1.0)
+	await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	await _end_cine(0.4)
 
 
@@ -927,11 +1099,11 @@ func _wave(p: Dictionary, from_card: bool = false) -> void:
 func _rope(p: Dictionary, from_card: bool = false) -> void:
 	var cands := _rivals(p)
 	if cands.is_empty():
-		await _banner(tr("ROPE SNARE"), tr("Nobody to tie up."), 0.9)
+		await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 		return
 	if not from_card:
 		await _closeup(p, 0.4)
-	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to tie up!"), "coins")
+	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to tie up!"), "progress")
 	var node: Node3D = target["node"]
 	_follow = null
 	_move_camera(node.position, 1.0, 0.5)
@@ -975,7 +1147,7 @@ func _rope(p: Dictionary, from_card: bool = false) -> void:
 	if old is Node3D and is_instance_valid(old):
 		(old as Node3D).queue_free()
 	target["trap_node"] = root      # 차례를 쉬고 나면 저절로 풀림 (_skip_turn)
-	await _banner(tr("TIED UP!"), tr("%s misses the next turn") % tr(String(target["name"])), 1.0)
+	await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	await _end_cine(0.4)
 
 
@@ -986,7 +1158,7 @@ func _current(p: Dictionary) -> void:
 	Audio.play("whoosh")
 	if world.has_method("_spray_at"):
 		world._spray_at((p["node"] as Node3D).position, 16, 0.8, true)
-	await _banner(tr("SEA CURRENT!"), tr("Ride the current %d spaces forward") % Rules.RACE_CURRENT, 0.8)
+	await get_tree().create_timer(0.45, false).timeout      # (상황 알림 문구는 뺌)
 	await _end_cine(0.3)
 	await _race_move(p, Rules.RACE_CURRENT)
 
@@ -1057,7 +1229,7 @@ func _apply_card(p: Dictionary, id: String) -> void:
 			var cands := _rivals(p)
 			if cands.is_empty():
 				return
-			var q: Dictionary = await _pick_player(p, cands, tr("Swap places with whom?"), "coins")
+			var q: Dictionary = await _pick_player(p, cands, tr("Swap places with whom?"), "progress")
 			var ta := int(p["tile"])
 			var tb := int(q["tile"])
 			var trail_a: Array = p.get("trail", [ta])

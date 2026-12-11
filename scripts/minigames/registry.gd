@@ -23,13 +23,14 @@ const LIST := {
 	"rum_pour": preload("res://scripts/minigames/rum_pour.gd"),
 	"row_race": preload("res://scripts/minigames/row_race.gd"),
 	"sea_shanty": preload("res://scripts/minigames/sea_shanty.gd"),
+	"sand_castle": preload("res://scripts/minigames/sand_castle.gd"),
 }
 const NAMES := {
 	"tentacle_dodge": "TentacleDodge", "cannon_volley": "CannonVolley",
 	"treasure_dive": "TreasureDive", "chest_shuffle": "ChestShuffle",
 	"tentacle_tug": "TentacleTug", "powder_keg": "PowderKeg", "ink_paint": "InkPaint", "clam_snatch": "ClamSnatch",
 	"slippery_deck": "SlipperyDeck", "mast_climb": "MastClimb", "water_cannon": "WaterCannon", "tilting_raft": "TiltingRaft", "cargo_haul": "CargoHaul", "beach_dig": "BeachDig",
-	"quick_draw": "QuickDraw", "captains_orders": "CaptainsOrders", "count_critters": "CountCritters", "rum_pour": "RumPour", "row_race": "RowRace", "sea_shanty": "SeaShanty",
+	"quick_draw": "QuickDraw", "captains_orders": "CaptainsOrders", "count_critters": "CountCritters", "rum_pour": "RumPour", "row_race": "RowRace", "sea_shanty": "SeaShanty", "sand_castle": "SandCastle",
 }
 
 

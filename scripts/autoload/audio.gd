@@ -14,6 +14,7 @@ const TRACKS := {
 	"ship": "res://audio/music/ship_theme.ogg",
 	"mg_intro": "res://audio/music/mg_intro.ogg",
 	"results": "res://audio/music/results.ogg",
+	"race_beach": "res://audio/music/race_beach.ogg",     ## 해변 레이스 보드 (tools/music/beach_race.py 로 직접 만듦)
 	"kraken_wake": "res://audio/music/kraken_wake.ogg",   ## 크라켄 등장 (한 번만, 반복 없음)
 	"mg_hall": "res://audio/music/mg_hall.ogg",           ## 미니게임 모음 (고르는 화면)
 }
@@ -33,6 +34,7 @@ const MG_MAP := {
 	"count_critters": "mg_chest_shuffle",
 	"rum_pour": "mg_ink_paint",
 	"row_race": "mg_f",
+	"sand_castle": "mg_e",               ## Funshine (햇살 해변)
 	"sea_shanty": "mg_e",                ## 소개 화면 동안만 (게임이 시작되면 직접 만든 뱃노래로 바꿈)
 }
 const MG_PITCH := 1.04         ## 미니게임 음악은 살짝 빠르게
@@ -48,7 +50,7 @@ const SFX_NAMES := [
 	"cannon", "explode", "whoosh", "portal", "card_spin", "card_flip", "coins", "roar", "thud", "creak",
 	"kraken_rumble", "kraken_slam", "kraken_rise", "zap", "snap",
 	"card_draw", "card_pass", "aura", "gull", "pump", "spray", "mg_start", "mg_end", "det_beep", "det_ping", "dig_sand",
-	"step", "trophy", "mark", "place", "count", "trap_set",
+	"step", "trophy", "mark", "place", "count", "trap_set", "race_victory", "popper", "gull_far",
 ]
 ## 소리별 음량(dB). 파일은 모두 최고점 -1dB 로 맞춰 두었으니 여기서 크기를 정함. 자주 나는 소리는 작게.
 const SFX_DB := {
@@ -61,13 +63,14 @@ const SFX_DB := {
 	"kraken_rumble": -2.0, "kraken_slam": -2.0, "kraken_rise": -5.0,
 	"zap": -4.0, "snap": -3.0, "trap_set": -4.0,
 	"card_draw": -5.0, "card_pass": -13.0, "aura": -6.0,
+	"race_victory": -3.0, "popper": -6.0, "gull_far": -13.0,
 	"step": -12.0, "place": -6.0, "count": -5.0, "trophy": -4.0, "mark": -7.0, "mg_start": -4.0, "mg_end": -4.0,
 }
 ## 반복되는 배경 소리 (크라켄의 배 위 바람 등)
-const AMBIENCE := {"wind": "res://audio/sfx/wind.wav"}
+const AMBIENCE := {"wind": "res://audio/sfx/wind.wav", "surf": "res://audio/sfx/surf.wav"}
 const PITCH_JITTER := {"hover": 0.06, "click": 0.04, "tick": 0.05, "bubbles": 0.15, "color": 0.03, "thud": 0.1, "coins": 0.05,
 	"cannon": 0.05, "explode": 0.06, "kraken_slam": 0.08, "splash": 0.1, "dice_land": 0.04,
-	"step": 0.08, "mark": 0.06, "place": 0.07}
+	"step": 0.08, "mark": 0.06, "place": 0.07, "popper": 0.08}
 const MIN_INTERVAL_MS := 40
 const VOICES := 10
 const MUSIC_DB := -4.0

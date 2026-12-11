@@ -97,7 +97,7 @@ func _mg_shot(id: String, intro_only: bool) -> void:
 	var t0 := Time.get_ticks_msec()
 	if OS.get_environment("RANKS") != "":
 		var rr2: Array = await mg.run()
-		print("RANKS order=", rr2.map(func(p: Dictionary) -> int: return int(p["slot"])), " ranks=", mg.final_ranks, " t=", (Time.get_ticks_msec() - t0) / 1000.0)
+		print("RANKS order=", rr2.map(func(p: Dictionary) -> int: return int(p["slot"])), " ranks=", mg.final_ranks, " scores=", mg.scores, " t=", (Time.get_ticks_msec() - t0) / 1000.0)
 		get_tree().quit(0)
 		return
 	mg.run()
@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1340,6 +1340,51 @@ func _run() -> void:
 				for q2 in gr._pawns:
 					nets.append(bool(q2.get("netted", false)))
 				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"], " netted ", nets)
+			get_tree().quit(0)
+			return
+		if "finishshot" in _want:
+			# 결승 도착 연출
+			TranslationServer.set_locale("ko")
+			var p: Dictionary = gr._pawns[0]
+			p["tile"] = gr._goal
+			p["finished"] = true
+			(p["node"] as Node3D).position = gr._spot_on(gr._goal, p)
+			gr._game_over = true
+			gr._winner = p
+			await get_tree().create_timer(0.5).timeout
+			gr._victory_moment()
+			for k in 18:
+				await get_tree().create_timer(0.5, false).timeout
+				await _shot("finish_%02d" % k)
+			get_tree().quit(0)
+			return
+		if "cputest" in _want:
+			# CPU 난이도별 대상 고르기 · 갈림길 고르기
+			var me: Dictionary = gr._pawns[0]
+			var far: Dictionary = gr._pawns[2]
+			for k in 30:
+				var nx: Array = wr.spaces[int(far["tile"])].get("next", [])
+				far["tile"] = int(nx[0])
+			for lv in 3:
+				GameState.players[int(me["slot"])]["level"] = lv
+				var hits := 0
+				for k in 200:
+					var cands: Array = gr._rivals(me)
+					if cands[gr._cpu_target(me, cands, "progress")] == far:
+						hits += 1
+				print("CPU lv", lv, " targets leader ", hits, "/200")
+			var fork := -1
+			for i in wr.spaces.size():
+				if (wr.spaces[i].get("next", []) as Array).size() > 1 and gr._path_has_bridge(int(wr.spaces[i]["next"][0])) != gr._path_has_bridge(int(wr.spaces[i]["next"][1])):
+					fork = i
+			var opts: Array = wr.spaces[fork]["next"]
+			for lv in 3:
+				GameState.players[int(me["slot"])]["level"] = lv
+				var br := 0
+				for k in 200:
+					if gr._path_has_bridge(gr._cpu_pick_path(me, opts)):
+						br += 1
+				print("CPU lv", lv, " bridge path ", br, "/200  (dists ", gr._dist[int(opts[0])], ",", gr._dist[int(opts[1])], ")")
 			get_tree().quit(0)
 			return
 		if "stairstest" in _want:

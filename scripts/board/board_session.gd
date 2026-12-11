@@ -4312,6 +4312,7 @@ func _play_minigame(id: String) -> Array:
 	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(black)
 	Audio.stop_music(0.5)
+	Audio.play_ambience("", -60.0, 0.5)
 	await _fade_black(black, 1.0, 0.5)
 	# 미니게임 동안 보드 세상은 그리지 않음 (미니게임은 자기 3D 무대가 따로 있어서 겹쳐 그리면 무거움)
 	world.visible = false
@@ -4355,7 +4356,7 @@ func _play_minigame(id: String) -> Array:
 	mg.queue_free()
 	world.visible = true
 	await get_tree().create_timer(0.4, false).timeout
-	Audio.play_music(0.0, "ship" if world.on_ship else "board")
+	_board_sound_on()
 	await _fade_black(black, 0.0, 0.4)
 	layer.queue_free()
 	return order
@@ -5471,11 +5472,7 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
 		await get_tree().create_timer(1.5, false).timeout
-		var best := 0
-		for k in cands.size():
-			if int(cands[k][by]) > int(cands[best][by]):
-				best = k
-		_dialog_choice = best
+		_dialog_choice = _cpu_target(p, cands, by)
 	while _dialog_choice < 0:
 		await get_tree().process_frame
 	if not _is_remote(p):
@@ -5484,6 +5481,23 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 	_dialog_buttons = []
 	dim.queue_free()
 	return cands[_dialog_choice]
+
+
+## CPU 가 상대를 고를 때: 기본은 by 값이 가장 큰 사람 (보드마다 덮어쓰기)
+func _cpu_target(_p: Dictionary, cands: Array, by: String) -> int:
+	var best := 0
+	for k in cands.size():
+		if int(cands[k].get(by, 0)) > int(cands[best].get(by, 0)):
+			best = k
+	return best
+
+
+## CPU 난이도 (0 쉬움 · 1 보통 · 2 어려움). 사람이면 1
+func _cpu_level(p: Dictionary) -> int:
+	var slot := int(p.get("slot", -1))
+	if slot < 0 or slot >= GameState.players.size():
+		return 1
+	return clampi(int(GameState.players[slot].get("level", 1)), 0, 2)
 
 
 ## 원하는 칸 고르기 (순간이동 카드): 보드 전체를 보여주고 칸을 클릭
@@ -5646,10 +5660,21 @@ func _ranking() -> Array:
 
 
 var _ended := false   ## 결과 화면까지 옴
+var board_music := "board"     ## 보드 배경음악 (보드마다 덮어씀)
+var board_ambience := ""       ## 보드 배경 소리 (파도 등). 빈 문자열이면 없음
+var board_ambience_db := -14.0
+
+
+## 보드 음악 · 배경 소리 켜기 (처음 · 미니게임에서 돌아올 때)
+func _board_sound_on(fade := 0.0) -> void:
+	Audio.play_music(fade, "ship" if world.on_ship else board_music)
+	if board_ambience != "":
+		Audio.play_ambience(board_ambience, board_ambience_db, 1.5)
 
 
 func _show_results() -> void:
 	_ended = true
+	Audio.play_ambience("", -60.0, 1.0)
 	Audio.play_music(0.3, "results")
 	if _winner.is_empty():
 		_winner = _ranking()[0]
@@ -5817,7 +5842,7 @@ func _intro() -> void:
 	_apply_camera()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	Audio.play_music(0.0, "board")   # 보드가 나타나는 순간 처음부터 (긴박한 보드 음악)
+	_board_sound_on()   # 보드가 나타나는 순간 처음부터
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 0.0, 0.7)
 	t.parallel().tween_property(_title, "modulate:a", 1.0, 0.7)

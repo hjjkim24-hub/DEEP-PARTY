@@ -224,6 +224,12 @@ var coin_badges := {}          ## 칸 → 칸 위에 떠서 도는 동전 (행�
 var _portal_fx: Array = []    ## 포탈 고리 {node, mat, light, phase}
 var _critters: Array = []     ## 큰 원을 그리며 헤엄치는 바다거북 · 가오리
 var _rotors: Array = []       ## 빙글빙글 도는 것 [Node3D, 속도] (등대 불빛 …)
+## 등대 (결승 연출에서 불을 켬)
+var lh_lamp: OmniLight3D = null
+var lh_glass: StandardMaterial3D = null
+var lh_beam: StandardMaterial3D = null
+var lh_rotor: Array = []
+var lh_top := Vector3.INF
 var _glows: Array = []        ## 깜빡이며 빛나는 재질 [재질, 기본 세기, 위상]
 var _jellies: Array = []      ## 해파리 {node, base, phase}
 var trophy_tile := -1         ## 트로피가 떠 있는 칸 (-1 = 없음)
@@ -2747,7 +2753,27 @@ func _lighthouse(at: Vector2) -> void:
 		var bm := _mi(beam, beam_m, Vector3(sd * 8.2, 0, 0), Basis(Vector3(0, 0, 1), sd * PI / 2), rot)
 		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rotors.append([rot, 0.7])
+	lh_lamp = lamp
+	lh_glass = glass
+	lh_beam = beam_m
+	lh_rotor = _rotors.back()
+	lh_top = root.to_global(Vector3(0, h + 0.9, 0))
 	_block(Vector2(p.x, p.z), 3.6)
+
+
+## 결승 연출: 등대 불을 환하게 켜고 빛기둥을 빠르게 돌림
+func lighthouse_celebrate(time: float = 1.2) -> void:
+	if lh_lamp == null:
+		return
+	var t := create_tween().set_parallel(true)
+	t.tween_property(lh_lamp, "light_energy", 14.0, time)
+	t.tween_property(lh_lamp, "omni_range", 26.0, time)
+	t.tween_property(lh_glass, "emission_energy_multiplier", 9.0, time)
+	var bc := lh_beam.albedo_color
+	t.tween_property(lh_beam, "albedo_color", Color(bc.r, bc.g, bc.b, 0.12), time)
+	if not lh_rotor.is_empty():
+		var r := lh_rotor
+		t.tween_method(func(v: float) -> void: r[1] = v, float(r[1]), 2.6, time)
 
 
 func _torus_mesh(ring_r: float, tube_r: float) -> TorusMesh:
