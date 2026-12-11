@@ -704,7 +704,7 @@ const KO := {
 	"A strong wind at your back. Move 3 spaces forward right now!": "등 뒤에서 센 바람이 불어요. 지금 바로 3칸 앞으로!",
 	"Send a wave at a player of your choice. They get washed 3 spaces back.": "원하는 상대에게 파도를 보내요. 3칸 뒤로 밀려나요.",
 	"Tie up a player of your choice. They miss their next turn.": "원하는 상대를 묶어요. 다음 차례를 쉬어요.",
-	"Tie up a player of your choice. Their next roll is only 1-3.": "원하는 상대에게 밧줄을 설치합니다. 해당 플레이어는 다음 차례에 주사위가 1~3만 등장합니다.",
+	"Tie up a player of your choice. Their next roll is only 1-3.": "원하는 상대에게 밧줄 덫을 설치합니다. 해당 플레이어는 다음 차례에 주사위가 1~3만 등장합니다.",
 	"ROLL 1-3": "주사위 1~3",
 	"TIDE SWAP": "물때 바꾸기",
 	"TREASURE CHEST": "보물 상자",
