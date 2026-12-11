@@ -836,47 +836,17 @@ func _rule_card(title: String, text: String, hold: float) -> void:
 	await rc.fade_out()
 
 
+## 고르는 창 · 묻는 창 (설명창과 같은 하단 모양)
+func _rule_dialog(title: String, text: String = "", icon: Texture2D = null) -> RuleDialog:
+	var d := RuleDialog.new()
+	d.setup(title, text, icon)
+	_popup_root.add_child(d)
+	return d
+
+
 ## 규칙 안내 카드: 화면 가운데에 아이템 창과 같은 금테 창 (아이콘 · 이름 · 작은 글씨 설명). hold 초 뒤 사라짐
-func _info_card(icon: Texture2D, title: String, body: String, hold: float) -> void:
-	var dim := _modal_dim()
-	dim.color = Color(0, 0.04, 0.04, 0.22)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel := _modal_panel(dim, Color(GOLD, 0.8))
-	(panel.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(22)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	panel.add_child(v)
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 12)
-	v.add_child(h)
-	if icon:
-		var tr_ := TextureRect.new()
-		tr_.texture = icon
-		tr_.custom_minimum_size = Vector2(52, 52)
-		tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		h.add_child(tr_)
-	var t := Label.new()
-	t.text = title
-	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.add_theme_font_size_override("font_size", 30)
-	t.add_theme_color_override("font_color", GOLD)
-	h.add_child(t)
-	var b := Label.new()
-	b.text = body
-	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	b.add_theme_font_size_override("font_size", 23)
-	b.add_theme_color_override("font_color", Color(0.93, 0.92, 0.86))
-	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(b)
-	await _show_modal(panel)
-	panel.position.y -= get_viewport().get_visible_rect().size.y * 0.14      # 가운데보다 조금 위 (말을 가리지 않게)
-	await get_tree().create_timer(hold, false).timeout
-	var tw := create_tween()
-	tw.tween_property(dim, "modulate:a", 0.0, 0.25)
-	await tw.finished
-	dim.queue_free()
+func _info_card(_icon_tex: Texture2D, title: String, body: String, hold: float) -> void:
+	await _rule_card(title, body, hold)      # 설명창 모양으로 통일 (2026-12-12)
 
 
 ## 화면 아래 자막: 규칙 안내 같은 설명 (반투명 띠 위 흰 글씨). hold 초 동안 보였다가 사라짐
@@ -2399,7 +2369,7 @@ func _offer_trophy(p: Dictionary) -> void:
 	await get_tree().create_timer(0.55, false).timeout
 	if int(p["coins"]) < Rules.TROPHY_PRICE:
 		shot_hint = "41_trophy_poor"
-		await _banner(tr("A TROPHY!"), tr("You need %d coins to buy it.") % Rules.TROPHY_PRICE, 1.1)
+		await _rule_card(tr("A TROPHY!"), tr("You need %d coins to buy it.") % Rules.TROPHY_PRICE, 1.8)
 		return
 	shot_hint = "41_trophy_offer"
 	var c: int = await _ask(p, tr("A TROPHY!"), tr("Buy a trophy for %d coins?") % Rules.TROPHY_PRICE,
@@ -2997,7 +2967,7 @@ func _surgeon(p: Dictionary) -> void:
 	if int(p["hearts"]) >= Rules.HEARTS_MAX:
 		await _coin_fx(p, Rules.SURGEON_FULL_COINS)
 		_add_coins(p, Rules.SURGEON_FULL_COINS)
-		await _banner(tr("SHIP'S SURGEON"), tr("Already in one piece — have a couple of coins."), 1.1)
+		await _rule_card(tr("SHIP'S SURGEON"), tr("Already in one piece — have a couple of coins."), 1.8)
 	else:
 		_heart_fx(p, Rules.SURGEON_HEAL)
 		await _heal(p, Rules.SURGEON_HEAL)
@@ -3012,7 +2982,7 @@ func _surgeon(p: Dictionary) -> void:
 func _powder(p: Dictionary) -> void:
 	await _closeup(p, 0.45)
 	if bool(p.get("keg", false)):
-		await _banner(tr("POWDER MAGAZINE"), tr("You're already carrying a powder keg."), 1.0)
+		await _rule_card(tr("POWDER MAGAZINE"), tr("You're already carrying a powder keg."), 1.7)
 		await _end_cine(0.4)
 		return
 	Audio.play("creak")
@@ -3021,7 +2991,7 @@ func _powder(p: Dictionary) -> void:
 	_set_keg(p, true)
 	_squash(p["node"])
 	_float_text(p, tr("POWDER KEG!"), Color("ffb35c"), world.ICONS["powder"])
-	await _banner(tr("POWDER KEG!"), tr("Your cannon and harpoon hit twice as hard — but you take double damage too."), 1.6)
+	await _rule_card(tr("POWDER KEG!"), tr("Your cannon and harpoon hit twice as hard — but you take double damage too."), 2.3)
 	await _end_cine(0.4)
 
 
@@ -3130,7 +3100,7 @@ func _keg_blow(p: Dictionary, hit: bool) -> void:
 func _cannon(p: Dictionary) -> void:
 	var cands := _others(p)
 	if cands.is_empty() or world.ship == null or not world.ship.cannons.has(int(p["tile"])):
-		await _banner(tr("CANNON"), tr("Nobody to fire at."), 0.9)
+		await _rule_card(tr("CANNON"), tr("Nobody to fire at."), 1.6)
 		return
 	var target: Dictionary = await _pick_player(p, cands, tr("Pick a player to fire the cannon at!"), "coins")
 	var keg := await _keg_fire(p)   # 화약통을 채워 쏘면 ×2
@@ -3180,7 +3150,7 @@ func _kraken_chest(p: Dictionary) -> void:
 	_move_camera(cp + Vector3(2.0, 0.6, 0), 1.7, 0.7)
 	await get_tree().create_timer(0.75, false).timeout
 	if coins <= 0:
-		await _banner(tr("KRAKEN'S CHEST"), tr("You have no coins to bet."), 1.1)
+		await _rule_card(tr("KRAKEN'S CHEST"), tr("You have no coins to bet."), 1.8)
 		return
 	var bet := await _ask_bet(p, coins)
 	_add_coins(p, -bet)
@@ -3245,36 +3215,9 @@ func _cargo(p: Dictionary) -> void:
 		loot[i] = loot[j]
 		loot[j] = tmp
 	var item_id := String(_item_pool()[_rng.randi() % _item_pool().size()])
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(0.86, 0.62, 0.32, 0.85))
-	var hold_st := _glass(Color(0.1, 0.06, 0.03, 0.97), Color(0.86, 0.62, 0.32, 0.85), 3, 26)
-	hold_st.set_content_margin_all(30)
-	panel.add_theme_stylebox_override("panel", hold_st)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	panel.add_child(v)
-	var t := _outlined_label(tr("CARGO HOLD"), 46)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_color_override("font_color", GOLD)
-	v.add_child(t)
-	var sub := Label.new()
-	sub.text = tr("%s, pick one of the six crates!") % p["name"]
-	sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color(PEARL, 0.85))
-	v.add_child(sub)
-	var odds := Label.new()
-	odds.text = tr("1 item · 1 big coin pouch · 1 small coin pouch · 3 empty")
-	odds.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	odds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	odds.add_theme_font_size_override("font_size", 18)
-	odds.add_theme_color_override("font_color", Color(0.86, 0.7, 0.5, 0.8))
-	v.add_child(odds)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 26)
-	v.add_child(grid)
+	var dlg := _rule_dialog(tr("CARGO HOLD"), tr("%s, pick one of the six crates!") % (String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))))
+	dlg.body.add_child(RuleDialog.text_label(tr("1 item · 1 big coin pouch · 1 small coin pouch · 3 empty"), 17, Color(HudStyle.BRASS_HI, 0.75)))
+	var grid := dlg.add_row(4)
 	var crates: Array = []
 	_dialog_choice = -1
 	for k in 6:
@@ -3283,12 +3226,12 @@ func _cargo(p: Dictionary) -> void:
 		var idx := k
 		c.pressed.connect(func() -> void: _dialog_choice = idx)
 		grid.add_child(c)
+		dlg.bind_key(c)
 		crates.append(c)
 	_dialog_open = true
-	await _show_modal(panel)
 	shot_hint = "65a_cargo_pick"
 	if _ctl(p) != "me":
-		_block(panel, p)
+		_block(dlg, p)
 	if _is_remote(p):
 		_dialog_choice = int(await _get_dec(p))
 		await get_tree().create_timer(0.4, false).timeout
@@ -3331,7 +3274,7 @@ func _cargo(p: Dictionary) -> void:
 	shot_hint = "65c_cargo_all"
 	await get_tree().create_timer(1.4, false).timeout
 	_dialog_open = false
-	dim.queue_free()
+	dlg.close()
 	# 상품 받기
 	match String(loot[pick]):
 		"item":
@@ -3454,7 +3397,7 @@ func _helm(p: Dictionary) -> void:
 	await get_tree().create_timer(1.3, false).timeout
 	var bt := create_tween()
 	bt.tween_property(self, "_roll", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
-	await _banner(tr("HARD TURN!"), tr("Everyone else slid and spilled %d coins.") % Rules.HELM_SPILL, 1.2)
+	await _rule_card(tr("HARD TURN!"), tr("Everyone else slid and spilled %d coins.") % Rules.HELM_SPILL, 1.9)
 	focus_on(p, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	if _cam_follow_ok(p):
@@ -3463,49 +3406,14 @@ func _helm(p: Dictionary) -> void:
 
 ## 걸 동전 고르기 (−5 −1 [금액] +1 +5 · 최소 · 절반 · 전부 → 돌리기). 자동이면 가진 돈의 25~70%
 func _ask_bet(p: Dictionary, coins: int) -> int:
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(GOLD, 0.8))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	panel.add_child(v)
-	var icons := HBoxContainer.new()
-	icons.alignment = BoxContainer.ALIGNMENT_CENTER
-	icons.add_theme_constant_override("separation", 26)
-	v.add_child(icons)
-	var ic1 := _icon(BoardWorld.ICONS["treasure"], 72)
-	ic1.modulate = GOLD
-	icons.add_child(ic1)
-	var ic2 := _icon(BoardWorld.ICONS["boss"], 72)
-	ic2.modulate = Color(0.55, 1.0, 0.45)
-	icons.add_child(ic2)
-	var t := Label.new()
-	t.text = tr("KRAKEN'S CHEST")
-	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 40)
-	t.add_theme_color_override("font_color", GOLD)
-	v.add_child(t)
-	var body := Label.new()
-	body.text = tr("Bet your coins and spin the wheel.\nTreasure chest: your bet is doubled.\nKraken: you lose your bet and 1 heart.")
-	body.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_theme_color_override("font_color", Color(PEARL, 0.85))
-	v.add_child(body)
+	var dlg := _rule_dialog(tr("KRAKEN'S CHEST"), tr("Bet your coins and spin the wheel.\nTreasure chest: your bet is doubled.\nKraken: you lose your bet and 1 heart."))
 	var st := {"bet": clampi(coins / 2, 1, coins), "done": false}
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	v.add_child(row)
-	var amount := Label.new()
+	var row := dlg.add_row(12)
+	var amount := HudStyle.label("", 46, HudStyle.GOLD_NUM, HudStyle.OLD)
 	amount.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	amount.custom_minimum_size = Vector2(130, 0)
+	amount.custom_minimum_size = Vector2(110, 0)
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	amount.add_theme_font_size_override("font_size", 54)
-	amount.add_theme_color_override("font_color", GOLD)
-	var have := Label.new()
-	have.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	have.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	have.add_theme_color_override("font_color", Color(PEARL, 0.7))
+	var have := RuleDialog.text_label("", 18, Color(HudStyle.BONE, 0.7))
 	var btns := {}
 	var refresh := func() -> void:
 		amount.text = str(st["bet"])
@@ -3514,9 +3422,7 @@ func _ask_bet(p: Dictionary, coins: int) -> int:
 			var d: int = int(k)
 			(btns[k] as Button).disabled = int(st["bet"]) + d < 1 or int(st["bet"]) + d > coins
 	var step_btn := func(d: int) -> Button:
-		var b := _glass_button(("%+d" % d))
-		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		b.custom_minimum_size = Vector2(82, 58)
+		var b := RuleDialog.plate_button("%+d" % d, Vector2(74, 52), 22)
 		b.pressed.connect(func() -> void:
 			st["bet"] = clampi(int(st["bet"]) + d, 1, coins)
 			Audio.play("tick")
@@ -3527,41 +3433,31 @@ func _ask_bet(p: Dictionary, coins: int) -> int:
 	row.add_child(step_btn.call(-1))
 	var mid := HBoxContainer.new()
 	mid.add_theme_constant_override("separation", 6)
-	mid.add_child(_icon(COIN_TEX, 46))
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid.add_child(HudStyle.tex(COIN_TEX, Vector2(40, 40)))
 	mid.add_child(amount)
 	row.add_child(mid)
 	row.add_child(step_btn.call(1))
 	row.add_child(step_btn.call(5))
-	v.add_child(have)
-	var row2 := HBoxContainer.new()
-	row2.alignment = BoxContainer.ALIGNMENT_CENTER
-	row2.add_theme_constant_override("separation", 12)
-	v.add_child(row2)
+	dlg.body.add_child(have)
+	var row2 := dlg.add_row(12)
 	for q in [["MIN", 0.0], ["HALF", 0.5], ["ALL", 1.0]]:
-		var b := _glass_button(tr(q[0]))
-		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		b.custom_minimum_size = Vector2(130, 52)
+		var b := RuleDialog.plate_button(tr(q[0]), Vector2(110, 46), 18)
 		var f: float = q[1]
 		b.pressed.connect(func() -> void:
 			st["bet"] = clampi(int(round(coins * f)), 1, coins)
 			Audio.play("tick")
 			refresh.call())
 		row2.add_child(b)
-	var go := _glass_button(tr("SPIN"))
-	go.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	go.custom_minimum_size = Vector2(260, 66)
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	go.add_theme_font_size_override("font_size", 30)
+	var go := dlg.add_button(row2, tr("SPIN"), true)
 	go.pressed.connect(func() -> void:
 		Audio.play("click")
 		st["done"] = true)
-	v.add_child(go)
 	refresh.call()
 	_dialog_open = true
-	await _show_modal(panel)
 	shot_hint = "62a_chest_bet"
 	if _ctl(p) != "me":
-		_block(panel, p)
+		_block(dlg, p)
 	if _is_remote(p):
 		st["bet"] = int(await _get_dec(p))
 		refresh.call()
@@ -3581,7 +3477,7 @@ func _ask_bet(p: Dictionary, coins: int) -> int:
 	if not _is_remote(p):
 		_put_dec(p, int(st["bet"]))
 	_dialog_open = false
-	dim.queue_free()
+	dlg.close()
 	return int(st["bet"])
 
 
@@ -4055,56 +3951,35 @@ func _open_help(p: Dictionary) -> void:
 	if m.is_empty():
 		return
 	_bag_open = true
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(AQUA, 0.8))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	panel.add_child(v)
-	var title := _outlined_label(tr("HELP TEAMMATE"), 36)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", AQUA)
-	v.add_child(title)
-	var sub := Label.new()
-	sub.text = tr("Give %s a heart or one of your items (once per turn).") % m["name"]
-	sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 19)
-	v.add_child(sub)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
-	v.add_child(row)
+	var dlg := _rule_dialog(tr("HELP TEAMMATE"), tr("Give %s a heart or one of your items (once per turn).") % m["name"])
+	var row := dlg.add_row(14)
 	var done := func(req: String) -> void:
 		_help_req = req
 		_bag_open = false
-		dim.queue_free()
-	var hb := _glass_button(tr("GIVE 1 HEART"))
-	hb.custom_minimum_size = Vector2(220, 90)
+		dlg.close()
+	var hb := RuleDialog.plate_button(tr("GIVE 1 HEART"), Vector2(210, 84), 18)
 	hb.icon = HEART_TEX
 	hb.expand_icon = false
 	hb.disabled = not _can_give_heart(p, m)
 	hb.pressed.connect(done.bind("heart"))
 	row.add_child(hb)
+	dlg.bind_key(hb)
 	var items: Array = p.get("items", [])
 	for k in items.size():
 		var id := String(items[k])
-		var ib := Button.new()
-		ib.custom_minimum_size = Vector2(90, 90)
+		var ib := RuleDialog.plate_button("", Vector2(84, 84), 18)
 		ib.icon = ITEM_TEX.get(id, COIN_TEX)
 		ib.expand_icon = true
 		ib.tooltip_text = tr(String(Rules.ITEMS[id]["title"]))
 		ib.disabled = not _can_give_item(p, m)
 		ib.pressed.connect(done.bind("item:%d" % k))
 		row.add_child(ib)
-	var close := _glass_button("CLOSE")
-	close.custom_minimum_size = Vector2(180, 56)
-	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		dlg.bind_key(ib)
+	var close := dlg.add_button(dlg.add_row(), tr("CLOSE"), false)
 	close.set_meta("sfx", "back")
 	close.pressed.connect(func() -> void:
 		_bag_open = false
-		dim.queue_free())
-	v.add_child(close)
-	_show_modal(panel)
+		dlg.close())
 
 
 ## 팀원 돕기 실행 (모두 같게): 하트 · 아이템이 팀원에게 날아감
@@ -4778,7 +4653,7 @@ func _apply_card(p: Dictionary, id: String) -> void:
 				if int(q["trophies"]) > 0:
 					cands.append(q)
 			if cands.is_empty():
-				await _banner(tr("NO LUCK!"), tr("Nobody has a trophy to steal yet."), 1.0)
+				await _rule_card(tr("NO LUCK!"), tr("Nobody has a trophy to steal yet."), 1.7)
 				return
 			var target: Dictionary = await _pick_player(p, cands, tr("Whose trophy do you steal?"), "trophies")
 			_add_trophy(target, -1)
@@ -5333,47 +5208,20 @@ func _dot(c: Color, px: int) -> Panel:
 
 ## 물어보는 창 → 고른 버튼 번호. 자동이면 auto_choice 를 잠깐 뒤에 고름. locked 번호는 못 누름 (튜토리얼)
 func _ask(p: Dictionary, title: String, body: String, options: Array, auto_choice: int, icon: Texture2D = null, locked: Array = []) -> int:
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(GOLD, 0.8))
-	_dialog_panel = panel
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
-	panel.add_child(v)
-	if icon:
-		var ic := _icon(icon, 80)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		v.add_child(ic)
-	var t := Label.new()
-	t.text = title
-	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 40)
-	v.add_child(t)
-	var b := Label.new()
-	b.text = body
-	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.add_theme_color_override("font_color", Color(PEARL, 0.85))
-	v.add_child(b)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	v.add_child(row)
+	var dlg := _rule_dialog(title, body, icon)
+	_dialog_panel = dlg
+	var row := dlg.add_row()
 	_dialog_buttons = []
 	_dialog_choice = -1
 	for k in options.size():
-		var btn := _glass_button(options[k])
-		btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		btn.custom_minimum_size = Vector2(190, 58)
+		var btn := dlg.add_button(row, String(options[k]), k == 0)
 		btn.disabled = k in locked
 		var idx := k
 		btn.pressed.connect(func() -> void: _dialog_choice = idx)
-		row.add_child(btn)
 		_dialog_buttons.append(btn)
 	_dialog_open = true
-	await _show_modal(panel)
 	if _ctl(p) != "me":
-		_block(panel, p)
+		_block(dlg, p)
 	if _is_remote(p):
 		_dialog_choice = int(await _get_dec(p))
 		await get_tree().create_timer(0.4, false).timeout
@@ -5386,7 +5234,7 @@ func _ask(p: Dictionary, title: String, body: String, options: Array, auto_choic
 		_put_dec(p, _dialog_choice)
 	_dialog_open = false
 	_dialog_buttons = []
-	dim.queue_free()
+	dlg.close()
 	return _dialog_choice
 
 
@@ -5404,6 +5252,10 @@ func _block(panel: Control, who: Dictionary = {}) -> void:
 		(b as BaseButton).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		(b as BaseButton).mouse_default_cursor_shape = Control.CURSOR_ARROW
 	if who.is_empty():
+		return
+	if panel is RuleDialog:
+		var wn := String(who["name"]) if bool(who.get("custom_name", false)) else tr(String(who["name"]))
+		_dots((panel as RuleDialog).add_note(tr("%s IS CHOOSING") % wn))
 		return
 	var box: Node = panel.get_child(0) if panel.get_child_count() > 0 else null
 	if not (box is VBoxContainer):
@@ -5441,52 +5293,32 @@ func _dialog_button(i: int) -> Control:
 
 ## 사람 고르기 (동전 뺏기 · 트로피 뺏기)
 func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Dictionary:
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(AQUA, 0.7))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	panel.add_child(v)
-	var t := Label.new()
-	t.text = prompt
-	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 30)
-	v.add_child(t)
+	var dlg := _rule_dialog(tr("CHOOSE A PLAYER"), prompt)
+	var row := dlg.add_row(12)
 	_dialog_buttons = []
 	_dialog_choice = -1
 	for k in cands.size():
 		var q: Dictionary = cands[k]
-		var btn := _glass_button("")
-		btn.custom_minimum_size = Vector2(440, 66)
-		var h := HBoxContainer.new()
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_theme_constant_override("separation", 12)
-		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		h.offset_left = 20
-		btn.add_child(h)
-		h.add_child(_dot(q["color"], 24))
-		var n := Label.new()
-		n.text = q["name"]
-		n.custom_minimum_size = Vector2(170, 0)
-		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(n)
+		var nm := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
+		var btn := dlg.add_button(row, nm, false)
+		# 이름 앞에 말 색 점, 뒤에 하트 · 동전 같은 상태
+		var h := btn.get_child(0) as HBoxContainer
+		var dot := _dot(q["color"], 16)
+		h.add_child(dot)
+		h.move_child(dot, 1)
 		for key in _stat_keys():
-			h.add_child(_icon(_stat_tex(key), 26))
-			var m := Label.new()
-			m.text = str(q[key])
-			m.custom_minimum_size = Vector2(44, 0)
+			h.add_child(HudStyle.tex(_stat_tex(key), Vector2(22, 22)))
+			var m := HudStyle.label(str(q[key]), 17, HudStyle.GOLD_NUM, HudStyle.SERIF)
+			m.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			m.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			m.add_theme_color_override("font_color", GOLD)
 			h.add_child(m)
 		var idx := k
 		btn.pressed.connect(func() -> void: _dialog_choice = idx)
-		v.add_child(btn)
 		_dialog_buttons.append(btn)
 	_dialog_open = true
-	await _show_modal(panel)
 	shot_hint = "46_pick_player"
 	if _ctl(p) != "me":
-		_block(panel, p)
+		_block(dlg, p)
 	if _is_remote(p):
 		_dialog_choice = int(await _get_dec(p))
 		await get_tree().create_timer(0.4, false).timeout
@@ -5499,7 +5331,7 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 		_put_dec(p, _dialog_choice)
 	_dialog_open = false
 	_dialog_buttons = []
-	dim.queue_free()
+	dlg.close()
 	return cands[_dialog_choice]
 
 
@@ -5532,33 +5364,17 @@ func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: Str
 		await get_tree().create_timer(1.0, false).timeout
 	# secret: 남이 고르는 칸은 보여 주지 않음 (곰덫)
 	var hide := secret and _ctl(p) != "me"
-	var prompt := _outlined_label(text if text != "" else tr("Click the space you want to warp to!"), 34)
-	prompt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	prompt.position.y = 140
+	# 안내는 설명창 모양으로 (화면 아래 · 보드 클릭은 막지 않음)
+	var prompt := RuleCard.new()
 	if _ctl(p) != "me":
 		# 남(다른 사람 · CPU)이 고르는 중: "○○ 님이 칸을 고르는 중…" (곰덫이면 "곰덫을 설치하는 중…")
 		var who := String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))
-		prompt.queue_free()
-		prompt = HudStyle.label((others_text if others_text != "" else tr("%s IS CHOOSING A SPACE")) % who, 24, Color(HudStyle.BRASS_HI, 0.95), HudStyle.SERIF)
-		prompt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-		prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		prompt.position.y = 150
-		var pst := StyleBoxFlat.new()
-		pst.bg_color = Color(HudStyle.INK, 0.8)
-		pst.border_color = Color(HudStyle.BRASS, 0.5)
-		pst.border_width_top = 1
-		pst.border_width_bottom = 1
-		pst.content_margin_left = 28
-		pst.content_margin_right = 28
-		pst.content_margin_top = 6
-		pst.content_margin_bottom = 8
-		prompt.add_theme_stylebox_override("normal", pst)
-		_dots(prompt)
+		prompt.setup(tr("CHOOSE A SPACE"), (others_text if others_text != "" else tr("%s IS CHOOSING A SPACE")) % who, true)
+	else:
+		prompt.setup(tr("CHOOSE A SPACE"), text if text != "" else tr("Click the space you want to warp to!"), true)
 	_popup_root.add_child(prompt)
+	if _ctl(p) != "me":
+		_dots(prompt.find_child("Text", true, false) as Label)
 	if not _pick_marker:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 1.2
@@ -7047,33 +6863,18 @@ func _bell_off(p: Dictionary) -> void:
 
 ## 황금 주사위: 1~6 중 고르기
 func _pick_number(p: Dictionary, prompt: String) -> int:
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(GOLD, 0.8))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	panel.add_child(v)
-	var t := Label.new()
-	t.text = prompt
-	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 30)
-	v.add_child(t)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	v.add_child(row)
+	var dlg := _rule_dialog(prompt, "")
+	var row := dlg.add_row(12)
 	_dialog_choice = -1
 	for k in 6:
-		var b := _glass_button(str(k + 1))
-		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		b.custom_minimum_size = Vector2(84, 84)
-		b.add_theme_font_size_override("font_size", 40)
+		var b := RuleDialog.plate_button(str(k + 1), Vector2(84, 84), 40)
+		row.add_child(b)
+		dlg.bind_key(b)
 		var n := k + 1
 		b.pressed.connect(func() -> void: _dialog_choice = n)
-		row.add_child(b)
 	_dialog_open = true
-	await _show_modal(panel)
 	if _ctl(p) != "me":
-		_block(panel, p)
+		_block(dlg, p)
 	if _is_remote(p):
 		_dialog_choice = int(await _get_dec(p))
 	elif _is_auto(p):
@@ -7086,7 +6887,7 @@ func _pick_number(p: Dictionary, prompt: String) -> int:
 	if not _is_remote(p):
 		_put_dec(p, _dialog_choice)
 	_dialog_open = false
-	dim.queue_free()
+	dlg.close()
 	return _dialog_choice
 
 

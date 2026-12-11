@@ -335,7 +335,7 @@ func _kraken_rage(r: int) -> void:
 	Audio.play("roar")
 	_shake_camera(0.55, 1.2)
 	var every := Rules.kraken_every(r)
-	await _banner(tr("THE KRAKEN IS ENRAGED!"), tr("It now attacks every round!") if every == 1 else tr("It now attacks every %d rounds!") % every, 1.8)
+	await _rule_card(tr("THE KRAKEN IS ENRAGED!"), tr("It now attacks every round!") if every == 1 else tr("It now attacks every %d rounds!") % every, 2.5)
 
 
 ## 크라켄 차례: 행동 하나를 무작위로

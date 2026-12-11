@@ -113,7 +113,7 @@ func _after_intro() -> void:
 	shot_hint = "70_race_rules"
 	await _serious_banner(tr("RACE TO THE LIGHTHOUSE"), tr("PALM SHORE"),
 		tr("Reach the finish or collect %d coins first!") % Rules.RACE_COIN_GOAL, HudStyle.BRASS, 1.8)
-	await _banner(tr("WIN THE MINIGAME, PICK YOUR DICE FIRST!"), tr("Each round, players pick a special die in minigame order"), 1.8)
+	await _rule_card(tr("WIN THE MINIGAME, PICK YOUR DICE FIRST!"), tr("Each round, players pick a special die in minigame order"), 2.5)
 	await _game_loop()
 
 
@@ -195,7 +195,7 @@ func _round_minigame() -> Array:
 	Engine.time_scale = 1.0
 	Audio.play("start")
 	shot_hint = "76_round_minigame"
-	await _banner(tr("MINIGAME!"), tr("Win to pick your dice first"), 0.9)
+	await _rule_card(tr("MINIGAME!"), tr("Win to pick your dice first"), 1.6)
 	var order: Array
 	if rig_ranking.size() == _pawns.size():
 		order = rig_ranking.duplicate()
@@ -902,7 +902,7 @@ func _duel(p: Dictionary) -> void:
 	if cands.is_empty():
 		return
 	await _closeup(p, 0.4)
-	await _banner(tr("SANDCASTLE DUEL"), tr("Challenge a rival to a dice duel!"), 0.8)
+	await _rule_card(tr("SANDCASTLE DUEL"), tr("Challenge a rival to a dice duel!"), 1.5)
 	var q: Dictionary = await _pick_player(p, cands, tr("Who do you challenge?"), "progress")
 	shot_hint = "82_duel"
 	var rolls := []

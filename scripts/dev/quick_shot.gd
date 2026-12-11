@@ -1135,6 +1135,90 @@ func _run() -> void:
 		get_tree().quit(0)
 		return
 	# teamhelp: 2:2 팀원 돕기 · 아군 덫
+	# dlgshot: 고르는 창 · 묻는 창 · 설명창 (하단 설명창 모양) 한 장씩
+	if "dlgshot" in _want:
+		Settings.language = "ko"
+		Settings.apply_language()
+		GameState.debug_autoplay = false
+		GameState.selected_mode = GameState.Mode.TEAM_2V2
+		GameState.selected_board = "sunken_island"
+		GameState.players[0]["team"] = "A"
+		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2, "team": "B"}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5, "team": "A"}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 8, "team": "B"}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gt: Node = null
+		while gt == null or not ("hold_loop" in gt):
+			await get_tree().process_frame
+			gt = get_tree().current_scene
+		gt.hold_loop = true
+		while not gt._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		var me: Dictionary = gt._my_pawn()
+		me["coins"] = 20
+		me["items"] = ["potion", "net"]
+		var w := func(t: float) -> void:
+			await get_tree().create_timer(t).timeout
+		gt._rule_card(tr("POWDER KEG!"), tr("Your cannon and harpoon hit twice as hard — but you take double damage too."), 2.0)
+		await w.call(1.0)
+		await _shot("d0_rule_first")
+		await w.call(1.5)
+		gt._ask(gt._others(me)[0], tr("A TROPHY!"), "test", [tr("BUY"), tr("SKIP")], 1)
+		await w.call(1.0)
+		await _shot("d0b_cpu_first")
+		await w.call(1.0)
+		gt._ask(me, tr("ROLL OR SHOP"), tr("Roll the dice and move, or spend this turn at the shop.\nIf you shop, you don't move this turn."), [tr("ROLL"), tr("SHOP")], 0)
+		await w.call(1.0)
+		await _shot("d1_ask")
+		gt._press_dialog(0)
+		await w.call(0.5)
+		gt._pick_player(me, gt._others(me), tr("Pick a player to harpoon!"), "hearts")
+		await w.call(1.0)
+		await _shot("d2_pick_player")
+		gt._press_dialog(1)
+		await w.call(0.5)
+		gt._pick_number(me, tr("Pick your roll!"))
+		await w.call(1.0)
+		await _shot("d3_pick_number")
+		gt._dialog_choice = 4
+		await w.call(0.5)
+		gt._ask_bet(me, 20)
+		await w.call(1.0)
+		await _shot("d4_bet")
+		for d in gt._popup_root.get_children():
+			if d is RuleDialog:
+				(d.buttons[0] as Button).pressed.emit()
+		await w.call(0.5)
+		var cpu: Dictionary = gt._others(me)[0]
+		gt._ask(cpu, tr("A TROPHY!"), tr("Buy a trophy for %d coins?") % 10, [tr("BUY"), tr("SKIP")], 1)
+		await w.call(1.0)
+		await _shot("d6_ask_other")
+		await w.call(1.5)
+		gt._cargo(me)
+		await w.call(1.0)
+		await _shot("d5_cargo")
+		gt._dialog_choice = 2
+		await w.call(5.0)
+		await _shot("d5b_cargo_open")
+		await w.call(3.0)
+		await w.call(6.0)
+		gt._open_help(me)
+		await w.call(1.0)
+		await _shot("d7_help")
+		for d in gt._popup_root.get_children():
+			if d is RuleDialog:
+				d.close()
+		gt._bag_open = false
+		await w.call(0.5)
+		gt._pick_tile(me, tr("Pick a space to teleport to!"))
+		await w.call(2.0)
+		await _shot("d8_pick_tile")
+		gt._rule_card(tr("POWDER KEG!"), tr("Your cannon and harpoon hit twice as hard — but you take double damage too."), 3.0)
+		await w.call(1.0)
+		await _shot("d9_rule")
+		get_tree().quit(0)
+		return
 	if "teamhelp" in _want:
 		GameState.debug_autoplay = true
 		GameState.selected_mode = GameState.Mode.TEAM_2V2

@@ -10,14 +10,18 @@ var _shelf: Control
 var _box: Control
 
 
-func setup(title: String, text: String) -> void:
+## light: 화면 아래쪽만 살짝 어둡게 (칸 고르기처럼 보드를 봐야 할 때)
+func setup(title: String, text: String, light := false) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dim := TextureRect.new()
 	var g := Gradient.new()
 	g.set_color(0, Color(0.01, 0.03, 0.04, 0.0))
-	g.set_color(1, Color(0.01, 0.03, 0.04, 0.92))
-	g.add_point(0.45, Color(0.01, 0.03, 0.04, 0.55))      # 가방 창과 같은 막
+	g.set_color(1, Color(0.01, 0.03, 0.04, 0.88 if light else 0.92))
+	if light:
+		g.add_point(0.62, Color(0.01, 0.03, 0.04, 0.0))
+	else:
+		g.add_point(0.45, Color(0.01, 0.03, 0.04, 0.55))      # 가방 창과 같은 막
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_from = Vector2(0, 0)
@@ -88,9 +92,13 @@ func fade_out() -> void:
 	queue_free()
 
 
-## 가방 카드와 같은 그림을 가로로 길게: 바다빛 → 먹색 바탕 · 은은한 빛 · 두 겹 놋쇠 테 · 모서리 꺾쇠
 func _draw_box() -> void:
-	var c := _box
+	paint(_box)
+
+
+## 가방 카드와 같은 그림을 가로로 길게: 바다빛 → 먹색 바탕 · 은은한 빛 · 두 겹 놋쇠 테 · 모서리 꺾쇠
+##   (선택 창 RuleDialog 도 같은 그림)
+static func paint(c: Control) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
 	for i in 5:
 		c.draw_rect(r.grow(3.0 + i * 4.0), Color(HudStyle.BRASS, 0.05), true)

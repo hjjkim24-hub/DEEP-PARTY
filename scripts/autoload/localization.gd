@@ -213,6 +213,8 @@ const KO := {
 	"GREAT!": "그레이트!",
 	"GOOD": "굿",
 	"HELP TEAMMATE": "팀원 돕기",
+	"CHOOSE A PLAYER": "상대 고르기",
+	"CHOOSE A SPACE": "칸 고르기",
 	"Give %s a heart or one of your items (once per turn).": "%s에게 하트 1개나 아이템 하나를 줄 수 있어요 (차례마다 한 번).",
 	"GIVE 1 HEART": "하트 1개 주기",
 	"In 2 VS 2, click a TEAM tag to switch teams. Each team needs two players.": "2:2에서는 TEAM 표시를 눌러 팀을 바꿀 수 있어요. 팀마다 2명이 있어야 해요.",
