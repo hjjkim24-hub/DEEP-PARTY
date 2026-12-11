@@ -37,7 +37,7 @@ func setup(title: String, text: String) -> void:
 	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	var fv := FontVariation.new()
 	fv.base_font = HudStyle.SERIF
-	fv.spacing_glyph = 10
+	fv.spacing_glyph = 4
 	t.add_theme_font_override("font", fv)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.name = "Title"
