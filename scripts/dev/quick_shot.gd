@@ -1399,10 +1399,11 @@ func _run() -> void:
 			if "draftshot" in _want:
 				gr._dice_draft(order)
 				for k in 3:
-					await get_tree().create_timer(0.9 if k == 0 else 2.0, false).timeout
+					await get_tree().create_timer(1.4 if k == 0 else 2.1, false).timeout
 					await _shot("dice_draft_%d" % k)
-				await get_tree().create_timer(3.5, false).timeout
+				await get_tree().create_timer(2.3, false).timeout
 				await _shot("dice_draft_sum")
+				await get_tree().create_timer(2.5, false).timeout
 				# 도박 주사위로 10
 				var p0: Dictionary = gr._pawns[0]
 				p0["rdie"] = "gamble"
