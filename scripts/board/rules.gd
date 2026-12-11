@@ -135,7 +135,7 @@ const CARDS := [
 	{"id": "bait", "weight": 6, "survival": true, "title": "KRAKEN BAIT", "text": "The kraken will strike next to a player of your choice!"},
 	# ── 해변 레이스 전용 (race) ──
 	{"id": "big_wave", "weight": 12, "race": true, "title": "BIG WAVE", "text": "Send a wave at a player of your choice. They get washed 3 spaces back."},
-	{"id": "snare", "weight": 9, "race": true, "title": "ROPE SNARE", "text": "Tie up a player of your choice. They miss their next turn."},
+	{"id": "snare", "weight": 9, "race": true, "title": "ROPE SNARE", "text": "Tie up a player of your choice. Their next roll is only 1-3."},
 	{"id": "tailwind", "weight": 10, "race": true, "title": "TAILWIND", "text": "A strong wind at your back. Move 3 spaces forward right now!"},
 	{"id": "swap", "weight": 4, "race": true, "title": "TIDE SWAP", "text": "Swap places with the player of your choice."},
 	{"id": "treasure", "weight": 3, "race": true, "title": "TREASURE CHEST", "text": "You dig up a buried chest. Get 15 coins!"},

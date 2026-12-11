@@ -949,6 +949,15 @@ func _rope(p: Dictionary, from_card: bool = false) -> void:
 	await t.finished
 	Audio.play("creak")
 	_squash(node)
+	if from_card:
+		# 찬스 카드 밧줄 덫: 묶인 채로 다음 차례 주사위가 1~3 만 나옴 (굴린 뒤 밧줄이 풀림)
+		_free_net(target)
+		target["netted"] = true
+		target["net_node"] = root
+		_float_text(target, tr("ROLL 1-3"), Color("ffe08a"), BoardWorld.ICONS["rope"])
+		await get_tree().create_timer(0.9, false).timeout
+		await _end_cine(0.4)
+		return
 	target["skip"] = int(target.get("skip", 0)) + 1
 	var old = target.get("trap_node")
 	if old is Node3D and is_instance_valid(old):

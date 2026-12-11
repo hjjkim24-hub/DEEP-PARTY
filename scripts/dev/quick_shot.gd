@@ -1325,7 +1325,10 @@ func _run() -> void:
 			for id in (load("res://scripts/board/rules.gd") as GDScript).get("RACE_DECK").keys():
 				var before := [int(p["tile"]), int(p["coins"])]
 				await gr._apply_card(p, String(id))
-				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"])
+				var nets := []
+				for q2 in gr._pawns:
+					nets.append(bool(q2.get("netted", false)))
+				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"], " netted ", nets)
 			get_tree().quit(0)
 			return
 		if "statuetest" in _want:
