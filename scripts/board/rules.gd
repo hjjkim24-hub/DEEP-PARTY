@@ -146,7 +146,7 @@ const CARDS := [
 ## 해변 레이스 찬스 카드 덱: 카드 → 나오는 비율 (합 100). 내게 좋은 카드 · 상대를 방해하는 카드 · 나쁜 카드를 섞음
 const RACE_DECK := {
 	"coins5": 15, "coins10": 8, "treasure": 3,          # 동전
-	"roll_again": 10, "tailwind": 10, "gull_ride": 5,   # 앞으로
+	"roll_again": 10, "tailwind": 10,                  # 앞으로
 	"big_wave": 10, "snare": 7, "pickpocket": 9, "swap": 3,   # 상대 방해
 	"ebb": 6, "typhoon": 2,                             # 나쁜 카드 · 난장판
 	"lucky_spaces": 6, "trap_spaces": 6,                # 판 바꾸기 (3 라운드)
