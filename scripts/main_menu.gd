@@ -102,7 +102,7 @@ const MENU_ITEMS := [
 ## mode 값은 GameState.Mode 와 같아요 (0 개인전, 1 팀전, 2 협동)
 const MODE_CARDS := [
 	{"mode": 1, "title": "2 VS 2", "desc": "Survive the kraken in pairs.\nThe last team standing wins!"},
-	{"mode": 0, "title": "FREE-FOR-ALL", "desc": "A brand-new board and rules\nare on the way!", "locked": true},
+	{"mode": 0, "title": "FREE-FOR-ALL", "desc": "Every player for themselves.\nOnly one can win!"},
 	{"mode": 2, "title": "CO-OP", "desc": "All four work together\nto clear every minigame!"},
 ]
 
@@ -955,14 +955,34 @@ func _make_board_thumb(i: int) -> Button:
 
 func _open_board_select() -> void:
 	_board_thumbs[0].visible = GameState.tutorial_active   # 튜토리얼 보드는 튜토리얼 중에만
+	# 개인전 전용 보드(팜 쇼어)는 개인전에서만 보임
+	var ffa := GameState.selected_mode == GameState.Mode.FREE_FOR_ALL
+	for k in range(1, BOARDS.size()):
+		_board_thumbs[k].visible = _board_fits_mode(BOARDS[k])
 	if GameState.tutorial_active:
 		_board_index = 0
-	elif _board_index == 0:
+	elif ffa and _board_index != _palm_index():
+		_board_index = _palm_index()   # 개인전이면 팜 쇼어부터
+	elif _board_index == 0 or not _board_thumbs[_board_index].visible:
 		_board_index = 1
 	var n := GameState.filled_count()
 	_board_mode_label.text = "%s  •  %s" % [tr(GameState.get_mode_name()), tr("%d PLAYERS") % n]
 	_select_board(_board_index, false)
 	_show_page("board")
+
+
+## 지금 모드에서 고를 수 있는 보드인지 (팜 쇼어 = 개인전 전용)
+func _board_fits_mode(data: Dictionary) -> bool:
+	if data.get("ffa_only", false):
+		return GameState.selected_mode == GameState.Mode.FREE_FOR_ALL
+	return true
+
+
+func _palm_index() -> int:
+	for k in BOARDS.size():
+		if BOARDS[k]["id"] == "palm_shore":
+			return k
+	return 1
 
 
 func _select_board(i: int, with_fx: bool = true) -> void:
@@ -1125,7 +1145,7 @@ func _tutorial_steps() -> Array:
 			"target": func() -> Control: return _mode_buttons[0],
 		},
 		{
-			"text": "FREE-FOR-ALL is getting a brand-new board. Coming soon!",
+			"text": "FREE-FOR-ALL: everyone for themselves. Race to the lighthouse on Palm Shore!",
 			"target": func() -> Control: return _mode_buttons[1],
 		},
 		{

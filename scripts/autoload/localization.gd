@@ -19,9 +19,12 @@ const KO := {
 	# 모드 선택
 	"CHOOSE A MODE": "모드 선택",
 	"2 VS 2": "2 대 2 팀전",
+	"FREE-FOR-ALL": "개인전",
 	"CO-OP": "4인 협동",
 	"Dodge the kraken's tentacles.\nLast one standing wins!": "크라켄의 촉수를 피해라!\n끝까지 살아남으면 승리!",
 	"Survive the kraken in pairs.\nThe last team standing wins!": "둘씩 팀을 짜서 버텨라!\n끝까지 남은 팀이 승리!",
+	"Every player for themselves.\nOnly one can win!": "모두가 적이다!\n승자는 단 한 명!",
+	"FREE-FOR-ALL: everyone for themselves. Race to the lighthouse on Palm Shore!": "개인전: 각자 알아서! 팜 쇼어에서 등대까지 먼저 가는 사람이 이깁니다.",
 	"All four work together\nto clear every minigame!": "넷이 힘을 합쳐\n미니게임을 클리어!",
 	"BACK": "뒤로",
 	# 설정

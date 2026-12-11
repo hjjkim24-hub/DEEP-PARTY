@@ -548,10 +548,17 @@ func _run() -> void:
 		var m: Node = get_tree().current_scene
 		await _wait_idle(m, "main", 7.0)
 		GameState.players = [{"kind": "host", "color": 0}, {"kind": "cpu", "level": 1, "color": 2}, {}, {}]
-		m._open_board_select()
-		await _wait_idle(m, "board")
-		await get_tree().create_timer(1.5).timeout
-		await _shot("boardsel")
+		# 개인전 · 2:2 둘 다 (팜 쇼어는 개인전에서만 보여야 함)
+		for md in [GameState.Mode.FREE_FOR_ALL, GameState.Mode.TEAM_2V2]:
+			GameState.set_mode(md)
+			m._open_board_select()
+			await _wait_idle(m, "board")
+			await get_tree().create_timer(1.5).timeout
+			await _shot("boardsel_m%d" % md)
+		m._show_page("mode")
+		await _wait_idle(m, "mode")
+		await get_tree().create_timer(1.0).timeout
+		await _shot("boardsel_modes")
 		get_tree().quit(0)
 		return
 	# cards: 찬스 카드 뽑기(도는 중 · 앞면) + 행운 칸 컷씬
