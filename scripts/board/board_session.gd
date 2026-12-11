@@ -415,7 +415,7 @@ func _apply_sync(st: Dictionary) -> void:
 		var v: Array = ps.get(int(q["slot"]), [])
 		if v.size() < 6:
 			continue
-		var mine := [int(q["tile"]), int(q["coins"]), int(q["trophies"]), int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true))]
+		var mine := [int(q["tile"]), int(q["coins"]), int(q["trophies"]), int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
 		if OS.is_debug_build() and OS.get_environment("BOARD_NET_DEBUG") != "":
 			print("BSYNC %d slot %d %s %s" % [_sync_n, q["slot"], "OK" if mine == v else "MISMATCH", str(mine) + " vs " + str(v)])
 		if int(q["tile"]) != int(v[0]):
@@ -1432,6 +1432,10 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 			# 내 차례는 조금 물러서서 (주변 칸과 갈림길이 보이게)
 			_move_camera(node.position + Vector3(0, 1.3, 0), 1.6 if _ctl(p) == "me" else 1.25, 0.6)
 	await get_tree().create_timer(0.6, false).timeout
+	# 보드마다: 주사위 대신 다른 걸 할 수 있음 (해변 레이스: 상점). true 면 이번 차례는 이동 없이 끝
+	if await _pre_turn(p):
+		_landed = true
+		return
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	# 주사위 굴리기 전: 아이템을 쓸 수 있음 (순간이동서를 쓰면 이번 차례는 이동으로 끝)
 	if _is_remote(p):
@@ -1597,6 +1601,11 @@ static func _keep_words(t: String) -> String:
 
 
 ## 아이템을 쓴 뒤 다시 주사위 앞으로
+## 주사위 굴리기 전에 고르는 것 (기본: 없음). true 를 돌려주면 이번 차례는 이동 없이 끝
+func _pre_turn(_p: Dictionary) -> bool:
+	return false
+
+
 func _back_to_dice(p: Dictionary) -> void:
 	var node: Node3D = p["node"]
 	_follow = null

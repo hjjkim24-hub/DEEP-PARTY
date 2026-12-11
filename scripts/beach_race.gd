@@ -85,6 +85,7 @@ func race_status() -> Array:
 
 func _after_intro() -> void:
 	_compute_dist()
+	world.final_markers(_dist, 6)     # 등대 계단: 남은 칸 수를 새긴 돌기둥
 	for p in _pawns:
 		p["no_hearts"] = true
 		p["trail"] = [int(p["tile"])]
@@ -165,7 +166,9 @@ func _game_loop() -> void:
 				await _net_sync()
 				continue
 			await _play_turn(p)
-			if bool(p.get("gate_fail", false)):
+			if bool(p.get("shopped", false)):
+				p.erase("shopped")        # 상점을 고른 차례: 이동 · 칸 효과 없음
+			elif bool(p.get("gate_fail", false)):
 				p.erase("gate_fail")      # 관문에서 막힘: 칸 효과 없음
 			elif not _game_over:
 				await _tile_effect(p)
@@ -648,6 +651,85 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 
 
 ## CPU 갈림길: 대개 도착점에 가까운 쪽 (가끔은 동전 · 상점이 많은 쪽으로)
+## 차례 시작: 주사위를 굴릴지, 이번 차례를 상점에 쓸지 고름 (상점을 고르면 이동 없음)
+func _pre_turn(p: Dictionary) -> bool:
+	if not _can_shop(p):
+		return false      # 살 수 있는 게 없으면 묻지 않고 바로 주사위
+	var keep := _use_aux(p)
+	var cpu_shop := _cpu_wants_shop(p)
+	_rng = keep
+	if _is_auto(p) and not cpu_shop:
+		_put_dec(p, 0)
+		return false      # CPU 가 주사위를 고르면 창 없이 바로
+	shot_hint = "83_roll_or_shop"
+	var c := await _ask(p, tr("ROLL OR SHOP"), tr("Roll the dice and move, or spend this turn at the shop.\nIf you shop, you don't move this turn."),
+		[tr("ROLL THE DICE"), tr("SHOP")], 1 if cpu_shop else 0, null)
+	if c != 1:
+		return false
+	p["shopped"] = true
+	await _open_shop(p)
+	await get_tree().create_timer(0.3, false).timeout
+	return true
+
+
+func _cheapest_price() -> int:
+	var lo := 9999
+	for id in _item_pool():
+		lo = mini(lo, int(Rules.ITEMS[id]["price"]) * maxi(shop_price_mult, 1))
+	return lo
+
+
+func _can_shop(p: Dictionary) -> bool:
+	return (p.get("items", []) as Array).size() < Rules.BAG_SIZE and int(p["coins"]) >= _cheapest_price()
+
+
+## CPU: 상점에 갈지 (난이도별)
+func _cpu_wants_shop(p: Dictionary) -> bool:
+	if OS.is_debug_build() and OS.get_environment("FORCE_SHOP") != "":
+		return true     # 점검용
+	var lv := _cpu_level(p)
+	var coins := int(p["coins"])
+	var items: Array = p.get("items", [])
+	var left := int(_dist.get(int(p["tile"]), 99))
+	var gold := int(Rules.ITEMS["golden_dice"]["price"]) * maxi(shop_price_mult, 1)
+	match lv:
+		0:
+			return _rng.randf() < 0.15
+		1:
+			if left <= 8 and coins >= gold and not "golden_dice" in items:
+				return _rng.randf() < 0.5
+			return items.is_empty() and coins >= 18 and _rng.randf() < 0.25
+		_:
+			# 어려움: 동전 우승이 가까우면 아낌. 결승 앞에서는 황금 주사위 (딱 맞는 숫자)
+			if coins >= Rules.RACE_COIN_GOAL - 12:
+				return false
+			if left <= 8 and left > 1 and coins >= gold and not "golden_dice" in items:
+				return true
+			return items.is_empty() and coins >= 20 and left > 14
+
+
+## CPU 가 상점에서 사고 싶은 것 (해변 레이스)
+func _cpu_shop_wants(p: Dictionary) -> Array:
+	var out := []
+	var items: Array = p.get("items", [])
+	var left := int(_dist.get(int(p["tile"]), 99))
+	if left <= 8 and not "golden_dice" in items:
+		out.append("golden_dice")
+	var ahead := false
+	for q in _rivals(p):
+		if int(_dist.get(int(q["tile"]), 99)) < left:
+			ahead = true
+	if ahead and not "net" in items:
+		out.append("net")
+	if not "dice" in items:
+		out.append("dice")
+	for q in _rivals(p):
+		if not (q.get("items", []) as Array).is_empty() and not "pirate_hook" in items:
+			out.append("pirate_hook")
+			break
+	return out
+
+
 ## CPU 갈림길: 쉬움은 아무 데나, 보통은 대개 짧은 길, 어려움은 흔들다리 위험까지 따져 고름
 func _cpu_pick_path(p: Dictionary, opts: Array) -> int:
 	var lv := _cpu_level(p)

@@ -145,17 +145,78 @@ func _layer_y(k: int) -> float:
 	return 0.17 + LH * 0.5 + k * LH
 
 
+var _caps := {}                 ## slot → 꼭대기 성벽 톱니 (꼭대기가 바뀔 때마다 새로)
+var _deco_mats := {}
+
+
+func _deco_mat(key: String, col: Color, rough := 0.9) -> StandardMaterial3D:
+	if not _deco_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = rough
+		_deco_mats[key] = m
+	return _deco_mats[key]
+
+
 func _add_layer(s: int, c: float, w: float, anim: bool) -> void:
 	var tw: Array = _towers[s]
 	var k := tw.size()
 	var x := float(_rows3[s]["x"])
+	# 한 층 = 모래 덩어리 + (가끔) 창문 · 조개 장식. 손으로 다진 듯 살짝 비뚤게
+	var root := Node3D.new()
+	root.position = Vector3(x + c, _layer_y(k), CZ)
+	root.rotation.y = rng.randf_range(-0.035, 0.035) if k > 0 else 0.0
+	world3.add_child(root)
 	var mi := _block_mesh(w, _sand_mat if k % 2 == 0 else _sand_top)
-	mi.position = Vector3(x + c, _layer_y(k), CZ)
-	world3.add_child(mi)
+	root.add_child(mi)
+	var front := -DEPTH * 0.5 - 0.012
+	if k > 0 and k % 3 == 2 and w > 0.75:
+		# 아치 창문 (어두운 홈)
+		var dark := _deco_mat("win", Color(0.3, 0.22, 0.14))
+		var wb := BoxMesh.new()
+		wb.size = Vector3(0.15, 0.16, 0.03)
+		add_mesh(wb, dark, Vector3(0, -0.03, front), Basis(), root)
+		var arch := CylinderMesh.new()
+		arch.top_radius = 0.075
+		arch.bottom_radius = 0.075
+		arch.height = 0.03
+		add_mesh(arch, dark, Vector3(0, 0.05, front), Basis(Vector3.RIGHT, PI * 0.5), root)
+	if k > 0 and rng.randf() < 0.4 and w > 0.45:
+		# 조개껍데기 (흰색 · 분홍빛)
+		var sh := SphereMesh.new()
+		sh.radius = 0.055
+		sh.height = 0.07
+		var col := Color(0.96, 0.92, 0.86) if rng.randf() < 0.6 else Color(0.95, 0.72, 0.66)
+		var sx := rng.randf_range(-w * 0.5 + 0.12, w * 0.5 - 0.12)
+		var shell := add_mesh(sh, _deco_mat("shell%s" % col.to_html(), col, 0.55), Vector3(sx, rng.randf_range(-0.06, 0.06), front - 0.01), Basis(Vector3.RIGHT, -0.4), root)
+		shell.scale = Vector3(1.0, 0.85, 0.45)
 	if anim:
-		mi.scale.y = 1.25
-		create_tween().tween_property(mi, "scale:y", 1.0, 0.18).set_trans(Tween.TRANS_BACK)
-	tw.append({"c": c, "w": w, "node": mi})
+		root.scale.y = 1.25
+		create_tween().tween_property(root, "scale:y", 1.0, 0.18).set_trans(Tween.TRANS_BACK)
+	tw.append({"c": c, "w": w, "node": root})
+	_update_cap(s)
+
+
+## 꼭대기 층 앞 · 뒤 가장자리에 성벽 톱니
+func _update_cap(s: int) -> void:
+	if _caps.has(s) and is_instance_valid(_caps[s]):
+		(_caps[s] as Node3D).queue_free()
+	var tw: Array = _towers[s]
+	if tw.size() < 2:
+		return
+	var top: Dictionary = tw.back()
+	var w := float(top["w"])
+	var cap := Node3D.new()
+	(top["node"] as Node3D).add_child(cap)
+	_caps[s] = cap
+	var n := maxi(2, int(w / 0.3))
+	var gap := w / float(n)
+	var mb := BoxMesh.new()
+	mb.size = Vector3(minf(0.15, gap * 0.6), 0.15, 0.17)
+	for zs: float in [-1.0, 1.0]:
+		for i in n:
+			var mx := -w * 0.5 + gap * (i + 0.5)
+			add_mesh(mb, _sand_top, Vector3(mx, LH * 0.5 + 0.075, zs * (DEPTH * 0.5 - 0.09)), Basis(), cap)
 
 
 func _pose_slider(s: int) -> void:
@@ -376,7 +437,9 @@ func _wave_sheet() -> void:
 	t.tween_callback(root.queue_free)
 	sfx("splash")
 	for s in _rows3:
-		splash(Vector3(float(_rows3[s]["x"]), 0.2, CZ + 0.8), 26, 0.9)
+		var sx := float(_rows3[s]["x"])
+		splash(Vector3(sx, 0.25, CZ + 0.7), 60, 1.6)
+		splash(Vector3(sx + 0.8, 0.15, CZ - 0.2), 30, 1.0)
 
 
 ## 파도: 가장 아래쪽 가는 층부터 위는 모두 무너짐
@@ -393,7 +456,7 @@ func _wave_hit(s: int) -> void:
 	var lx := float(_rows3[s]["x"])
 	for k in range(tw.size() - 1, from - 1, -1):
 		var L: Dictionary = tw[k]
-		var node: MeshInstance3D = L["node"]
+		var node: Node3D = L["node"]
 		var dly := (tw.size() - 1 - k) * 0.03
 		var t := create_tween().set_parallel(true)
 		t.tween_interval(dly)
@@ -406,6 +469,7 @@ func _wave_hit(s: int) -> void:
 		tw.remove_at(k)
 	var top: Dictionary = tw.back()
 	_slider[s]["w"] = float(top["w"])
+	_update_cap(s)
 	sfx("thud", 0.05)
 	float_at(Vector3(lx, _layer_y(tw.size()) + 0.8, CZ - 0.6), tr("CRUMBLED!"), Color(1.0, 0.6, 0.5), 32)
 	var t2 := create_tween()
@@ -423,7 +487,7 @@ func _sc_flags() -> void:
 		var lx := float(_rows3[s]["x"])
 		var p := player_by_slot(int(s))
 		var flag := Node3D.new()
-		flag.position = Vector3(lx + float(top["c"]), _layer_y(tw.size() - 1) + LH * 0.5, CZ)
+		flag.position = Vector3(lx + float(top["c"]), _layer_y(tw.size() - 1) + LH * 0.5 + (0.15 if tw.size() > 1 else 0.0), CZ)
 		world3.add_child(flag)
 		var pole := CylinderMesh.new()
 		pole.top_radius = 0.02

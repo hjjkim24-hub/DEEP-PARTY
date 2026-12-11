@@ -4232,6 +4232,78 @@ func _waterfall_mist(at: Vector3, w: float) -> void:
 
 
 ## 석상 칸 옆 돌 석상: 칸을 바라보고 섬. 받침 · 몸통 · 긴 얼굴(눈썹 · 코 · 입) · 눈 (평소엔 꺼진 돌 눈, 켜지면 빛남)
+## 등대 계단 표시: 결승까지 남은 칸 수를 새긴 돌기둥을 마지막 몇 칸 옆에 세움
+##   dist = {칸: 남은 칸}. 결승은 딱 맞는 숫자로만 들어가니 미리 세어 볼 수 있게
+func final_markers(dist: Dictionary, n: int) -> void:
+	var font := load("res://fonts/GowunBatang-Bold.ttf") as Font
+	for i in spaces.size():
+		var d := int(dist.get(i, 9999))
+		if d < 1 or d > n:
+			continue
+		var base: Vector3 = spaces[i]["base"]
+		var dir := Vector3.ZERO
+		for j in spaces[i]["links"]:
+			var o: Vector3 = spaces[j]["base"]
+			var dd := Vector3(o.x - base.x, 0, o.z - base.z).normalized()
+			dir += dd if spaces[i].get("next", []).has(j) else -dd
+		dir = dir.normalized() if dir.length() > 0.1 else Vector3(1, 0, 0)
+		var side := Vector3(dir.z, 0, -dir.x)
+		# 다른 칸 · 낭떠러지에서 먼 쪽
+		var best := 1.0
+		var bs := -INF
+		for sg: float in [1.0, -1.0]:
+			var q := base + side * sg * 1.85
+			var md := INF
+			for k in spaces.size():
+				if k != i:
+					var b: Vector3 = spaces[k]["base"]
+					md = minf(md, Vector2(q.x - b.x, q.z - b.z).length())
+			md -= absf(ground_height(q.x, q.z) - base.y) * 2.0
+			if md > bs:
+				bs = md
+				best = sg
+		var q := base + side * best * 1.85
+		var root := Node3D.new()
+		root.position = Vector3(q.x, ground_height(q.x, q.z) - 0.08, q.z)
+		root.rotation.y = atan2(dir.x, dir.z)
+		add_child(root)
+		var stone := _rock_mat(i)
+		var post := BoxMesh.new()
+		post.size = Vector3(0.46, 1.05, 0.46)
+		_mesh(post, stone, root, Vector3(0, 0.52, 0))
+		var cap := BoxMesh.new()
+		cap.size = Vector3(0.58, 0.12, 0.58)
+		_mesh(cap, stone, root, Vector3(0, 1.1, 0))
+		var foot := BoxMesh.new()
+		foot.size = Vector3(0.62, 0.14, 0.62)
+		_mesh(foot, stone, root, Vector3(0, 0.07, 0))
+		# 새긴 숫자 (앞 · 뒤): 짙은 홈 + 위쪽 밝은 가장자리
+		for sg: float in [1.0, -1.0]:
+			var l := Label3D.new()
+			l.text = str(d)
+			l.font = font
+			l.font_size = 120
+			l.pixel_size = 0.0034
+			l.modulate = Color(0.16, 0.13, 0.1)
+			l.outline_size = 10
+			l.outline_modulate = Color(0.78, 0.74, 0.66, 0.55)
+			l.double_sided = false
+			l.shaded = true
+			l.position = Vector3(0, 0.62, sg * 0.236)
+			l.rotation.y = 0.0 if sg > 0 else PI
+			root.add_child(l)
+		_block(Vector2(q.x, q.z), 0.6)
+
+
+func _mesh(m: Mesh, mat: Material, parent: Node3D, at: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = at
+	parent.add_child(mi)
+	return mi
+
+
 func _statues() -> void:
 	# 석상 칸마다 길 옆 두 자리 (왼 · 오른). 석상들은 모두 같은 쪽에 나란히 서도록 두 쪽 점수를 합쳐 고름
 	var cands := {}

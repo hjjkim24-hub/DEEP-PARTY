@@ -280,7 +280,7 @@ func _run() -> void:
 			await get_tree().create_timer(3.0).timeout
 			m._on_lobby_start()
 			await get_tree().create_timer(1.5).timeout
-			m._board_index = 1
+			m._board_index = int(OS.get_environment("BOARD_IDX")) if OS.get_environment("BOARD_IDX") != "" else 1
 			m._on_board_play()
 		else:
 			while not FileAccess.file_exists(room_file):
@@ -1272,7 +1272,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1340,6 +1340,54 @@ func _run() -> void:
 				for q2 in gr._pawns:
 					nets.append(bool(q2.get("netted", false)))
 				print("CARD ", id, " tile ", before[0], "->", p["tile"], " coins ", before[1], "->", p["coins"], " netted ", nets)
+			get_tree().quit(0)
+			return
+		if "shoptest" in _want:
+			# 차례 시작 주사위 / 상점: CPU (어려움) 결승 앞 · 동전 넉넉 → 상점에서 황금 주사위
+			var p: Dictionary = gr._pawns[1]
+			GameState.players[int(p["slot"])]["level"] = 2
+			var t := -1
+			for i in wr.spaces.size():
+				if int(gr._dist.get(i, 9999)) == 6:
+					t = i
+			p["tile"] = t
+			(p["node"] as Node3D).position = gr._spot_on(t, p)
+			p["coins"] = 25
+			p["items"] = []
+			var r: bool = await gr._pre_turn(p)
+			print("SHOP cpu near goal -> shopped=", r, " items=", p["items"], " coins=", p["coins"])
+			p["tile"] = 0
+			p["coins"] = 5
+			var r2: bool = await gr._pre_turn(p)
+			print("SHOP cpu poor -> shopped=", r2)
+			if "shopshot" in _want:
+				TranslationServer.set_locale("ko")
+				# 등대 계단 돌기둥: 마지막 칸들 가운데를 등대 반대쪽 위에서 내려다봄
+				var cen := Vector3.ZERO
+				var cnt := 0
+				for i in wr.spaces.size():
+					if int(gr._dist.get(i, 9999)) <= 7:
+						cen += wr.spaces[i]["pos"]
+						cnt += 1
+				cen /= float(cnt)
+				var lh: Vector3 = wr.lh_top
+				var away := cen - lh
+				away.y = 0
+				away = away.normalized()
+				gr._follow = null
+				for v in [[9.0, 8.0, "stairs_markers"], [5.5, 3.2, "stairs_markers_low"]]:
+					gr._cinematic(cen + away * float(v[0]) + Vector3(0, float(v[1]), 0), cen, 1.0, 0.01)
+					for f in 6:
+						await get_tree().process_frame
+					await _settle()
+					await _shot(String(v[2]))
+				var me: Dictionary = gr._pawns[0]
+				gr._end_cine(0.01)
+				gr._ask(me, tr("ROLL OR SHOP"), tr("Roll the dice and move, or spend this turn at the shop.\nIf you shop, you don't move this turn."), [tr("ROLL THE DICE"), tr("SHOP")], 0, null)
+				await get_tree().create_timer(0.8, false).timeout
+				for f in 3:
+					await get_tree().process_frame
+				await _shot("roll_or_shop")
 			get_tree().quit(0)
 			return
 		if "finishshot" in _want:
