@@ -93,6 +93,124 @@ func race_status() -> Array:
 	return [tr("FINISH OR %d COINS") % Rules.RACE_COIN_GOAL, "", BoardWorld.ICONS["goal"]]
 
 
+## 길이 섬을 빙 돌아 올라가서, 카메라가 말 뒤로 돌아가며 따라감
+func _cam_turns() -> bool:
+	return true
+
+
+## 시작 컷씬: 하늘에서 섬 전체 대신, 섬 곳곳을 가까이 훑는 장면들 (위아래 검은 띠 · 장면 사이 짧게 어두워짐)
+##   [눈 시작, 눈 끝, 보는 곳 시작, 보는 곳 끝, 초]
+const INTRO_SHOTS := [
+	[Vector3(-63, 2.2, 15), Vector3(-57.5, 2.0, 12.6), Vector3(-49, 1.2, 9), Vector3(-48, 1.2, 8.6), 3.2],        # 출발 해변 · 야자수
+	[Vector3(-23, 5.5, 31), Vector3(-5, 4.5, 33), Vector3(-18, 1, 18), Vector3(0, 1, 21), 3.0],             # 들판 길 · 석상 · 작은 만
+	[Vector3(60, 4, 16), Vector3(57, 9, -2), Vector3(46, 1.5, 4), Vector3(39, 5.5, 1), 3.0],                # 동쪽 해변 · 큰 돌계단
+	[Vector3(9, 7, -33), Vector3(21, 8, -31), Vector3(14, 5, -19), Vector3(18, 6, -16), 3.0],               # 북쪽 개울 · 폭포
+	[Vector3(8, 5.5, 21), Vector3(15, 7, 20), Vector3(9, 10, 8), Vector3(12, 10, 8), 3.0],                 # 협곡 흔들다리
+	[Vector3(36, 15, 13), Vector3(33, 20, 11), Vector3(20, 21, -2), Vector3(20.5, 26, -2.2), 3.6],            # 꼭대기 등대 (위로 쭉)
+]
+
+
+func _intro() -> void:
+	var bars := _letterbox()
+	_board_sound_on()
+	var skip := {"on": false}
+	var can_skip := not Net.is_online() and not hold_loop
+	var lst := func(ev: InputEvent) -> void:
+		if can_skip and ((ev is InputEventKey and ev.pressed and not ev.echo) or (ev is InputEventMouseButton and ev.pressed)):
+			skip["on"] = true
+	_skip_hook = lst
+	_cine = 1.0
+	for k in INTRO_SHOTS.size():
+		if skip["on"]:
+			break
+		var sh: Array = INTRO_SHOTS[k]
+		_set_cine(sh[0], sh[2])
+		# 어두운 화면 → 밝게 (첫 장면은 천천히 + 보드 이름)
+		var tin := create_tween()
+		tin.tween_property(_fade, "color:a", 0.0, 0.7 if k == 0 else 0.25)
+		if k == 0:
+			tin.parallel().tween_property(_title, "modulate:a", 1.0, 0.8)
+		var dur: float = sh[4]
+		var tw := create_tween()
+		tw.tween_method(func(f: float) -> void:
+			_set_cine((sh[0] as Vector3).lerp(sh[1], f), (sh[2] as Vector3).lerp(sh[3], f)), 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if k == 0:
+			get_tree().create_timer(2.2, false).timeout.connect(func() -> void:
+				create_tween().tween_property(_title, "modulate:a", 0.0, 0.6))
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < int((dur - 0.3) * 1000.0) and not skip["on"]:
+			await get_tree().process_frame
+		var tout := create_tween()
+		tout.tween_property(_fade, "color:a", 1.0, 0.3)
+		await tout.finished
+		tw.kill()
+	_skip_hook = Callable()
+	_title.modulate.a = 0.0
+	# 출발 해변으로: 말 뒤에서 길 쪽을 보게
+	var f := _path_heading(world.start_index)
+	if f.length() > 0.5:
+		_yaw = atan2(-f.x, -f.z)
+		_yaw_goal = _yaw
+	_focus = world.spaces[world.start_index]["pos"]
+	_zoom = 1.35
+	_cine = 0.0
+	_apply_camera()
+	_hide_letterbox(bars)
+	var tb := create_tween()
+	tb.tween_property(_fade, "color:a", 0.0, 0.5)
+	await get_tree().create_timer(0.45, false).timeout
+	for i in _pawns.size():
+		_drop_pawn(_pawns[i])
+		await get_tree().create_timer(0.2, false).timeout
+	await get_tree().create_timer(0.5, false).timeout
+	_intro_done = true
+	_my_pawn_btn.visible = true
+	_after_intro()
+
+
+var _skip_hook := Callable()
+
+
+func _input(event: InputEvent) -> void:
+	if _skip_hook.is_valid():
+		_skip_hook.call(event)
+
+
+func _set_cine(eye: Vector3, look: Vector3) -> void:
+	var lk := look - eye
+	_cine_xf = Transform3D(Basis.looking_at(lk, Vector3.UP), eye)
+
+
+## 영화처럼 위아래 검은 띠
+func _letterbox() -> Array:
+	var out := []
+	for top in [true, false]:
+		var r := ColorRect.new()
+		r.color = Color.BLACK
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.anchor_left = 0.0
+		r.anchor_right = 1.0
+		r.anchor_top = 0.0 if top else 1.0
+		r.anchor_bottom = 0.0 if top else 1.0
+		r.offset_top = 0.0 if top else -BAR_H
+		r.offset_bottom = BAR_H if top else 0.0
+		_root.add_child(r)
+		_root.move_child(r, _fade.get_index())     # 검은 화면(_fade) 아래
+		out.append(r)
+	return out
+
+
+const BAR_H := 120.0
+
+
+func _hide_letterbox(bars: Array) -> void:
+	for k in bars.size():
+		var r: ColorRect = bars[k]
+		var t := create_tween()
+		t.tween_property(r, "offset_bottom" if k == 0 else "offset_top", 0.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		t.tween_callback(r.queue_free)
+
+
 func _after_intro() -> void:
 	_compute_dist()
 	world.final_markers(_dist, 6)     # 등대 계단: 남은 칸 수를 새긴 돌기둥
@@ -106,7 +224,6 @@ func _after_intro() -> void:
 	_race_bar.s = self
 	_popup_root.add_child(_race_bar)
 	_popup_root.move_child(_race_bar, 0)
-	_move_camera(world.overview, world.overview_zoom, 1.0)
 	if hold_loop:
 		return
 	await get_tree().create_timer(1.0, false).timeout
@@ -195,7 +312,7 @@ func _round_minigame() -> Array:
 	Engine.time_scale = 1.0
 	Audio.play("start")
 	shot_hint = "76_round_minigame"
-	await _rule_card(tr("MINIGAME!"), tr("Win to pick your dice first"), 1.6)
+	await _rule_card(tr("MINIGAME TIME"), tr("The higher you finish, the sooner you pick this round's special die."), 2.2)
 	var order: Array
 	if rig_ranking.size() == _pawns.size():
 		order = rig_ranking.duplicate()

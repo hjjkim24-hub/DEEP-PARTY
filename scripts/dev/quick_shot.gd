@@ -1412,7 +1412,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1581,6 +1581,46 @@ func _run() -> void:
 				for f in 3:
 					await get_tree().process_frame
 				await _shot("roll_or_shop")
+			get_tree().quit(0)
+			return
+		if "chasecam" in _want:
+			# 길 따라 말 뒤로 도는 카메라: 길을 따라 몇 군데에 말을 두고 찍어 봄
+			var q: Dictionary = gr._pawns[0]
+			var t: int = wr.start_index
+			var k := 0
+			while true:
+				var nx: Array = wr.spaces[t]["next"]
+				if nx.is_empty():
+					break
+				t = int(nx[nx.size() - 1])
+				k += 1
+				if k % 9 != 0:
+					continue
+				q["tile"] = t
+				(q["node"] as Node3D).position = wr.spaces[t]["pos"]
+				gr._follow = q["node"]
+				gr._zoom = 1.0
+				gr._yaw_key = ""
+				await get_tree().create_timer(4.0).timeout
+				await _shot("chase_%02d" % k)
+			get_tree().quit(0)
+			return
+		if "introshots" in _want:
+			# 시작 컷씬 장면들: 장면마다 처음 · 끝 (검은 띠 없이 카메라 자리만 확인)
+			gr._fade.color.a = 0.0
+			gr._cine = 1.0
+			var shots: Array = gr.INTRO_SHOTS
+			for k in shots.size():
+				if OS.get_environment("SHOTS") != "" and not (str(k) in OS.get_environment("SHOTS")):
+					continue
+				var sh: Array = shots[k]
+				for f in [0.0, 1.0]:
+					gr._set_cine((sh[0] as Vector3).lerp(sh[1], f), (sh[2] as Vector3).lerp(sh[3], f))
+					await get_tree().create_timer(0.3).timeout
+					await _shot("intro_%d_%d" % [k, int(f)])
+			gr._cine = 0.0
+			await get_tree().create_timer(0.5).timeout
+			await _shot("intro_start")
 			get_tree().quit(0)
 			return
 		if "finishshot" in _want:

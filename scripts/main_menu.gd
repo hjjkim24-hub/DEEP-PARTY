@@ -47,14 +47,15 @@ const BOARDS := [
 		"id": "sunken_island",
 		"name": "SUNKEN ISLAND",
 		"desc": "A sunken island in the grip of a giant kraken. Roll the dice, dodge its tentacles and be the last one standing!",
-		"tags": ["1-4 PLAYERS", "ALL MODES"],
+		"tags": ["2 VS 2", "1-4 PLAYERS"],
+		"no_ffa": true,       # 2026-12-12: 개인전은 팜 쇼어만, 2:2 는 가라앉은 섬만
 		"box": preload("res://textures/boards/sunken_island_box.png"),
 		"locked": false,
 	},
 	{
 		"id": "palm_shore",
 		"name": "PALM SHORE",
-		"desc": "A sunny island race to the lighthouse. Win the minigame each round to ride a surfboard, cross the tide gates, and reach the finish or collect 50 coins first!",
+		"desc": "A sunny island race to the lighthouse. Win the minigame each round to pick your special die first, and reach the lighthouse or collect 50 coins first!",
 		"tags": ["RACE", "FREE-FOR-ALL", "1-4 PLAYERS"],
 		"box": preload("res://textures/boards/palm_shore_box.png"),
 		"locked": false,
@@ -955,34 +956,31 @@ func _make_board_thumb(i: int) -> Button:
 
 func _open_board_select() -> void:
 	_board_thumbs[0].visible = GameState.tutorial_active   # 튜토리얼 보드는 튜토리얼 중에만
-	# 개인전 전용 보드(팜 쇼어)는 개인전에서만 보임
-	var ffa := GameState.selected_mode == GameState.Mode.FREE_FOR_ALL
+	# 개인전 = 팜 쇼어만, 2:2 = 가라앉은 섬만 (준비 중 상자는 그대로)
 	for k in range(1, BOARDS.size()):
 		_board_thumbs[k].visible = _board_fits_mode(BOARDS[k])
 	if GameState.tutorial_active:
 		_board_index = 0
-	elif ffa and _board_index != _palm_index():
-		_board_index = _palm_index()   # 개인전이면 팜 쇼어부터
 	elif _board_index == 0 or not _board_thumbs[_board_index].visible:
 		_board_index = 1
+		for k in range(1, BOARDS.size()):
+			if _board_thumbs[k].visible and not BOARDS[k].get("locked", false):
+				_board_index = k
+				break
 	var n := GameState.filled_count()
 	_board_mode_label.text = "%s  •  %s" % [tr(GameState.get_mode_name()), tr("%d PLAYERS") % n]
 	_select_board(_board_index, false)
 	_show_page("board")
 
 
-## 지금 모드에서 고를 수 있는 보드인지 (팜 쇼어 = 개인전 전용)
+## 지금 모드에서 고를 수 있는 보드인지 (팜 쇼어 = 개인전 전용, 가라앉은 섬 = 개인전 제외)
 func _board_fits_mode(data: Dictionary) -> bool:
+	var ffa := GameState.selected_mode == GameState.Mode.FREE_FOR_ALL
 	if data.get("ffa_only", false):
-		return GameState.selected_mode == GameState.Mode.FREE_FOR_ALL
+		return ffa
+	if data.get("no_ffa", false):
+		return not ffa
 	return true
-
-
-func _palm_index() -> int:
-	for k in BOARDS.size():
-		if BOARDS[k]["id"] == "palm_shore":
-			return k
-	return 1
 
 
 func _select_board(i: int, with_fx: bool = true) -> void:

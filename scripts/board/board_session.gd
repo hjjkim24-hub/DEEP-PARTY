@@ -81,6 +81,9 @@ var _cine := 0.0              ## 0..1: 연출용 카메라(_cine_xf)로 넘어�
 var _cine_xf := Transform3D()
 var _roll := 0.0              ## 화면 기울기 (급회전 때 배가 기우는 느낌)
 var _follow: Node3D = null    ## 이 말을 카메라가 따라감
+var _yaw := 0.0               ## 카메라가 말 둘레를 돈 각도 (0 = 남쪽에서 북쪽을 봄)
+var _yaw_goal := 0.0
+var _yaw_key := ""            ## 마지막으로 방향을 잰 칸 (칸이 바뀔 때만 다시 잼)
 var _cam_tween: Tween
 var _ui: CanvasLayer
 var _root: Control
@@ -479,6 +482,9 @@ func _my_pawn() -> Dictionary:
 func _apply_camera() -> void:
 	# 멀어질수록 더 위에서 내려다보게 (아주 멀면 보드판 전체가 보임)
 	var off := Vector3(0, CLOSE.y * _zoom * (1.0 + 0.35 * maxf(_zoom - 1.0, 0.0)), CLOSE.z * _zoom)
+	off = off.rotated(Vector3.UP, _yaw)
+	if _dice:
+		_dice.view_yaw = _yaw
 	_camera.position = _focus + off
 	_camera.look_at(_focus + Vector3(0, 0.9, 0), Vector3.UP)
 	if _cine > 0.001:
@@ -493,8 +499,12 @@ func _apply_camera() -> void:
 func _process(delta: float) -> void:
 	if _follow and is_instance_valid(_follow):
 		_focus = _focus.lerp(_follow.position, 1.0 - exp(-delta * 7.0))
+	if _cam_turns():
+		_turn_camera(delta)
 	_smooth_zoom(delta)
 	_apply_camera()
+	if _cam_turns():
+		_hide_occluders()
 	# 튜토리얼이 가리킬 START 광장 화면 위치
 	var top: Vector3 = world.spaces[world.start_index]["pos"]
 	var r := Rect2()
@@ -515,6 +525,73 @@ func _process(delta: float) -> void:
 	_screen_marker.position = Vector2(60, 110)
 	_screen_marker.size = v - Vector2(120, 220)
 	_update_play_ui()
+
+
+## 길을 따라 카메라가 말 뒤로 돌아가는 보드인지 (해변 레이스처럼 길이 섬을 빙 도는 맵)
+func _cam_turns() -> bool:
+	return false
+
+
+## 따라가는 말이 앞으로 갈 길 쪽을 보도록 카메라를 천천히 돌림.
+##   멀리서 보는 중(전체 보기)이면 원래 방향(남쪽)으로 돌아옴
+func _turn_camera(delta: float) -> void:
+	if _zoom > 2.2:
+		_yaw_goal = 0.0
+		_yaw_key = ""
+	elif _follow and is_instance_valid(_follow):
+		for q in _pawns:
+			if q["node"] == _follow:
+				var key := "%d" % int(q["tile"])
+				if key != _yaw_key:
+					_yaw_key = key
+					var f := _path_heading(int(q["tile"]))
+					if f.length() > 0.5:
+						_yaw_goal = atan2(-f.x, -f.z)
+				break
+	_yaw = lerp_angle(_yaw, _yaw_goal, 1.0 - exp(-delta * 1.7))
+
+
+## 카메라와 말 사이(또는 카메라 바로 옆)에 있는 야자수 · 덤불은 숨김 (잎이 화면을 덮지 않게)
+func _hide_occluders() -> void:
+	var cam := _camera.global_position
+	var c2 := Vector2(cam.x, cam.z)
+	var f2 := Vector2(_focus.x, _focus.z)
+	var seg := f2 - c2
+	var L2 := maxf(seg.length_squared(), 0.001)
+	for o: Array in world.occluders:
+		var n: Node3D = o[0]
+		if not is_instance_valid(n):
+			continue
+		var wp: Vector3 = o[1]
+		var p2 := Vector2(wp.x, wp.z)
+		var hide := p2.distance_to(c2) < 3.2
+		if not hide and _cine < 0.5:
+			var t := clampf((p2 - c2).dot(seg) / L2, 0.0, 1.0)
+			hide = t < 0.85 and p2.distance_to(c2 + seg * t) < 2.2
+		n.visible = not hide
+
+
+## 이 칸에서 앞으로 3칸쯤 갈 길의 방향 (땅 위 방향만, 갈림길이면 두 길의 가운데)
+func _path_heading(t: int) -> Vector3:
+	if t < 0 or t >= world.spaces.size():
+		return Vector3.ZERO
+	var from: Vector3 = world.spaces[t]["pos"]
+	var sum := Vector3.ZERO
+	var nx: Array = world.spaces[t]["next"]
+	for first in nx:
+		var cur := int(first)
+		for i in 2:
+			var nn: Array = world.spaces[cur]["next"]
+			if nn.is_empty():
+				break
+			cur = int(nn[0])
+		var d: Vector3 = (world.spaces[cur]["pos"] as Vector3) - from
+		d.y = 0.0
+		if d.length() > 0.01:
+			sum += d.normalized()
+	if sum.length() < 0.01:
+		return Vector3.ZERO
+	return sum.normalized()
 
 
 ## 연출 카메라: from 에서 at 을 바라보게 부드럽게 넘어감 (to = 1) / 돌아옴 (to = 0)
@@ -663,7 +740,7 @@ func _cam_pan(rel: Vector2) -> void:
 	_follow = null
 	_free_view = true
 	var k := 0.02 * _zoom
-	_focus += Vector3(-rel.x * k, 0, -rel.y * k)
+	_focus += Vector3(-rel.x * k, 0, -rel.y * k).rotated(Vector3.UP, _yaw)   # 카메라가 돌아가 있어도 끈 방향대로
 	_focus.x = clampf(_focus.x, world.view_center.x - world.half_w, world.view_center.x + world.half_w)
 	_focus.z = clampf(_focus.z, world.view_center.z - world.half_d, world.view_center.z + world.half_d)
 
@@ -4105,7 +4182,10 @@ func _warp_to(p: Dictionary, b: int) -> void:
 func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	Engine.time_scale = 1.0   # CPU 차례 중에 열려도 사람은 제 속도로
 	Audio.play("start")
-	await _banner(tr("TROPHY MINIGAME!") if trophy else tr("MINIGAME!"), "", 0.9)
+	# "미니게임!" 배너 대신 설명창으로: 무엇을 걸고 하는지
+	var rw: Array = Rules.MINIGAME_REWARDS
+	var why := tr("The winner takes a trophy!") if trophy else tr("Coins by rank.\n1st %d · 2nd %d · 3rd %d · 4th %d") % [rw[0], rw[1], rw[2], rw[3]]
+	await _rule_card(tr("MINIGAME TIME"), why, 2.2)
 	var order: Array
 	if rig_ranking.size() == _pawns.size():
 		order = rig_ranking.duplicate()

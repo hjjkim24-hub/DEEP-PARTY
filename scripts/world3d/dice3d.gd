@@ -103,6 +103,9 @@ func _process(delta: float) -> void:
 		_spin_axis = _spin_axis.rotated(Vector3.UP, delta * 0.7).normalized()
 
 
+var view_yaw := 0.0   ## 보드 카메라가 돈 각도 (숫자 면이 카메라 쪽으로 기울게)
+
+
 func show_at(p: Vector3) -> void:
 	_anchor = p
 	position = p
@@ -126,8 +129,8 @@ func roll_to(n: int) -> void:
 	t0.tween_property(self, "_anchor", _anchor, 0.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	await get_tree().create_timer(0.55, false).timeout
 	spinning = false
-	# 위로 온 면이 카메라 쪽(남쪽)으로 살짝 기울어 보이게
-	var target := Basis(Vector3(1, 0, 0), 0.42) * Basis(Vector3.UP, 0.35) * face_up(clampi(n, 1, 6))
+	# 위로 온 면이 카메라 쪽으로 살짝 기울어 보이게 (카메라가 돌아가 있으면 그쪽으로)
+	var target := Basis(Vector3.UP, view_yaw) * Basis(Vector3(1, 0, 0), 0.42) * Basis(Vector3.UP, 0.35) * face_up(clampi(n, 1, 6))
 	var from := _body.basis.get_rotation_quaternion()
 	var to := target.get_rotation_quaternion()
 	var tw := create_tween()

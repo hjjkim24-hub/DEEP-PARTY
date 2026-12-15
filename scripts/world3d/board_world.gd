@@ -220,6 +220,7 @@ var _mats := {}
 var _blocked: Array = []      ## 장식을 놓지 않을 자리 [Vector2 중심, 반지름]
 var _blocked_grid := {}
 var _spinners: Array = []     ## 빙글빙글 도는 찬스 카드 {node, base_y, phase}
+var occluders: Array = []       ## [노드, 자리] 야자수 · 덤불 (돌아가는 카메라 앞을 가리면 잠깐 숨김)
 var coin_badges := {}          ## 칸 → 칸 위에 떠서 도는 동전 (행운 · 함정 칸 표시)
 var _portal_fx: Array = []    ## 포탈 고리 {node, mat, light, phase}
 var _critters: Array = []     ## 큰 원을 그리며 헤엄치는 바다거북 · 가오리
@@ -6210,7 +6211,7 @@ func _outer_sea() -> void:
 		for q in rr.randi_range(2, 4):
 			var pa := rr.randf() * TAU
 			var pp := c + Vector3(cos(pa) * r * 0.5, r * 0.25, sin(pa) * r * 0.5)
-			PalmKit.palm(self, pp, rr.randf_range(4.5, 6.5), Vector3(cos(pa), 0, sin(pa)), rr)
+			occluders.append([PalmKit.palm(self, pp, rr.randf_range(4.5, 6.5), Vector3(cos(pa), 0, sin(pa)), rr), pp])
 
 
 ## 야자수 숲 (cfg palms: [가운데, 퍼짐, 그루 수]) — 길 · 칸 · 볼거리를 피해서
@@ -6228,13 +6229,13 @@ func _palms() -> void:
 				var base := Vector3(x, ground_height(x, zz) - 0.05, zz)
 				var lean := Vector3(x, 0, zz).normalized() if Vector2(x, zz).length() > 1.0 else Vector3(1, 0, 0)
 				lean = (lean + Vector3(rr.randf_range(-0.4, 0.4), 0, rr.randf_range(-0.4, 0.4))).normalized()
-				PalmKit.palm(self, base, rr.randf_range(4.2, 6.4), lean, rr)
+				occluders.append([PalmKit.palm(self, base, rr.randf_range(4.2, 6.4), lean, rr), base + lean * 1.2])
 				_block(Vector2(x, zz), 1.2)
 				if rr.randf() < 0.5:
 					var bx := x + rr.randf_range(-1.2, 1.2)
 					var bz := zz + rr.randf_range(-1.2, 1.2)
 					if _free_spot(bx, bz, 0.8):
-						PalmKit.bush(self, Vector3(bx, ground_height(bx, bz), bz), rr)
+						occluders.append([PalmKit.bush(self, Vector3(bx, ground_height(bx, bz), bz), rr), Vector3(bx, ground_height(bx, bz), bz)])
 				break
 	_bushes(int(cfg.get("bushes", 0)), rr)
 
@@ -6253,7 +6254,7 @@ func _bushes(count: int, rr: RandomNumberGenerator) -> void:
 		var slope := absf(_island_height(x + 1.0, z) - _island_height(x - 1.0, z)) + absf(_island_height(x, z + 1.0) - _island_height(x, z - 1.0))
 		if slope > 0.5 or _path_dist(x, z) < 2.4 or not _free_spot(x, z, 0.9):
 			continue
-		PalmKit.bush(self, Vector3(x, ground_height(x, z), z), rr)
+		occluders.append([PalmKit.bush(self, Vector3(x, ground_height(x, z), z), rr), Vector3(x, ground_height(x, z), z)])
 		_block(Vector2(x, z), 0.8)
 		placed += 1
 		# 둘레에 작은 덤불 한두 개 (무리 지어 자람)
@@ -6261,7 +6262,7 @@ func _bushes(count: int, rr: RandomNumberGenerator) -> void:
 			var bx := x + rr.randf_range(-1.6, 1.6)
 			var bz := z + rr.randf_range(-1.6, 1.6)
 			if _free_spot(bx, bz, 0.7) and _path_dist(bx, bz) > 2.2 and not over_river(bx, bz) and absf(_island_height(bx, bz) - h) < 0.3:
-				PalmKit.bush(self, Vector3(bx, ground_height(bx, bz), bz), rr)
+				occluders.append([PalmKit.bush(self, Vector3(bx, ground_height(bx, bz), bz), rr), Vector3(bx, ground_height(bx, bz), bz)])
 				_block(Vector2(bx, bz), 0.7)
 	if OS.is_debug_build():
 		print("BUSHES placed=", placed, " tries=", tries)
