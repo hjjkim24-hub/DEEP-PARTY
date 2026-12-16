@@ -1216,4 +1216,4 @@ func _debug_showcase() -> void:
 	await _open_shop(me)
 	for id in Minigames.ids():
 		rig_minigame = String(id)
-		await _run_minigame(me, false)
+		await _run_minigame(me)

@@ -26,7 +26,7 @@ const GAME_SUBTITLE := "UP TO 4 PLAYERS  •  MINIGAME PARTY"
 const VERSION_TEXT := "v0.1.0  •  Dev Build"
 ## 한글 등 Poppins 에 없는 글자를 그릴 시스템 폰트 (출시 전에는 한글 폰트 파일을 넣어 교체하세요)
 const FALLBACK_FONTS := ["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic"]
-const SETTINGS_TABS := ["AUDIO", "VIDEO", "LANGUAGE", "CREDITS"]
+const SETTINGS_TABS := ["AUDIO", "VIDEO", "GAME", "CREDITS"]   ## GAME = 언어 · 카메라
 const Credits := preload("res://scripts/credits.gd")
 const GAME_SCENE := "res://scenes/board.tscn"
 const BoxOpenFx := preload("res://scripts/ui/box_open_fx.gd")  ## 진짜 보드 게임 (scripts/board_game.gd)
@@ -129,6 +129,7 @@ var _lang_seg: HBoxContainer
 var _res_drop: OptionButton
 var _fps_drop: OptionButton
 var _vsync_switch: Button
+var _follow_switch: Button
 var _gfx_seg: HBoxContainer
 var _grabber_tex: ImageTexture
 var _res_note: Label
@@ -1695,6 +1696,21 @@ func _build_settings_page(parent: Control) -> Control:
 			lang_idx = i
 	_lang_seg = _make_segmented(lang_names, lang_idx, _on_language_changed, false)
 	lang.add_child(_stack_row("LANGUAGE", _lang_seg))
+	# 다른 사람 차례에 카메라가 그 말을 따라갈지 (기본 켬)
+	_follow_switch = ToggleSwitch.new()
+	_follow_switch.custom_minimum_size = Vector2(84, 48)
+	_follow_switch.button_pressed = Settings.auto_follow
+	_follow_switch.toggled.connect(func(on: bool) -> void:
+		Settings.auto_follow = on
+		Settings.save_settings())
+	_follow_switch.set_meta("sfx", "")
+	lang.add_child(_inline_row("FOLLOW OTHER PLAYERS' TURNS", _follow_switch))
+	var fnote := Label.new()
+	fnote.text = "When off, the camera stays put during other players' turns."
+	fnote.add_theme_font_size_override("font_size", 16)
+	fnote.add_theme_color_override("font_color", TEXT_DIM)
+	fnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lang.add_child(fnote)
 
 	# ---- 크레딧 · 라이선스 (처음 열 때 채움 — 엔진 라이선스 전문이 길어서)
 	var credits := _settings_tab_box(content)
@@ -1964,6 +1980,8 @@ func _refresh_settings_controls() -> void:
 	_fps_drop.select(maxi(Settings.FPS_LIMITS.find(Settings.max_fps), 0))
 	_vsync_switch.set_pressed_no_signal(Settings.vsync)
 	_set_segment(_gfx_seg, Settings.gfx_quality)
+	if _follow_switch:
+		_follow_switch.set_pressed_no_signal(Settings.auto_follow)
 	_update_resolution_state()
 
 

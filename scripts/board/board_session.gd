@@ -71,7 +71,7 @@ const DICE_H := 3.4                ## 말 위 주사위 높이
 const HOP_TIME := 0.3
 
 var world: BoardWorld
-var _pawns: Array = []        ## {slot, name, color, cpu, team, node, spot, tile, prev, chip, coins, trophies}
+var _pawns: Array = []        ## {slot, name, color, cpu, team, node, spot, tile, prev, chip, coins, hearts}
 var _camera: Camera3D
 var _focus := Vector3.ZERO    ## 카메라가 바라보는 점
 var _zoom := 1.0              ## 1 = 가까이, 클수록 멀리
@@ -135,7 +135,6 @@ var _face_vps: Node
 var _crew_cards: Array = []
 var _game_over := false
 var _winner: Dictionary = {}
-var _trophy_next_round := Rules.TROPHY_FIRST_ROUND
 var _tile_mods := {}          ## 칸 → "coin_plus" / "coin_minus" (찬스 카드로 바뀐 칸)
 var _legend_box: VBoxContainer
 var _dialog_open := false
@@ -159,8 +158,6 @@ var shop_price_mult := 1      ## 상점 가격 배수 (크라켄이 상점을 �
 var rig_minigame := ""        ## 다음 미니게임 id ("" = 랜덤)
 var rig_chest := -1           ## 개발용: 크라켄의 보물상자 결과 (1 = 보물, 0 = 크라켄, -1 = 확률대로)
 var force_shop_stock: Array = []   ## 점검 · 촬영용: 다음 상점 진열을 이걸로
-var force_shop_trophy := -1   ## 1 = 다음 상점에 트로피 꼭 진열, 0 = 꼭 안 함, -1 = 확률대로
-var force_trophy_buy := false ## 튜토리얼: 트로피 살지 물을 때 BUY 만 누를 수 있게
 var shot_hint := ""           ## 자동 스크린샷용: 지금 보여 주는 장면 이름
 
 
@@ -224,7 +221,6 @@ func _setup_pawns() -> void:
 		list.append({"slot": 0, "name": "You", "cpu": false, "color": GameState.PALETTE[0], "look": {}})
 	for d in list:
 		d["coins"] = Rules.START_COINS
-		d["trophies"] = 0
 		d["hearts"] = Rules.HEARTS_START
 		d["shield"] = 0
 		d["items"] = []
@@ -262,7 +258,7 @@ func survival() -> bool:
 
 ## 이름표 · 결과에 보이는 두 숫자
 func _stat_keys() -> Array:
-	return ["coins", "hearts"] if survival() else ["coins", "trophies"]
+	return ["coins", "hearts"] if survival() else ["coins"]
 
 
 func _stat_tex(key: String) -> Texture2D:
@@ -271,7 +267,7 @@ func _stat_tex(key: String) -> Texture2D:
 			return COIN_TEX
 		"hearts":
 			return HEART_TEX
-	return TROPHY_TEX
+	return COIN_TEX
 
 
 func _alive_pawns() -> Array:
@@ -388,7 +384,7 @@ func _net_sync() -> void:
 	if Net.is_host():
 		var st := {"pawns": {}, "departed": _departed.keys()}
 		for q in _pawns:
-			st["pawns"][int(q["slot"])] = [int(q["tile"]), int(q["coins"]), int(q["trophies"]), int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
+			st["pawns"][int(q["slot"])] = [int(q["tile"]), int(q["coins"]), 0, int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
 		Net.broadcast({"k": "bd_sync", "n": n, "st": Marshalls.variant_to_base64(st)})
 		var t0 := Time.get_ticks_msec()
 		while is_inside_tree() and Time.get_ticks_msec() - t0 < 15000:
@@ -418,7 +414,7 @@ func _apply_sync(st: Dictionary) -> void:
 		var v: Array = ps.get(int(q["slot"]), [])
 		if v.size() < 6:
 			continue
-		var mine := [int(q["tile"]), int(q["coins"]), int(q["trophies"]), int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
+		var mine := [int(q["tile"]), int(q["coins"]), 0, int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
 		if OS.is_debug_build() and OS.get_environment("BOARD_NET_DEBUG") != "":
 			print("BSYNC %d slot %d %s %s" % [_sync_n, q["slot"], "OK" if mine == v else "MISMATCH", str(mine) + " vs " + str(v)])
 		if int(q["tile"]) != int(v[0]):
@@ -426,7 +422,6 @@ func _apply_sync(st: Dictionary) -> void:
 			q["tile"] = int(v[0])
 			(q["node"] as Node3D).position = _spot_on(int(v[0]), q)
 		q["coins"] = int(v[1])
-		q["trophies"] = int(v[2])
 		q["hearts"] = int(v[3])
 		q["shield"] = int(v[4])
 		q["alive"] = bool(v[5])
@@ -645,9 +640,12 @@ func focus_on(p: Dictionary, time: float = 0.9) -> void:
 	_move_camera((p["node"] as Node3D).position, 1.0, time)
 
 
-## 내가 화면을 끌거나 줌해서 자유롭게 보는 중이면, 남의 말 차례에 카메라를 그 말로 데려가지 않음
+## 남의 말 차례에 카메라를 그 말로 데려갈지.
+##   설정에서 "다른 사람 차례 따라가기"를 껐거나, 내가 화면을 끌거나 줌해서 자유롭게 보는 중이면 안 데려감
 func _cam_follow_ok(p: Dictionary) -> bool:
-	return not _free_view or _ctl(p) == "me"
+	if _ctl(p) == "me":
+		return true
+	return Settings.auto_follow and not _free_view
 
 
 ## TAB / [내 말]: 내 말로 카메라를 옮기되 확 당기지 않음 (가장 가까운 줌에서 휠 14 칸 물러난 거리)
@@ -1615,14 +1613,6 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 			break
 		if nxt == world.start_index:
 			_add_coins(p, Rules.START_BONUS)
-		# 트로피 칸: 지나가기만 해도 멈춰서 살지 물어봄 → 남은 칸 계속
-		if nxt == world.trophy_tile:
-			_steps_label.visible = false
-			await _offer_trophy(p)
-			if _steps_left > 0 and not _game_over:
-				_steps_label.visible = true
-				if _cam_follow_ok(p):
-					_follow = node
 	await get_tree().create_timer(0.2, false).timeout
 	_steps_label.visible = false
 	Audio.play("add")
@@ -2019,18 +2009,9 @@ func _open_bag(p: Dictionary) -> void:
 	shot_hint = "69_bag"
 
 
-## CPU 갈림길: 트로피가 있으면 대개 트로피 쪽으로. 그 밖엔 남은 걸음으로 멈출 칸을 내다보고
+## CPU 갈림길: 남은 걸음으로 멈출 칸을 내다보고
 ## 크라켄이 노린 붉은 칸 · 독가시 칸 (하트가 1 개면 크라켄의 보물상자도)을 피함, 비슷하면 아무 데나
 func _cpu_pick_path(p: Dictionary, opts: Array) -> int:
-	if world.trophy_tile >= 0 and _rng.randf() < 0.75:
-		var best: int = opts[0]
-		var bd := 999
-		for o in opts:
-			var d := _distance(int(o), int(p["tile"]), world.trophy_tile)
-			if d < bd:
-				bd = d
-				best = int(o)
-		return best
 	var pick: int = opts[0]
 	var low := INF
 	for o in opts:
@@ -2368,36 +2349,6 @@ func _add_coins(p: Dictionary, n: int) -> void:
 		_float_text(p, "%d" % d, Color("ff6b6b"), COIN_TEX)
 
 
-func _add_trophy(p: Dictionary, n: int) -> void:
-	p["trophies"] = maxi(0, int(p["trophies"]) + n)
-	_refresh_chip(p)
-	_pop(p["chip"])
-	if n > 0:
-		Audio.play("trophy")
-		_float_text(p, "+%d" % n, GOLD, TROPHY_TEX)
-		_check_win(p)
-	elif n < 0:
-		Audio.play("remove")
-		_float_text(p, "%d" % n, Color("ff6b6b"), TROPHY_TEX)
-
-
-## 2대2는 팀원 둘 합계
-func _team_trophies(p: Dictionary) -> int:
-	if String(p["team"]) == "":
-		return int(p["trophies"])
-	var t := 0
-	for q in _pawns:
-		if q["team"] == p["team"]:
-			t += int(q["trophies"])
-	return t
-
-
-func _check_win(p: Dictionary) -> void:
-	if _team_trophies(p) >= Rules.TROPHIES_TO_WIN:
-		_game_over = true
-		_winner = p
-
-
 ## 말 머리 위로 떠오르는 +5 같은 글씨
 func _float_text(p: Dictionary, text: String, col: Color, icon: Texture2D) -> void:
 	var node: Node3D = p["node"]
@@ -2437,52 +2388,6 @@ func _float_text(p: Dictionary, text: String, col: Color, icon: Texture2D) -> vo
 	box.queue_free()
 
 
-## 트로피 칸: 멈춰서 살지 물어봄
-func _offer_trophy(p: Dictionary) -> void:
-	var node: Node3D = p["node"]
-	_follow = null
-	if _cam_follow_ok(p):
-		_move_camera(node.position + Vector3(0, 1.0, 0), 1.15, 0.5)
-	await get_tree().create_timer(0.55, false).timeout
-	if int(p["coins"]) < Rules.TROPHY_PRICE:
-		shot_hint = "41_trophy_poor"
-		await _rule_card(tr("A TROPHY!"), tr("You need %d coins to buy it.") % Rules.TROPHY_PRICE, 1.8)
-		return
-	shot_hint = "41_trophy_offer"
-	var c: int = await _ask(p, tr("A TROPHY!"), tr("Buy a trophy for %d coins?") % Rules.TROPHY_PRICE,
-		[tr("BUY"), tr("NO THANKS")], 0, TROPHY_TEX, [1] if force_trophy_buy else [])
-	if c == 0:
-		_add_coins(p, -Rules.TROPHY_PRICE)
-		world.hide_trophy()
-		_trophy_next_round = _round + Rules.TROPHY_RESPAWN_ROUNDS
-		_add_trophy(p, 1)
-		await _banner(tr("+1 TROPHY!"), "", 0.7)
-
-
-## 트로피를 랜덤 칸에 띄움 (진짜 게임에서 라운드 시작 때)
-func _spawn_trophy() -> void:
-	var pool := []
-	for i in world.regular_tiles():
-		if _tile_mods.has(i):
-			continue
-		var taken := false
-		for q in _pawns:
-			if int(q["tile"]) == i:
-				taken = true
-		if not taken:
-			pool.append(i)
-	if pool.is_empty():
-		return
-	var t: int = pool[_rng.randi() % pool.size()]
-	_follow = null
-	_move_camera(world.spaces[t]["pos"], 1.6, 1.1)
-	await get_tree().create_timer(1.15, false).timeout
-	world.show_trophy(t)
-	Audio.play("trophy")
-	shot_hint = "40_trophy_spawn"
-	await _banner(tr("A TROPHY APPEARED!"), "", 1.2)
-
-
 # ── 칸 효과 ──────────────────────────────────────────────────
 func _tile_effect(p: Dictionary) -> void:
 	var tile: int = p["tile"]
@@ -2505,7 +2410,7 @@ func _tile_effect(p: Dictionary) -> void:
 		"portal":
 			await _warp(p)
 		"minigame":
-			await _run_minigame(p, false)
+			await _run_minigame(p)
 		"chance":
 			await _draw_card(p)
 		"shop":
@@ -4178,13 +4083,13 @@ func _warp_to(p: Dictionary, b: int) -> void:
 		_follow = node
 
 
-## 미니게임 (아직 미니게임이 없어서 순위는 운으로 정함). trophy=true 면 1등이 트로피
-func _run_minigame(lander: Dictionary, trophy: bool) -> void:
+## 미니게임: 순위대로 동전
+func _run_minigame(lander: Dictionary) -> void:
 	Engine.time_scale = 1.0   # CPU 차례 중에 열려도 사람은 제 속도로
 	Audio.play("start")
 	# "미니게임!" 배너 대신 설명창으로: 무엇을 걸고 하는지
 	var rw: Array = Rules.MINIGAME_REWARDS
-	var why := tr("The winner takes a trophy!") if trophy else tr("Coins by rank.\n1st %d · 2nd %d · 3rd %d · 4th %d") % [rw[0], rw[1], rw[2], rw[3]]
+	var why := tr("Coins by rank.\n1st %d · 2nd %d · 3rd %d · 4th %d") % [rw[0], rw[1], rw[2], rw[3]]
 	await _rule_card(tr("MINIGAME TIME"), why, 2.2)
 	var order: Array
 	if rig_ranking.size() == _pawns.size():
@@ -4208,13 +4113,10 @@ func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	for k in order.size():
 		var q: Dictionary = order[k]
 		var rk := _rank_at(order, k)
-		var reward := 0
-		var got_trophy := trophy and rk == 0
-		if not trophy:
-			reward = int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
-			if q == lander:
-				reward += Rules.MINIGAME_LANDER_BONUS
-		v.add_child(_result_row(rk + 1, q, reward, got_trophy))
+		var reward := int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
+		if q == lander:
+			reward += Rules.MINIGAME_LANDER_BONUS
+		v.add_child(_result_row(rk + 1, q, reward))
 	if false:   # 설명 글은 뺌 (보너스는 그대로 들어감)
 		var note := Label.new()
 		note.text = tr("Whoever landed on the space gets +%d bonus coins.") % Rules.MINIGAME_LANDER_BONUS
@@ -4230,14 +4132,10 @@ func _run_minigame(lander: Dictionary, trophy: bool) -> void:
 	for k in order.size():
 		var q: Dictionary = order[k]
 		var rk := _rank_at(order, k)
-		if trophy:
-			if rk == 0:
-				_add_trophy(q, 1)
-		else:
-			var reward := int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
-			if q == lander:
-				reward += Rules.MINIGAME_LANDER_BONUS
-			_add_coins(q, reward)
+		var reward := int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
+		if q == lander:
+			reward += Rules.MINIGAME_LANDER_BONUS
+		_add_coins(q, reward)
 	if Rules.MINIGAME_WIN_HEAL > 0 and survival() and order.size() > 0:
 		for k in order.size():
 			if _rank_at(order, k) == 0 and bool(order[k].get("alive", true)):
@@ -4352,7 +4250,7 @@ func _fade_black(black: ColorRect, to: float, time: float) -> void:
 	await t.finished
 
 
-func _result_row(rank: int, q: Dictionary, reward: int, trophy: bool) -> HBoxContainer:
+func _result_row(rank: int, q: Dictionary, reward: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	var r := Label.new()
@@ -4368,10 +4266,10 @@ func _result_row(rank: int, q: Dictionary, reward: int, trophy: bool) -> HBoxCon
 	n.custom_minimum_size = Vector2(170, 0)
 	n.add_theme_font_size_override("font_size", 24)
 	row.add_child(n)
-	if trophy or reward > 0:
-		row.add_child(_icon(TROPHY_TEX if trophy else COIN_TEX, 30))
+	if reward > 0:
+		row.add_child(_icon(COIN_TEX, 30))
 		var m := Label.new()
-		m.text = "+1" if trophy else "+%d" % reward
+		m.text = "+%d" % reward
 		m.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		m.add_theme_font_size_override("font_size", 24)
 		m.add_theme_color_override("font_color", GOLD)
@@ -4397,10 +4295,6 @@ func _card_art_path(id: String) -> String:
 
 func _card_icon(id: String) -> Texture2D:
 	match id:
-		"trophy_minigame":
-			return BoardWorld.ICONS["minigame"]
-		"trophy_thief":
-			return TROPHY_TEX
 		"warp":
 			return BoardWorld.ICONS["portal"]
 		"lucky_spaces":
@@ -4697,8 +4591,6 @@ func _apply_card(p: Dictionary, id: String) -> void:
 			var t: int = await _pick_tile(p)
 			if t >= 0 and t != int(p["tile"]):
 				await _warp_to(p, t)
-				if t == world.trophy_tile:
-					await _offer_trophy(p)
 		"heal":
 			await _closeup(p, 0.45)
 			_heart_fx(p, 1)
@@ -4725,21 +4617,6 @@ func _apply_card(p: Dictionary, id: String) -> void:
 			await _set_trap(p)
 		"vampire":
 			await _vampire(p)
-		"trophy_minigame":
-			await _run_minigame(p, true)
-		"trophy_thief":
-			var cands := []
-			for q in _others(p):
-				if int(q["trophies"]) > 0:
-					cands.append(q)
-			if cands.is_empty():
-				await _rule_card(tr("NO LUCK!"), tr("Nobody has a trophy to steal yet."), 1.7)
-				return
-			var target: Dictionary = await _pick_player(p, cands, tr("Whose trophy do you steal?"), "trophies")
-			_add_trophy(target, -1)
-			await get_tree().create_timer(0.3, false).timeout
-			_add_trophy(p, 1)
-			await get_tree().create_timer(0.8, false).timeout
 
 
 ## 미끼: 그 사람 칸을 크라켄이 노림 (게임이 덮어씀)
@@ -5478,7 +5355,7 @@ func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: Str
 		_picked_tile = rt
 	elif _is_auto(p):
 		await get_tree().create_timer(1.2, false).timeout
-		var t := auto_tile if auto_tile >= 0 else world.trophy_tile
+		var t := auto_tile
 		if t < 0 or t == int(p["tile"]) or t in _pick_block:
 			var pool: Array = world.regular_tiles()
 			var keep := _use_aux(p)
@@ -5567,10 +5444,6 @@ func _ranking() -> Array:
 			return int(a["coins"]) > int(b["coins"]))
 		return order
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if _team_trophies(a) != _team_trophies(b):
-			return _team_trophies(a) > _team_trophies(b)
-		if int(a["trophies"]) != int(b["trophies"]):
-			return int(a["trophies"]) > int(b["trophies"])
 		return int(a["coins"]) > int(b["coins"]))
 	return order
 
@@ -6727,7 +6600,7 @@ func _auction_card_win(cd: Dictionary) -> void:
 	var t := create_tween()
 	t.tween_property(root, "scale", Vector2(1.1, 1.1), 0.15).set_trans(Tween.TRANS_BACK)
 	t.tween_property(root, "scale", Vector2(1.04, 1.04), 0.25)
-	# 트로피: 카드 위 가운데에 떠오름 (카드는 컨테이너라 무대에 따로 붙임)
+	# 우승컵: 카드 위 가운데에 떠오름 (카드는 컨테이너라 무대에 따로 붙임)
 	var stage_: Control = cd.get("stage")
 	if stage_:
 		var crown := _icon(TROPHY_TEX, 52)

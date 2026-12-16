@@ -1164,7 +1164,7 @@ func _run() -> void:
 		await w.call(1.0)
 		await _shot("d0_rule_first")
 		await w.call(1.5)
-		gt._ask(gt._others(me)[0], tr("A TROPHY!"), "test", [tr("BUY"), tr("SKIP")], 1)
+		gt._ask(gt._others(me)[0], tr("ROLL OR SHOP"), "test", [tr("ROLL"), tr("SHOP")], 0)
 		await w.call(1.0)
 		await _shot("d0b_cpu_first")
 		await w.call(1.0)
@@ -1191,7 +1191,7 @@ func _run() -> void:
 				(d.buttons[0] as Button).pressed.emit()
 		await w.call(0.5)
 		var cpu: Dictionary = gt._others(me)[0]
-		gt._ask(cpu, tr("A TROPHY!"), tr("Buy a trophy for %d coins?") % 10, [tr("BUY"), tr("SKIP")], 1)
+		gt._ask(cpu, tr("ROLL OR SHOP"), tr("Roll the dice and move, or spend this turn at the shop.\nIf you shop, you don't move this turn."), [tr("ROLL"), tr("SHOP")], 0)
 		await w.call(1.0)
 		await _shot("d6_ask_other")
 		await w.call(1.5)
@@ -1412,7 +1412,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1603,6 +1603,21 @@ func _run() -> void:
 				gr._yaw_key = ""
 				await get_tree().create_timer(4.0).timeout
 				await _shot("chase_%02d" % k)
+			get_tree().quit(0)
+			return
+		if "pauseshot" in _want:
+			# 게임 중 ESC 메뉴 · 설정 (한국어)
+			Settings.language = "ko"
+			Settings.apply_language()
+			var ev := InputEventAction.new()
+			ev.action = "ui_cancel"
+			ev.pressed = true
+			Input.parse_input_event(ev)
+			await get_tree().create_timer(1.0).timeout
+			await _shot("pause_main")
+			gr._pause._show_settings()
+			await get_tree().create_timer(1.0).timeout
+			await _shot("pause_settings")
 			get_tree().quit(0)
 			return
 		if "introshots" in _want:

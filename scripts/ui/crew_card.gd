@@ -130,11 +130,10 @@ func refresh() -> void:
 	for k in _hearts.size():
 		_hearts[k].visible = surv
 		_hearts[k].texture = HudStyle.HEART if k < hp else HudStyle.HEART_EMPTY
-	_troph.visible = not surv
-	_trophs.visible = not surv
-	_trophs.text = str(int(p.get("trophies", 0)))
+	# 해변 레이스: 하트 자리 대신 도착까지 남은 칸 (체크 깃발)
+	_troph.visible = p.has("togo")
+	_trophs.visible = p.has("togo")
 	if p.has("togo"):
-		# 해변 레이스: 트로피 자리에 도착까지 남은 칸 (체크 깃발)
 		_troph.texture = p["togo_tex"]
 		_trophs.text = str(int(p["togo"]))
 	_coins.text = str(int(p.get("coins", 0)))

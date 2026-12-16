@@ -21,6 +21,7 @@ const GFX_QUALITIES := ["Low", "Medium", "High"]
 const DEFAULTS := {
 	"master_volume": 0.8, "music_volume": 0.7, "sfx_volume": 0.8,
 	"window_mode": 0, "resolution": Vector2i(1920, 1080), "max_fps": 0, "vsync": true, "gfx_quality": 2,
+	"auto_follow": true,
 }
 
 var master_volume := 0.8
@@ -32,6 +33,7 @@ var max_fps := 0
 var vsync := true
 var gfx_quality := 2
 var language := "en"
+var auto_follow := true  ## 다른 사람 차례에 카메라가 그 말을 따라감 (끄면 카메라가 그대로 있음)
 var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
 
@@ -60,6 +62,7 @@ func load_settings() -> void:
 	gfx_quality = clampi(int(cfg.get_value("video", "quality", gfx_quality)), 0, GFX_QUALITIES.size() - 1)
 	language = cfg.get_value("general", "language", language)
 	nickname = String(cfg.get_value("general", "nickname", nickname))
+	auto_follow = bool(cfg.get_value("general", "auto_follow", auto_follow))
 
 
 func save_settings() -> void:
@@ -74,6 +77,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "quality", gfx_quality)
 	cfg.set_value("general", "language", language)
 	cfg.set_value("general", "nickname", nickname)
+	cfg.set_value("general", "auto_follow", auto_follow)
 	cfg.save(SAVE_PATH)
 
 
@@ -86,6 +90,7 @@ func reset_defaults() -> void:
 	max_fps = DEFAULTS["max_fps"]
 	vsync = DEFAULTS["vsync"]
 	gfx_quality = DEFAULTS["gfx_quality"]
+	auto_follow = DEFAULTS["auto_follow"]
 	apply_all()
 	save_settings()
 

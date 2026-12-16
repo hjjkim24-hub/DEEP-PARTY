@@ -233,8 +233,6 @@ var lh_rotor: Array = []
 var lh_top := Vector3.INF
 var _glows: Array = []        ## 깜빡이며 빛나는 재질 [재질, 기본 세기, 위상]
 var _jellies: Array = []      ## 해파리 {node, base, phase}
-var trophy_tile := -1         ## 트로피가 떠 있는 칸 (-1 = 없음)
-var _trophy_node: Node3D
 var _meshes := {}
 var _time := 0.0
 var _grid := {}               ## 칸 빨리 찾기: 칸 좌표 → 칸 번호들
@@ -5447,10 +5445,6 @@ func _process(delta: float) -> void:
 		var f: Node3D = flag_nodes[k]
 		f.rotation.x = sin(_time * 1.7 + k) * 0.12
 		f.rotation.y = sin(_time * 1.1 + k * 2.0) * 0.08
-	if _trophy_node:
-		_trophy_node.rotation.y += delta * 1.2
-		var cup := _trophy_node.get_child(0) as Node3D
-		cup.position.y = 2.6 + sin(_time * 2.2) * 0.18
 	for r in _rotors:
 		(r[0] as Node3D).rotation.y += delta * float(r[1])
 	for i in _dangers:
@@ -5726,82 +5720,6 @@ func set_tile_look(i: int, kind: String) -> void:
 		t.tween_property(n, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK)
 	bubbles_at(sp["pos"], 14, 0.6, true)
 
-
-## 트로피를 칸 위에 띄우기 (금빛 기둥이 멀리서도 보임)
-func show_trophy(i: int) -> void:
-	hide_trophy(false)
-	trophy_tile = i
-	var top: Vector3 = spaces[i]["pos"]
-	var root := Node3D.new()
-	root.position = top
-	add_child(root)
-	var cup := Node3D.new()
-	cup.position.y = 2.6
-	root.add_child(cup)
-	var gold := _mat(Color(1.0, 0.78, 0.25), 0.18, 0.95)
-	# 컵 (돌림판 모양)
-	var prof := [Vector2(0.0, -0.55), Vector2(0.3, -0.55), Vector2(0.3, -0.45), Vector2(0.08, -0.38), Vector2(0.07, -0.12),
-		Vector2(0.18, -0.02), Vector2(0.36, 0.1), Vector2(0.44, 0.35), Vector2(0.46, 0.55), Vector2(0.4, 0.56), Vector2(0.0, 0.5)]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 24
-	for k in prof.size() - 1:
-		var a: Vector2 = prof[k]
-		var b: Vector2 = prof[k + 1]
-		for j in n:
-			var t0 := TAU * j / n
-			var t1 := TAU * (j + 1) / n
-			var v := [Vector3(cos(t0) * a.x, a.y, sin(t0) * a.x), Vector3(cos(t1) * a.x, a.y, sin(t1) * a.x),
-				Vector3(cos(t1) * b.x, b.y, sin(t1) * b.x), Vector3(cos(t0) * b.x, b.y, sin(t0) * b.x)]
-			var out := Vector3(cos((t0 + t1) * 0.5), 0, sin((t0 + t1) * 0.5))
-			for tri in [[0, 1, 2], [0, 2, 3]]:
-				var A: Vector3 = v[tri[0]]
-				var B: Vector3 = v[tri[1]]
-				var C: Vector3 = v[tri[2]]
-				if (B - A).cross(C - A).dot(out) > 0.0:
-					var tmp := B
-					B = C
-					C = tmp
-				st.add_vertex(A)
-				st.add_vertex(B)
-				st.add_vertex(C)
-	st.index()
-	st.generate_normals()
-	_mi(st.commit(), gold, Vector3.ZERO, Basis(), cup)
-	for sx in [-1.0, 1.0]:
-		var h := TorusMesh.new()
-		h.inner_radius = 0.1
-		h.outer_radius = 0.17
-		_mi(h, gold, Vector3(sx * 0.46, 0.28, 0), Basis(Vector3(1, 0, 0), PI / 2), cup)
-	# 금빛 기둥 + 불빛 + 반짝이
-	var beam_m := StandardMaterial3D.new()
-	beam_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	beam_m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam_m.albedo_color = Color(1.0, 0.8, 0.35, 0.16)
-	var beam := _mi(_cyl(0.9, 1.1, 16.0, 24), beam_m, Vector3(0, 8.0, 0), Basis(), root)
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.8, 0.4)
-	l.light_energy = 2.0
-	l.omni_range = 5.0
-	l.position = Vector3(0, 2.4, 0)
-	root.add_child(l)
-	_trophy_node = root
-	root.scale = Vector3.ONE * 0.01
-	var t := create_tween()
-	t.tween_property(root, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	portal_burst(top)
-
-
-func hide_trophy(burst: bool = true) -> void:
-	if _trophy_node:
-		if burst:
-			portal_burst(_trophy_node.position)
-		_trophy_node.queue_free()
-		_trophy_node = null
-	trophy_tile = -1
 
 func spaces_of_kind(kind: String) -> Array:
 	var out := []

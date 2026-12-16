@@ -1,26 +1,15 @@
 extends RefCounted
 ## DEEP PARTY 보드 규칙 숫자 모음. 여기만 바꾸면 게임 전체에 적용돼요.
 ##
-## 목표: 트로피를 TROPHIES_TO_WIN 개 먼저 모으면 바로 우승 (2대2는 팀원 둘 합계)
+## 목표: 가라앉은 섬은 크라켄 생존전(하트), 야자수 해변은 등대까지 레이스
 ## 돈: 동전
 
 const START_COINS := 10
-const TROPHIES_TO_WIN := 5
 const TURN_GAP := 1.1          ## 한 사람 차례가 끝나고 다음 사람 차례까지 쉬는 시간 (초)
 const CPU_TURN_SPEED := 1.0      ## CPU 차례 배속 (1 = 사람과 같은 속도 · 2026-12-08 빨라 보여서 끔)
-const ROUND_LIMIT := 20            ## 이때까지 아무도 못 모으면 트로피 → 동전 순으로 우승
+const ROUND_LIMIT := 20            ## 판 길이 (라운드)
 
 const START_BONUS := 3             ## START 광장을 지나가거나 멈추면
-
-## 트로피 칸: TROPHY_FIRST_ROUND 라운드 시작 때 랜덤 칸에 처음 생김.
-## 지나가기만 해도 살 수 있음 (멈춰서 물어본 뒤 남은 칸 이동). 누가 사면 TROPHY_RESPAWN_ROUNDS 라운드 뒤 다른 칸에 다시 생김.
-const TROPHY_PRICE := 20
-const TROPHY_FIRST_ROUND := 4      ## = 3라운드가 끝난 뒤
-const TROPHY_RESPAWN_ROUNDS := 2
-
-## 상점: 들를 때마다 이 확률로 트로피가 진열됨
-const SHOP_TROPHY_CHANCE := 0.10
-const SHOP_TROPHY_PRICE := 40
 
 ## 미니게임: 순위별 동전, 칸을 밟은 사람은 보너스
 const MINIGAME_REWARDS := [7, 5, 3, 1]
@@ -154,7 +143,6 @@ const RACE_DECK := {
 ## 해변 레이스에서 쓰는 보통 카드 (나머지는 하트 · 크라켄 · 순간이동이라 빠짐)
 const RACE_COMMON_CARDS := ["coins5", "coins10", "roll_again", "lucky_spaces", "trap_spaces", "pickpocket"]
 ## 생존전에서 빠지는 카드 (트로피용)
-const TROPHY_CARDS := ["trophy_minigame", "trophy_thief"]
 
 
 static func card(id: String) -> Dictionary:
@@ -177,8 +165,6 @@ static func random_card(rng: RandomNumberGenerator, survival: bool = false, race
 				return card(id)
 	for c in CARDS:
 		if c.get("race", false):
-			continue
-		if survival and c["id"] in TROPHY_CARDS:
 			continue
 		if not survival and c.get("survival", false):
 			continue
