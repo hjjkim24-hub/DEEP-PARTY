@@ -78,6 +78,13 @@ static func _palm_shore() -> Dictionary:
 			{"at": Vector2(-3.84, 13.99), "kind": "chance"},
 			{"at": Vector2(25.26, 4.51), "kind": "chance"},
 			{"at": Vector2(15.78, -7.66), "kind": "chance"},
+			# 2026-12-17 새 칸: 코코넛 나무 · 순풍 깃발 · 갈매기 도둑 (각 2칸, 길 곳곳에 흩어서)
+			{"at": Vector2(-31.36, 13.56), "kind": "tailwind"},     # 출발 들판
+			{"at": Vector2(12.0, 22.2), "kind": "coconut"},         # 남쪽 해변
+			{"at": Vector2(43.52, 7.65), "kind": "gull_thief"},     # 동쪽 해변
+			{"at": Vector2(42.31, -8.01), "kind": "tailwind"},      # 1단 동쪽 모퉁이
+			{"at": Vector2(1.08, -10.55), "kind": "coconut"},       # 1단 북쪽
+			{"at": Vector2(4.98, 15.92), "kind": "gull_thief"},     # 1단 남쪽
 		],
 		# 산: 같은 가운데 · 같은 기울기로 점점 작은 단을 겹쳐 쌓음 (각 5 m, 가장자리 바위 절벽)
 		"plateaus": [

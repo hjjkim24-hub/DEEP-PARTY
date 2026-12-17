@@ -88,6 +88,9 @@ const ICONS := {
 	"gull": preload("res://textures/tiles/icon_gull.png"),                 ## 갈매기 택시 (꼴찌를 1등 뒤로)
 	"storm": preload("res://textures/tiles/icon_storm.png"),               ## 태풍 (모두 자리 섞기)
 	"undertow": preload("res://textures/tiles/icon_undertow.png"),         ## 이안류 (나 3칸 뒤로)
+	"coconut": preload("res://textures/tiles/icon_coconut.png"),           ## 코코넛 나무: 주사위 수만큼 동전
+	"tailwind": preload("res://textures/tiles/icon_tailwind.png"),         ## 순풍 깃발: 3칸 앞으로
+	"gull_thief": preload("res://textures/tiles/icon_gull.png"),           ## 갈매기 도둑: 내 동전 5 → 꼴찌
 	"trap": preload("res://textures/tiles/icon_trap.png"),       ## 카드 그림 (칸 아님)
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
@@ -120,6 +123,9 @@ const TILE_COLORS := {
 	"gull": Color(0.36, 0.56, 0.74),   ## 갈매기: 하늘색
 	"storm": Color(0.22, 0.2, 0.34),   ## 태풍: 먹구름 보라
 	"undertow": Color(0.06, 0.26, 0.4),## 이안류: 깊은 바다
+	"coconut": Color(0.36, 0.42, 0.16),    ## 코코넛 나무: 야자잎 올리브 초록
+	"tailwind": Color(0.18, 0.46, 0.62),   ## 순풍 깃발: 맑은 하늘 파랑
+	"gull_thief": Color(0.42, 0.44, 0.5),  ## 갈매기 도둑: 회색 깃털
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -145,6 +151,7 @@ const INK_COLORS := {
 	"gate_tide": Color(0.96, 0.96, 0.92), "gate_cliff": Color(1.0, 0.95, 0.86), "gate_stairs": Color(1.0, 0.95, 0.9),
 	"duel": Color(1.0, 0.98, 0.92), "gull": Color(1.0, 1.0, 1.0), "storm": Color(0.9, 0.88, 1.0), "undertow": Color(0.88, 0.97, 1.0),
 	"statue_blue": Color(0.9, 0.96, 1.0), "statue_red": Color(1.0, 0.92, 0.88),
+	"coconut": Color(1.0, 0.96, 0.84), "tailwind": Color(0.96, 1.0, 1.0), "gull_thief": Color(1.0, 1.0, 1.0),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -160,6 +167,7 @@ const KIND_NAMES := {
 	"gate_tide": "Tide Bridge", "gate_cliff": "Gull Cliff", "gate_stairs": "Lighthouse Steps", "duel": "Sandcastle Duel",
 	"gull": "Gull Taxi", "storm": "Typhoon", "undertow": "Undertow",
 	"statue_blue": "Blue Statue", "statue_red": "Red Statue",
+	"coconut": "Coconut Tree", "tailwind": "Tailwind Flag", "gull_thief": "Gull Thief",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]

@@ -1135,6 +1135,34 @@ func _run() -> void:
 		get_tree().quit(0)
 		return
 	# teamhelp: 2:2 팀원 돕기 · 아군 덫
+	# tilecount: 보드마다 칸 종류 개수 출력
+	if "tilecount" in _want:
+		for bd in [["sunken_island", "res://scenes/board.tscn", GameState.Mode.TEAM_2V2], ["palm_shore", OS.get_environment("PALM_SCENE"), GameState.Mode.FREE_FOR_ALL]]:
+			GameState.selected_board = bd[0]
+			GameState.selected_mode = bd[2]
+			get_tree().change_scene_to_file(bd[1])
+			var gt: Node = null
+			while gt == null or not ("world" in gt) or gt.world == null or gt.world.spaces.is_empty():
+				await get_tree().process_frame
+				gt = get_tree().current_scene
+			await get_tree().create_timer(2.0).timeout
+			var cnt := {}
+			for sp in gt.world.spaces:
+				var k := ("SHIP:" if bool(sp.get("ship", false)) else "") + String(sp["kind"])
+				cnt[k] = int(cnt.get(k, 0)) + 1
+			print("TILES ", bd[0], " total=", gt.world.spaces.size(), " ", cnt)
+			if bd[0] == "palm_shore":
+				for i in gt.world.spaces.size():
+					var sp: Dictionary = gt.world.spaces[i]
+					var pp: Vector3 = sp["pos"]
+					print("PT %d %s (%.2f, %.2f) y%.0f next=%s togo=%d" % [i, sp["kind"], pp.x, pp.z, pp.y, str(sp["next"]), int(gt._dist.get(i, -1))])
+			if "ship_world" in gt and gt.ship_world:
+				var c2 := {}
+				for sp in gt.ship_world.spaces:
+					c2[String(sp["kind"])] = int(c2.get(String(sp["kind"]), 0)) + 1
+				print("TILES ship ", c2)
+		get_tree().quit(0)
+		return
 	# dlgshot: 고르는 창 · 묻는 창 · 설명창 (하단 설명창 모양) 한 장씩
 	if "dlgshot" in _want:
 		Settings.language = "ko"
@@ -1412,7 +1440,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want or "newtiles" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -1618,6 +1646,36 @@ func _run() -> void:
 			gr._pause._show_settings()
 			await get_tree().create_timer(1.0).timeout
 			await _shot("pause_settings")
+			get_tree().quit(0)
+			return
+		if "newtiles" in _want:
+			# 새 칸 3종: 말을 그 칸에 두고 효과를 돌리며 몇 장씩 찍음
+			Settings.language = "ko"
+			Settings.apply_language()
+			var q: Dictionary = gr._pawns[0]
+			for k in [1, 2, 3]:
+				gr._pawns[k]["coins"] = 12
+			q["coins"] = 10
+			for kind in (["gull_thief"] if OS.get_environment("GULLONLY") != "" else ["coconut", "tailwind", "gull_thief"]):
+				var t := -1
+				for i in wr.spaces.size():
+					if String(wr.spaces[i]["kind"]) == kind:
+						t = i
+						break
+				q["tile"] = t
+				(q["node"] as Node3D).position = wr.spaces[t]["pos"]
+				gr._follow = q["node"]
+				gr._yaw_key = ""
+				await get_tree().create_timer(2.0).timeout
+				gr._tile_effect(q)
+				var gap := 0.3 if OS.get_environment("GULLONLY") != "" else 1.1
+				if gap < 1.0:
+					await get_tree().create_timer(3.6).timeout
+				for n in (14 if gap < 1.0 else 6):
+					await get_tree().create_timer(gap).timeout
+					await _shot("nt_%s_%02d" % [kind, n])
+				await get_tree().create_timer(4.0).timeout
+				print("NT ", kind, " coins=", q["coins"], " tile=", q["tile"], " others=", [gr._pawns[1]["coins"], gr._pawns[2]["coins"], gr._pawns[3]["coins"]])
 			get_tree().quit(0)
 			return
 		if "introshots" in _want:

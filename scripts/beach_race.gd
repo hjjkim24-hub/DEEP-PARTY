@@ -1085,6 +1085,245 @@ func _gull(p: Dictionary) -> void:
 	await _end_cine(0.3)
 
 
+## 코코넛 나무: 주사위를 한 번 굴려 나온 수만큼 동전 (코코넛이 떨어지며 동전이 쏟아짐)
+func _coconut(p: Dictionary) -> void:
+	var node: Node3D = p["node"]
+	var cdir := _closeup_dir(p)
+	var cside := Vector3(cdir.z, 0, -cdir.x)
+	_follow = null
+	_cinematic(node.position + cdir * 6.2 + cside * 2.0 + Vector3(0, 3.0, 0), node.position + Vector3(0, 1.9, 0), 1.0, 0.45)
+	await get_tree().create_timer(0.45, false).timeout
+	shot_hint = "86_coconut"
+	await _rule_card(tr("COCONUT TREE"), tr("Roll the die once more and get that many coins."), 2.4)
+	_dice.set_skin("")
+	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
+	await get_tree().create_timer(0.35, false).timeout
+	var n := _rng.randi_range(1, 6)
+	Audio.play("dice_shake")
+	await _dice.roll_to(n)
+	Audio.play("dice_land")
+	await get_tree().create_timer(0.45, false).timeout
+	_dice.hide_dice()
+	_drop_coconut(node.position)
+	await get_tree().create_timer(0.5, false).timeout
+	_coin_fx(p, n)
+	_add_coins(p, n)
+	await get_tree().create_timer(0.9, false).timeout
+	await _end_cine(0.3)
+	if _cam_follow_ok(p):
+		_follow = node
+
+
+## 위에서 코코넛 하나가 떨어져 통통 튀고 굴러감 (보이는 것만)
+func _drop_coconut(at: Vector3) -> void:
+	var c := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.2
+	sm.height = 0.36
+	c.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.22, 0.1)
+	mat.roughness = 0.9
+	c.material_override = mat
+	add_child(c)
+	var side := Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
+	c.position = at + side + Vector3(0, 6.0, 0)
+	var ground := at.y + 0.18
+	var t := create_tween()
+	t.tween_property(c, "position:y", ground, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(func() -> void: Audio.play("place"))
+	t.tween_property(c, "position:y", ground + 0.5, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "position:y", ground, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(c, "position:x", c.position.x + side.x * 1.2, 0.36)
+	t.parallel().tween_property(c, "position:z", c.position.z + side.z * 1.2, 0.36)
+	t.tween_interval(1.4)
+	t.tween_property(c, "scale", Vector3.ONE * 0.01, 0.3)
+	t.tween_callback(c.queue_free)
+
+
+## 순풍 깃발: 바람이 등을 떠밀어 바로 3칸 앞으로
+func _tailwind(p: Dictionary) -> void:
+	await _closeup(p, 0.4)
+	shot_hint = "87_tailwind"
+	await _rule_card(tr("TAILWIND FLAG"), tr("A strong tailwind pushes you %d spaces forward.") % Rules.RACE_CURRENT, 2.2)
+	Audio.play("whoosh")
+	if world.has_method("_spray_at"):
+		world._spray_at((p["node"] as Node3D).position, 10, 0.6, true)
+	await _end_cine(0.3)
+	await _race_move(p, Rules.RACE_CURRENT)
+
+
+## 갈매기 도둑: 갈매기가 내 동전 5개를 물고 날아가 꼴찌에게 떨어뜨림.
+##   내가 꼴찌면 반대로 1등의 동전 5개를 물어다 나에게 줌
+const GULL_STEAL := 5
+
+
+func _gull_thief(p: Dictionary) -> void:
+	await _closeup(p, 0.4)
+	shot_hint = "88_gull_thief"
+	await _rule_card(tr("GULL THIEF"), tr("A gull snatches %d of your coins and drops them on the player in last place.\nIf you are in last place, it robs the leader for you instead.") % GULL_STEAL, 3.0)
+	var others := []
+	for q in _pawns:
+		if q != p and not bool(q.get("finished", false)):
+			others.append(q)
+	if others.is_empty():
+		await _end_cine(0.3)
+		return
+	var last: Dictionary = others[0]
+	var lead: Dictionary = others[0]
+	for q in others:
+		if to_goal(q) > to_goal(last):
+			last = q
+		if to_goal(q) < to_goal(lead):
+			lead = q
+	var i_am_last := to_goal(p) >= to_goal(last)
+	var from: Dictionary = lead if i_am_last else p
+	var to: Dictionary = p if i_am_last else last
+	var amount := mini(GULL_STEAL, int(from["coins"]))
+	if amount <= 0:
+		Audio.play("gull")
+		await get_tree().create_timer(0.6, false).timeout
+		await _end_cine(0.3)
+		return
+	# 1. 갈매기가 내려와 동전 주머니를 낚아챔
+	if from != p:
+		await _closeup(from, 0.4)
+	var gull := _gull_model()
+	add_child(gull)
+	var fpos: Vector3 = (from["node"] as Node3D).position
+	var tpos: Vector3 = (to["node"] as Node3D).position
+	# 카메라에서 보이게: 말 머리 옆 (카메라 쪽에서 봤을 때 오른쪽)
+	var fd := _closeup_dir(from)
+	var fside := Vector3(fd.z, 0, -fd.x) * 0.9 + fd * 0.3
+	var td := _closeup_dir(to)
+	var tside := Vector3(td.z, 0, -td.x) * 0.8 + td * 0.3
+	gull.position = fpos + Vector3(5, 7, 3)
+	gull.look_at(fpos + fside + Vector3(0, 1.5, 0), Vector3.UP)
+	Audio.play("gull")
+	var t := create_tween()
+	t.tween_property(gull, "position", fpos + fside + Vector3(0, 1.5, 0), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await t.finished
+	var pouch := ItemModels.make("coin")
+	pouch.scale = Vector3.ONE * 0.4
+	gull.add_child(pouch)
+	pouch.position = Vector3(0, -0.35, 0)
+	_add_coins(from, -amount)
+	Audio.play("whoosh")
+	var up := create_tween()
+	up.tween_property(gull, "position", fpos + Vector3(0, 6, 0), 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await up.finished
+	# 2. 받는 사람 머리 위로 날아가 떨어뜨림
+	await _closeup(to, 0.45)
+	gull.position = tpos + Vector3(-5, 7, 3)
+	gull.look_at(tpos + tside + Vector3(0, 1.6, 0), Vector3.UP)
+	var t2 := create_tween()
+	t2.tween_property(gull, "position", tpos + tside + Vector3(0, 1.6, 0), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await t2.finished
+	pouch.queue_free()
+	Audio.play("gull")
+	_coin_fx(to, amount)
+	_add_coins(to, amount)
+	var away := create_tween()
+	away.tween_property(gull, "position", tpos + Vector3(6, 9, -4), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	away.tween_callback(gull.queue_free)
+	await get_tree().create_timer(1.0, false).timeout
+	if to == p:
+		await _end_cine(0.3)
+	else:
+		await _dip_back(p)      # 멀리 떨어진 사람에게서 돌아올 때 산을 뚫고 지나가지 않게 어둡게 끊어 돌아옴
+	if _cam_follow_ok(p):
+		_follow = p["node"]
+
+
+## 짧게 어두워졌다가 p 를 따라가는 보통 카메라로 바로 돌아옴
+func _dip_back(p: Dictionary) -> void:
+	var blk := ColorRect.new()
+	blk.color = Color(0, 0, 0, 0)
+	blk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(blk)
+	var t := create_tween()
+	t.tween_property(blk, "color:a", 1.0, 0.15)
+	await t.finished
+	_cine = 0.0
+	_focus = (p["node"] as Node3D).position
+	_follow = p["node"]
+	var f := _path_heading(int(p["tile"]))
+	if f.length() > 0.5:
+		_yaw = atan2(-f.x, -f.z)
+		_yaw_goal = _yaw
+	_yaw_key = str(int(p["tile"]))
+	_apply_camera()
+	var t2 := create_tween()
+	t2.tween_property(blk, "color:a", 0.0, 0.25)
+	t2.tween_callback(blk.queue_free)
+	await t2.finished
+
+
+## 간단한 갈매기 (흰 몸 · 회색 날개 · 노란 부리). 날개는 계속 퍼덕임
+func _gull_model() -> Node3D:
+	var g := Node3D.new()
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.95, 0.95, 0.93)
+	white.roughness = 0.8
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.55, 0.58, 0.62)
+	grey.roughness = 0.8
+	var beak := StandardMaterial3D.new()
+	beak.albedo_color = Color(0.95, 0.72, 0.15)
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.16
+	cap.height = 0.7
+	body.mesh = cap
+	body.rotation.x = PI * 0.5
+	body.material_override = white
+	g.add_child(body)
+	var head := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.13
+	hs.height = 0.26
+	head.mesh = hs
+	head.position = Vector3(0, 0.08, -0.36)
+	head.material_override = white
+	g.add_child(head)
+	var bk := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 0.04
+	cm.height = 0.16
+	bk.mesh = cm
+	bk.rotation.x = -PI * 0.5
+	bk.position = Vector3(0, 0.06, -0.52)
+	bk.material_override = beak
+	g.add_child(bk)
+	for sgn in [-1.0, 1.0]:
+		var pivot := Node3D.new()
+		pivot.position = Vector3(0.1 * sgn, 0.04, -0.02)
+		g.add_child(pivot)
+		var w := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.7, 0.03, 0.26)
+		w.mesh = bm
+		w.position = Vector3(0.35 * sgn, 0, 0)
+		w.material_override = grey
+		pivot.add_child(w)
+		var tip := MeshInstance3D.new()      # 날개 끝 검은 깃
+		var tb := BoxMesh.new()
+		tb.size = Vector3(0.2, 0.032, 0.2)
+		tip.mesh = tb
+		tip.position = Vector3(0.62 * sgn, 0, 0.02)
+		var dk := StandardMaterial3D.new()
+		dk.albedo_color = Color(0.12, 0.12, 0.14)
+		tip.material_override = dk
+		pivot.add_child(tip)
+		var fl := pivot.create_tween().set_loops()
+		fl.tween_property(pivot, "rotation:z", 0.6 * sgn, 0.16).set_trans(Tween.TRANS_SINE)
+		fl.tween_property(pivot, "rotation:z", -0.4 * sgn, 0.16).set_trans(Tween.TRANS_SINE)
+	g.scale = Vector3.ONE * 1.15
+	return g
+
+
 ## 태풍: 아직 달리는 사람 모두의 자리가 무작위로 뒤섞임
 func _storm(p: Dictionary) -> void:
 	await _closeup(p, 0.4)
@@ -1214,6 +1453,12 @@ func _tile_effect(p: Dictionary) -> void:
 			await _duel(p)
 		"gull":
 			await _gull(p)
+		"coconut":
+			await _coconut(p)
+		"tailwind":
+			await _tailwind(p)
+		"gull_thief":
+			await _gull_thief(p)
 		"storm":
 			await _storm(p)
 		_:
