@@ -112,6 +112,7 @@ const INTRO_SHOTS := [
 
 func _intro() -> void:
 	var bars := _letterbox()
+	_race_stats()
 	for hud: Control in [_chips, _voyage, _my_pawn_btn]:      # 컷씬 동안 상태창은 숨김
 		hud.modulate.a = 0.0
 	_board_sound_on()
@@ -139,9 +140,11 @@ func _intro() -> void:
 		if k == 0:
 			get_tree().create_timer(2.2, false).timeout.connect(func() -> void:
 				create_tween().tween_property(_title, "modulate:a", 0.0, 0.6))
-		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < int((dur - 0.3) * 1000.0) and not skip["on"]:
+		# 실제 시계가 아니라 게임 시간으로 셈: 처음에 화면이 버벅이면 밝아지기도 전에 다음 장면으로 넘어가 까맣게 지나가던 문제
+		var el := 0.0
+		while el < dur - 0.3 and not skip["on"]:
 			await get_tree().process_frame
+			el += minf(get_process_delta_time(), 0.4)
 		var tout := create_tween()
 		tout.tween_property(_fade, "color:a", 1.0, 0.3)
 		await tout.finished
@@ -215,14 +218,19 @@ func _hide_letterbox(bars: Array) -> void:
 		t.tween_callback(r.queue_free)
 
 
-func _after_intro() -> void:
+## 상태창을 레이스용으로 (하트 대신 도착까지 남은 칸)
+func _race_stats() -> void:
 	_compute_dist()
-	world.final_markers(_dist, 6)     # 등대 계단: 남은 칸 수를 새긴 돌기둥
 	for p in _pawns:
 		p["no_hearts"] = true
 		p["trail"] = [int(p["tile"])]
 		p["togo_tex"] = BoardWorld.ICONS["goal"]
 		_update_togo(p)
+
+
+func _after_intro() -> void:
+	_race_stats()
+	world.final_markers(_dist, 6)     # 등대 계단: 남은 칸 수를 새긴 돌기둥
 	_round_label.visible = true
 	_race_bar = RaceBar.new()
 	_race_bar.s = self
@@ -1764,6 +1772,7 @@ class RaceBar extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size = Vector2(W, H)
+		_process(0.0)            # 첫 프레임에 왼쪽 위 구석에서 번쩍이지 않게 바로 제자리로
 
 	func _process(_d: float) -> void:
 		var vs := get_viewport().get_visible_rect().size

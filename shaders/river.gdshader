@@ -28,11 +28,19 @@ void fragment() {
 	// 잔물결 하얀 줄 · 폭포 물보라
 	float streak = smoothstep(0.62, 0.8, noise(vec2(UV.x * 9.0, UV.y * 2.5 - TIME * spd * 2.0)));
 	float f = clamp(streak * (0.3 + steep * 0.9) + steep * (0.45 + 0.45 * n), 0.0, 1.0);      // 폭포는 거의 하얗게 부서짐
+	// 폭포: 가는 물줄기 여러 가닥이 서로 다른 속도로 떨어짐 (납작한 리본처럼 보이지 않게)
+	float s1 = noise(vec2(UV.x * 16.0, UV.y * 0.9 - TIME * 4.2));
+	float s2 = noise(vec2(UV.x * 34.0 + 7.0, UV.y * 1.7 - TIME * 6.0));
+	float s3 = noise(vec2(UV.x * 7.0 + 3.0, UV.y * 0.5 - TIME * 2.8));
+	float strand = s1 * 0.45 + s2 * 0.3 + s3 * 0.25;
+	f = mix(f, smoothstep(0.24, 0.62, strand), steep);
 	c = mix(c, foam, f);
+	EMISSION = foam * f * steep * 0.16;        // 물보라는 그늘에서도 하얗게
 	ALBEDO = c;
 	ROUGHNESS = mix(0.05, 0.5, f);
 	SPECULAR = 0.6;
 	NORMAL_MAP = normalize(vec3(n - 0.5, noise(uv * 3.0 + 9.0) - 0.5, 1.0)) * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 0.6;
-	ALPHA = (1.0 - smoothstep(0.75, 1.0, across)) * mix(0.82, 0.95, f);
+	float ragged = across + (strand - 0.45) * 0.7 * steep;            // 폭포 가장자리는 들쭉날쭉
+	ALPHA = (1.0 - smoothstep(0.75, 1.0, ragged)) * mix(0.82, 0.97, f);
 }

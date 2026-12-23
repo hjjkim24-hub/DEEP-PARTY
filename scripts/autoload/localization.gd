@@ -360,7 +360,6 @@ const KO := {
 	"Pick a way!": "길을 고릅니다!",
 	"Chance space! You draw a random Chance Card.": "찬스 칸! 랜덤 찬스 카드를 한 장 뽑습니다.",
 	"Minigame space! Stop here and everyone plays a minigame. There are lots of them all over the board.": "미니게임 칸! 여기 멈추면 모두 함께 미니게임을 합니다. 보드 곳곳에 아주 많습니다.",
-	"Minigames pay coins by rank: 10 for 1st, 6 for 2nd, 3 for 3rd and 1 for 4th. Whoever landed on the space gets 2 more!": "미니게임 순위대로 동전을 받습니다: 1등 10개, 2등 6개, 3등 3개, 4등 1개. 칸을 밟은 사람은 2개를 더 받습니다!",
 	# 규칙 · 진행
 	"BUY": "사기",
 	"NO THANKS": "사지 않기",

@@ -90,10 +90,7 @@ void fragment() {
 	vec3 t2 = mix(texture(rock_albedo, r1.yx * 0.43 + 0.31).rgb, texture(rock_albedo, r2.yx * 0.43 + 0.31).rgb, bx);
 	vec3 tr = mix(t1, t2, 0.4);
 	float tl = dot(tr, vec3(0.333));
-	rock = mix(rock, vec3(tl) * vec3(1.12, 1.0, 0.86) * 1.5, 0.35) * mix(0.55, 1.55, smoothstep(0.08, 0.5, tl));
-	// 세로 금 (바위가 쪼개진 틈)
-	float vc = mix(noise(vec2(wp.x * 1.3, floor(ly) * 7.0)), noise(vec2(wp.z * 1.3, floor(ly) * 7.0)), bx);
-	rock *= 1.0 - smoothstep(0.9, 0.97, vc) * 0.4;
+	rock = mix(rock, vec3(tl) * vec3(1.12, 1.0, 0.86) * 1.5, 0.35) * mix(0.74, 1.45, smoothstep(0.1, 0.5, tl));
 	// 이끼 · 물 자국: 켜 윗면과 아래쪽에 초록 얼룩
 	float moss = smoothstep(0.55, 0.8, mix(fbm(r1 * 0.8 + 7.0), fbm(r2 * 0.8 + 7.0), bx));
 	rock = mix(rock, vec3(0.26, 0.34, 0.17), moss * 0.55);

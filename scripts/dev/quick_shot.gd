@@ -1457,9 +1457,18 @@ func _run() -> void:
 			gr = get_tree().current_scene
 		if not sim:
 			gr.hold_loop = true
+		var live := 0
 		while not bool(gr.get("_intro_done")):
+			if OS.get_environment("INTROLIVE") != "":      # 실제 컷씬을 그대로 2초마다
+				await get_tree().create_timer(2.0).timeout
+				await _shot("live_%02d" % live)
+				live += 1
 			await get_tree().process_frame
 		await get_tree().create_timer(1.5).timeout
+		if live > 0:
+			await _shot("live_end")
+			get_tree().quit(0)
+			return
 		var wr: Node = gr.world
 		var kinds := {}
 		for sp in wr.spaces:
