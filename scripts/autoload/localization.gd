@@ -132,7 +132,7 @@ const KO := {
 	"START": "시작",
 	"Add at least one more player to start.": "시작하려면 플레이어가 한 명 더 필요해요.",
 	"2 VS 2 needs all four seats filled.": "2 대 2 팀전은 네 자리가 모두 차야 해요.",
-	"Ready to start!": "시작할 준비가 됐어요!",
+	"Ready to start!": "시작할 준비가 되었습니다.",
 	"Friend invites will work once Steam is connected.": "친구 초대는 Steam을 연동하면 쓸 수 있어요.",
 	"Let's go! The board and minigames come next.": "출발! 다음은 보드판과 미니게임이에요.",
 	# 보드 고르기
@@ -244,7 +244,8 @@ const KO := {
 	"CARGO HOLD": "화물칸",
 	"Cargo Hold": "화물칸",
 	"Ship's Wheel": "조타륜",
-	"%s, pick one of the six crates!": "%s, 나무상자 6개 중 하나를 고릅니다!",
+	"%s, pick one of the six crates!": "%s 님이 나무상자 6개 중 하나를 고릅니다.",
+	"Pick one of the six crates.": "나무상자 6개 중 하나를 고릅니다.",
 	"1 item · 1 big coin pouch · 1 small coin pouch · 3 empty": "아이템 1 · 큰 동전 주머니 1 · 작은 동전 주머니 1 · 꽝 3",
 	"FOUND AN ITEM!": "아이템 발견!",
 	"Sold it for %d coins": "%d 코인에 팔았습니다",

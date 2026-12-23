@@ -18,7 +18,7 @@ const PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 const MinigameIntro := preload("res://scripts/minigames/minigame_intro.gd")
 const PirateFonts := preload("res://scripts/ui/pirate_fonts.gd")
 const CARD_TEX := preload("res://textures/tiles/card_chance.png")
-const COIN_TEX := preload("res://textures/ui/coin.png")
+const COIN_TEX := preload("res://textures/ui/hud/coin.png")   ## 상태창과 같은 닻 동전
 const TROPHY_TEX := preload("res://textures/ui/trophy.png")
 const HEART_TEX := preload("res://textures/ui/coop/heart.png")
 const HEART_EMPTY_TEX := preload("res://textures/ui/coop/heart_empty.png")
@@ -3197,7 +3197,7 @@ func _cargo(p: Dictionary) -> void:
 		loot[i] = loot[j]
 		loot[j] = tmp
 	var item_id := String(_item_pool()[_rng.randi() % _item_pool().size()])
-	var dlg := _rule_dialog(tr("CARGO HOLD"), tr("%s, pick one of the six crates!") % (String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))))
+	var dlg := _rule_dialog(tr("CARGO HOLD"), tr("Pick one of the six crates.") if _ctl(p) == "me" else tr("%s, pick one of the six crates!") % (String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))))
 	dlg.body.add_child(RuleDialog.text_label(tr("1 item · 1 big coin pouch · 1 small coin pouch · 3 empty"), 17, Color(HudStyle.BRASS_HI, 0.75)))
 	var grid := dlg.add_row(4)
 	var crates: Array = []

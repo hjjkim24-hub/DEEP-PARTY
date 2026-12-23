@@ -112,6 +112,8 @@ const INTRO_SHOTS := [
 
 func _intro() -> void:
 	var bars := _letterbox()
+	for hud: Control in [_chips, _voyage, _my_pawn_btn]:      # 컷씬 동안 상태창은 숨김
+		hud.modulate.a = 0.0
 	_board_sound_on()
 	var skip := {"on": false}
 	var can_skip := not Net.is_online() and not hold_loop
@@ -156,6 +158,8 @@ func _intro() -> void:
 	_cine = 0.0
 	_apply_camera()
 	_hide_letterbox(bars)
+	for hud: Control in [_chips, _voyage, _my_pawn_btn]:
+		create_tween().tween_property(hud, "modulate:a", 1.0, 0.7).set_delay(0.5)
 	var tb := create_tween()
 	tb.tween_property(_fade, "color:a", 0.0, 0.5)
 	await get_tree().create_timer(0.45, false).timeout
@@ -1206,7 +1210,7 @@ func _gull_thief(p: Dictionary) -> void:
 	var pouch := ItemModels.make("coin")
 	pouch.scale = Vector3.ONE * 0.4
 	gull.add_child(pouch)
-	pouch.position = Vector3(0, -0.35, 0)
+	pouch.position = Vector3(0, -0.3, -0.15)
 	_add_coins(from, -amount)
 	Audio.play("whoosh")
 	var up := create_tween()
@@ -1260,67 +1264,12 @@ func _dip_back(p: Dictionary) -> void:
 	await t2.finished
 
 
-## 간단한 갈매기 (흰 몸 · 회색 날개 · 노란 부리). 날개는 계속 퍼덕임
+## 갈매기 도둑 (힘차게 날갯짓)
 func _gull_model() -> Node3D:
 	var g := Node3D.new()
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color(0.95, 0.95, 0.93)
-	white.roughness = 0.8
-	var grey := StandardMaterial3D.new()
-	grey.albedo_color = Color(0.55, 0.58, 0.62)
-	grey.roughness = 0.8
-	var beak := StandardMaterial3D.new()
-	beak.albedo_color = Color(0.95, 0.72, 0.15)
-	var body := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.16
-	cap.height = 0.7
-	body.mesh = cap
-	body.rotation.x = PI * 0.5
-	body.material_override = white
-	g.add_child(body)
-	var head := MeshInstance3D.new()
-	var hs := SphereMesh.new()
-	hs.radius = 0.13
-	hs.height = 0.26
-	head.mesh = hs
-	head.position = Vector3(0, 0.08, -0.36)
-	head.material_override = white
-	g.add_child(head)
-	var bk := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.0
-	cm.bottom_radius = 0.04
-	cm.height = 0.16
-	bk.mesh = cm
-	bk.rotation.x = -PI * 0.5
-	bk.position = Vector3(0, 0.06, -0.52)
-	bk.material_override = beak
-	g.add_child(bk)
-	for sgn in [-1.0, 1.0]:
-		var pivot := Node3D.new()
-		pivot.position = Vector3(0.1 * sgn, 0.04, -0.02)
-		g.add_child(pivot)
-		var w := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.7, 0.03, 0.26)
-		w.mesh = bm
-		w.position = Vector3(0.35 * sgn, 0, 0)
-		w.material_override = grey
-		pivot.add_child(w)
-		var tip := MeshInstance3D.new()      # 날개 끝 검은 깃
-		var tb := BoxMesh.new()
-		tb.size = Vector3(0.2, 0.032, 0.2)
-		tip.mesh = tb
-		tip.position = Vector3(0.62 * sgn, 0, 0.02)
-		var dk := StandardMaterial3D.new()
-		dk.albedo_color = Color(0.12, 0.12, 0.14)
-		tip.material_override = dk
-		pivot.add_child(tip)
-		var fl := pivot.create_tween().set_loops()
-		fl.tween_property(pivot, "rotation:z", 0.6 * sgn, 0.16).set_trans(Tween.TRANS_SINE)
-		fl.tween_property(pivot, "rotation:z", -0.4 * sgn, 0.16).set_trans(Tween.TRANS_SINE)
-	g.scale = Vector3.ONE * 1.15
+	var b := Gull.make(1.0, 13.0)
+	g.add_child(b)
+	g.scale = Vector3.ONE * 1.3
 	return g
 
 

@@ -27,12 +27,14 @@ func _draw() -> void:
 	var base := Vector2(size.x * 0.5, size.y * base_frac)
 	# 받침대 + 은은한 빛
 	var glow_a := 0.05 if empty else 0.12
-	for i in 4:
-		var k := 1.0 + float(i) * 0.25
-		PieceDraw.poly(self, PieceDraw.ellipse(base + Vector2(0, -h * 0.35), h * 0.42 * k, h * 0.42 * k, 40), Color(color, glow_a * 0.4))
+	for i in 10:      # 여러 겹을 아주 옅게 → 띠 없이 부드럽게 번짐
+		var k := 0.5 + float(i) * 0.13
+		PieceDraw.poly(self, PieceDraw.ellipse(base + Vector2(0, -h * 0.35), h * 0.42 * k, h * 0.5 * k, 48), Color(color, glow_a * 0.16))
 	PieceDraw.poly(self, PieceDraw.ellipse(base + Vector2(0, 6), h * 0.5, h * 0.12, 40), Color(0.0, 0.05, 0.05, 0.35))
 	PieceDraw.poly(self, PieceDraw.ellipse(base, h * 0.5, h * 0.12, 40), Color(color, 0.10 if empty else 0.22))
-	draw_arc(base, h * 0.5, 0, TAU, 48, Color(color, 0.2), 2.0, true)
+	var rim: PackedVector2Array = PieceDraw.ellipse(base, h * 0.5, h * 0.12, 48)   # 받침대 테두리 (바닥에 누운 원)
+	rim.append(rim[0])
+	draw_polyline(rim, Color(color, 0.18 if empty else 0.5), 1.5, true)
 	if empty:
 		PieceDraw.draw_pawn_real(self, base, h, Color(color, 0.14), 0.0)
 		return

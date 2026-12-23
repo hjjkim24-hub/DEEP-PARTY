@@ -787,50 +787,16 @@ func _bird_go(id: int, y: float, dir: float, t0: float) -> void:
 		print("MC bird id=%d y=%.1f dir=%d el=%.1f" % [id, y, int(dir), _elapsed])
 	var n := Node3D.new()
 	_ship.add_child(n)
-	var white := std_mat(Color(0.96, 0.96, 0.94), 0.75)
-	var grey := std_mat(Color(0.5, 0.53, 0.57), 0.7)
-	var black := std_mat(Color(0.08, 0.08, 0.09), 0.6)
-	var beak := std_mat(Color(0.98, 0.78, 0.22), 0.45)
-	# 몸통 · 머리 · 부리 · 꼬리 (옆에서 보이게, 진행 방향 = +x)
-	var body := SphereMesh.new()
-	body.radius = 0.2
-	body.height = 0.4
-	add_mesh(body, white, Vector3.ZERO, Basis(), n).scale = Vector3(2.3, 0.95, 1.0)
-	var head := SphereMesh.new()
-	head.radius = 0.14
-	head.height = 0.28
-	add_mesh(head, white, Vector3(0.44, 0.12, 0), Basis(), n)
-	var bk := CylinderMesh.new()
-	bk.top_radius = 0.0
-	bk.bottom_radius = 0.045
-	bk.height = 0.2
-	add_mesh(bk, beak, Vector3(0.64, 0.1, 0), Basis(Vector3.BACK, -PI / 2), n)
-	var eye := SphereMesh.new()
-	eye.radius = 0.025
-	eye.height = 0.05
-	add_mesh(eye, black, Vector3(0.52, 0.17, 0.11), Basis(), n)
-	add_mesh(eye, black, Vector3(0.52, 0.17, -0.11), Basis(), n)
-	var tail := PrismMesh.new()
-	tail.size = Vector3(0.3, 0.32, 0.04)
-	add_mesh(tail, grey, Vector3(-0.5, 0.0, 0), Basis(Vector3.BACK, PI / 2) * Basis(Vector3.RIGHT, PI / 2), n)
-	# 날개 (어깨에서 위아래로 퍼덕, 끝은 검은 깃)
-	var wl := Node3D.new()
-	var wr := Node3D.new()
-	wl.position = Vector3(0.08, 0.08, 0.14)
-	wr.position = Vector3(0.08, 0.08, -0.14)
-	n.add_child(wl)
-	n.add_child(wr)
-	for sd: float in [1.0, -1.0]:
-		var w: Node3D = wl if sd > 0.0 else wr
-		box(Vector3(0.34, 0.03, 0.62), grey, Vector3(0, 0, sd * 0.31), Basis(), w)
-		box(Vector3(0.24, 0.025, 0.42), grey, Vector3(-0.06, 0, sd * 0.82), Basis(Vector3.UP, sd * 0.25), w)
-		box(Vector3(0.16, 0.022, 0.2), black, Vector3(-0.1, 0, sd * 1.1), Basis(Vector3.UP, sd * 0.4), w)
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 진행 방향 = +x. 날갯짓은 갈매기 셰이더가 함
+	var g := Gull.make(1.0, 11.0, float(id))
+	g.rotation.y = -PI / 2
+	g.scale = Vector3.ONE * 1.35
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(g)
 	n.scale = Vector3.ONE * 1.5
 	n.rotation.y = 0.0 if dir > 0.0 else PI
 	n.visible = false
-	_birds.append({"id": id, "y": y, "dir": dir, "t0": t0, "node": n, "wl": wl, "wr": wr, "hit": {}, "cried": false})
+	_birds.append({"id": id, "y": y, "dir": dir, "t0": t0, "node": n, "hit": {}, "cried": false})
 
 
 func _bird_x(b: Dictionary, t: float) -> float:
@@ -887,8 +853,6 @@ func _update_birds(_delta: float) -> void:
 		var flap := sin(_elapsed * 11.0 + float(b["id"]))
 		n.position = Vector3(bx, float(b["y"]) - flap * 0.08 + sin(age * 1.7) * 0.06, 0.9)
 		n.rotation.z = (0.08 if float(b["dir"]) > 0.0 else -0.08) * flap
-		(b["wl"] as Node3D).rotation.x = -0.55 * flap - 0.1
-		(b["wr"] as Node3D).rotation.x = 0.55 * flap + 0.1
 		if not b["cried"] and absf(bx - _cam_x) < 16.0 and absf(float(b["y"]) - _cam_y) < 9.0:
 			b["cried"] = true
 			sfx("gull", 55)

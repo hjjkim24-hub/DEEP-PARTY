@@ -77,19 +77,19 @@ const LEFT_MARGIN := 120      ## 화면 왼쪽 여백
 const COLUMN_WIDTH := 660     ## 왼쪽 메뉴 영역 폭
 
 ## 색 (바다 팔레트)
-const PEARL := Color("eafffa")
-const AQUA := Color("7ff0db")
-const DEEP := Color("05302c")
-const GLASS := Color(0.01, 0.13, 0.13, 0.64)
-const GLASS_HOVER := Color(0.05, 0.34, 0.31, 0.76)
-const GLASS_PRESSED := Color(0.02, 0.22, 0.2, 0.82)
-const GLASS_BORDER := Color(0.65, 1.0, 0.92, 0.26)
+const PEARL := Color(0.957, 0.925, 0.855)          ## 글씨 (뼈색) — 게임 안 HudStyle 과 같은 색 (2026-12-23)
+const AQUA := Color(0.925, 0.79, 0.49)             ## 강조 (놋쇠빛)
+const DEEP := Color(0.02, 0.063, 0.078)
+const GLASS := Color(0.02, 0.063, 0.078, 0.8)
+const GLASS_HOVER := Color(0.17, 0.125, 0.05, 0.92)
+const GLASS_PRESSED := Color(0.1, 0.075, 0.03, 0.95)
+const GLASS_BORDER := Color(0.784, 0.639, 0.353, 0.42)
 ## 가장 중요한 버튼(시작 · 플레이)에만 쓰는 따뜻한 금빛 — 청록 화면에서 한눈에 띄게
-const GOLD := Color("ffc857")
-const GOLD_LIGHT := Color("ffe2a0")
-const GOLD_DEEP := Color("e9ab3a")
-const GOLD_INK := Color("3a2406")
-const TEXT_DIM := Color(0.75, 0.95, 0.9, 0.78)
+const GOLD := Color(0.8, 0.63, 0.33)
+const GOLD_LIGHT := Color(0.965, 0.863, 0.604)
+const GOLD_DEEP := Color(0.6, 0.46, 0.22)
+const GOLD_INK := Color(0.11, 0.07, 0.02)
+const TEXT_DIM := Color(0.914, 0.875, 0.784, 0.72)
 
 const MENU_ITEMS := [
 	{"id": "play", "text": "PLAY"},
@@ -262,8 +262,8 @@ func _scale_font(c: Control) -> void:
 ## 메뉴 글씨가 잘 보이도록 왼쪽을 살짝 어둡게
 func _build_left_shade(parent: Control) -> void:
 	var g := Gradient.new()
-	g.set_color(0, Color(0.0, 0.06, 0.06, 0.74))
-	g.set_color(1, Color(0.0, 0.07, 0.06, 0.0))
+	g.set_color(0, Color(0.02, 0.063, 0.078, 0.74))
+	g.set_color(1, Color(0.02, 0.063, 0.078, 0.0))
 	g.set_offset(1, 1.0)
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
@@ -440,12 +440,12 @@ func _style_accent(b: Button, centered: bool) -> void:
 	on.shadow_color = Color(1.0, 0.7, 0.2, 0.3)
 	on.shadow_size = 14
 	on.shadow_offset = Vector2(0, 3)
-	var on_h := _glass_box(GOLD_LIGHT, Color.WHITE, 2)
+	var on_h := _glass_box(GOLD_LIGHT, PEARL, 2)
 	on_h.shadow_color = Color(1.0, 0.78, 0.3, 0.5)
 	on_h.shadow_size = 22
 	on_h.shadow_offset = Vector2(0, 3)
 	var down := _glass_box(GOLD_DEEP, GOLD_LIGHT, 2)
-	var off := _glass_box(Color(0.02, 0.12, 0.11, 0.45), Color(AQUA, 0.12), 1)
+	var off := _glass_box(Color(0.02, 0.063, 0.078, 0.45), Color(AQUA, 0.12), 1)
 	if centered:
 		for box: StyleBoxFlat in [on, on_h, down, off]:
 			box.content_margin_left = 16
@@ -458,8 +458,8 @@ func _style_accent(b: Button, centered: bool) -> void:
 	var ring := StyleBoxFlat.new()
 	ring.draw_center = false
 	ring.set_border_width_all(3)
-	ring.border_color = Color.WHITE
-	ring.set_corner_radius_all(16)
+	ring.border_color = PEARL
+	ring.set_corner_radius_all(3)
 	ring.anti_aliasing = true
 	b.add_theme_stylebox_override("focus", ring)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
@@ -566,7 +566,7 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# 자리 주인의 말 색으로 테두리를 둘러 누구 자리인지 한눈에
 	var pcol := GameState.player_color(i)
-	var bg := _glass_box(Color(0.01, 0.13, 0.13, 0.8) if filled else Color(0.02, 0.12, 0.11, 0.5),
+	var bg := _glass_box(Color(0.02, 0.063, 0.078, 0.8) if filled else Color(0.02, 0.063, 0.078, 0.5),
 		Color(pcol, 0.7) if filled else Color(AQUA, 0.12), 2 if filled else 1, 24)
 	bg.set_content_margin_all(22)
 	card.add_theme_stylebox_override("panel", bg)
@@ -608,7 +608,7 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 			st.bg_color = Color(tcol, 0.28 if st_name != "hover" else 0.45)
 			st.border_color = Color(tcol, 0.9)
 			st.set_border_width_all(2)
-			st.set_corner_radius_all(14)
+			st.set_corner_radius_all(3)
 			st.content_margin_left = 14
 			st.content_margin_right = 14
 			st.content_margin_top = 6
@@ -916,9 +916,9 @@ func _make_board_thumb(i: int) -> Button:
 	b.custom_minimum_size = Vector2(196, 188)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.focus_mode = Control.FOCUS_NONE
-	var normal := _glass_box(Color(0.02, 0.15, 0.14, 0.55), GLASS_BORDER, 1, 18)
-	var hover := _glass_box(Color(0.06, 0.3, 0.27, 0.6), Color(AQUA, 0.45), 1, 18)
-	var sel := _glass_box(Color(0.06, 0.3, 0.27, 0.7), AQUA, 3, 18)
+	var normal := _glass_box(Color(0.02, 0.063, 0.078, 0.55), GLASS_BORDER, 1, 18)
+	var hover := _glass_box(Color(0.17, 0.125, 0.05, 0.6), Color(AQUA, 0.45), 1, 18)
+	var sel := _glass_box(Color(0.17, 0.125, 0.05, 0.7), AQUA, 3, 18)
 	for box in [normal, hover, sel]:
 		box.set_content_margin_all(10)
 	b.add_theme_stylebox_override("normal", normal)
@@ -1259,7 +1259,7 @@ func _build_customize_page(parent: Control) -> Control:
 	# ---- 왼쪽: 미리보기 카드
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(520, 0)
-	var cb := _glass_box(Color(0.02, 0.15, 0.14, 0.74), Color(AQUA, 0.3), 2, 24)
+	var cb := _glass_box(Color(0.02, 0.063, 0.078, 0.74), Color(AQUA, 0.3), 2, 24)
 	cb.set_content_margin_all(26)
 	card.add_theme_stylebox_override("panel", cb)
 	body.add_child(card)
@@ -1283,11 +1283,11 @@ func _build_customize_page(parent: Control) -> Control:
 	_cz_name.add_theme_color_override("font_color", PEARL)
 	_cz_name.add_theme_color_override("font_placeholder_color", Color(PEARL, 0.4))
 	_cz_name.add_theme_color_override("caret_color", AQUA)
-	var nb := _glass_box(Color(0.0, 0.08, 0.08, 0.7), Color(AQUA, 0.7), 2, 16)
+	var nb := _glass_box(Color(0.02, 0.063, 0.078, 0.7), Color(AQUA, 0.7), 2, 16)
 	nb.content_margin_left = 16
 	nb.content_margin_right = 16
 	_cz_name.add_theme_stylebox_override("normal", nb)
-	var nbf := _glass_box(Color(0.0, 0.1, 0.1, 0.7), Color(AQUA, 0.85), 2, 16)
+	var nbf := _glass_box(Color(0.02, 0.063, 0.078, 0.7), Color(AQUA, 0.85), 2, 16)
 	nbf.content_margin_left = 16
 	nbf.content_margin_right = 16
 	_cz_name.add_theme_stylebox_override("focus", nbf)
@@ -1316,7 +1316,7 @@ func _build_customize_page(parent: Control) -> Control:
 	# ---- 오른쪽: 탭 (색 / 모자 / 무늬 / 장식품 / 옷)
 	var opts := PanelContainer.new()
 	opts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ob := _glass_box(Color(0.02, 0.15, 0.14, 0.74), GLASS_BORDER, 1, 24)
+	var ob := _glass_box(Color(0.02, 0.063, 0.078, 0.74), GLASS_BORDER, 1, 24)
 	ob.set_content_margin_all(30)
 	opts.add_theme_stylebox_override("panel", ob)
 	body.add_child(opts)
@@ -1379,7 +1379,7 @@ func _build_customize_page(parent: Control) -> Control:
 		rm.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rm.set_meta("pivot_left", false)
 		rm.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		rm.add_theme_stylebox_override("disabled", _glass_box(Color(0.02, 0.10, 0.09, 0.35), Color(AQUA, 0.08), 1))
+		rm.add_theme_stylebox_override("disabled", _glass_box(Color(0.02, 0.063, 0.078, 0.35), Color(AQUA, 0.08), 1))
 		rm.add_theme_color_override("font_disabled_color", Color(PEARL, 0.3))
 		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var box := rm.get_theme_stylebox(st).duplicate() as StyleBoxFlat
@@ -1562,8 +1562,8 @@ func _refresh_customize() -> void:
 			var icon = tile.get_meta("icon")
 			icon.tint = my_col
 			tile.get_meta("tag").visible = on
-			var nb := _glass_box(Color(0.06, 0.30, 0.27, 0.8) if on else Color(0.02, 0.12, 0.11, 0.6), Color(AQUA, 1.0) if on else Color(AQUA, 0.15), 3 if on else 1, 18)
-			var hb := _glass_box(Color(0.06, 0.26, 0.24, 0.8), Color(AQUA, 1.0) if on else Color(AQUA, 0.5), 3 if on else 2, 18)
+			var nb := _glass_box(Color(0.17, 0.125, 0.05, 0.8) if on else Color(0.02, 0.063, 0.078, 0.6), Color(AQUA, 1.0) if on else Color(AQUA, 0.15), 3 if on else 1, 18)
+			var hb := _glass_box(Color(0.17, 0.125, 0.05, 0.8), Color(AQUA, 1.0) if on else Color(AQUA, 0.5), 3 if on else 2, 18)
 			tile.add_theme_stylebox_override("normal", nb)
 			tile.add_theme_stylebox_override("hover", hb)
 			tile.add_theme_stylebox_override("pressed", hb)
@@ -1726,7 +1726,7 @@ func _build_settings_page(parent: Control) -> Control:
 	_credits_text.add_theme_font_override("normal_font", KoFont)
 	_credits_text.add_theme_font_override("bold_font", KoFont)
 	var cpanel := PanelContainer.new()
-	var cbox := _glass_box(Color(0.02, 0.1, 0.12, 0.72), GLASS_BORDER, 1, 14)
+	var cbox := _glass_box(Color(0.02, 0.063, 0.078, 0.72), GLASS_BORDER, 1, 14)
 	cbox.content_margin_left = 22
 	cbox.content_margin_right = 12
 	cbox.content_margin_top = 16
@@ -1823,8 +1823,8 @@ func _make_segmented(opts: Array, idx: int, callback: Callable, translate: bool 
 		b.add_theme_color_override("font_hover_color", PEARL)
 		b.add_theme_color_override("font_pressed_color", DEEP)
 		b.add_theme_color_override("font_hover_pressed_color", DEEP)
-		var off := _glass_box(Color(0.02, 0.12, 0.11, 0.7), Color(AQUA, 0.18), 1, 12)
-		var hov := _glass_box(Color(0.06, 0.26, 0.24, 0.8), Color(AQUA, 0.5), 1, 12)
+		var off := _glass_box(Color(0.02, 0.063, 0.078, 0.7), Color(AQUA, 0.18), 1, 12)
+		var hov := _glass_box(Color(0.17, 0.125, 0.05, 0.8), Color(AQUA, 0.5), 1, 12)
 		var on := _glass_box(Color(AQUA, 0.92), Color(AQUA, 1.0), 1, 12)
 		for box in [off, hov, on]:
 			box.content_margin_left = 10
@@ -1862,9 +1862,9 @@ func _make_dropdown(opts: Array, idx: int, callback: Callable) -> OptionButton:
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		ob.add_theme_color_override(key, PEARL)
 	ob.add_theme_color_override("font_disabled_color", Color(PEARL, 0.3))
-	var nb := _glass_box(Color(0.02, 0.12, 0.11, 0.7), Color(AQUA, 0.25), 1, 12)
-	var hb := _glass_box(Color(0.06, 0.26, 0.24, 0.8), Color(AQUA, 0.6), 1, 12)
-	var db := _glass_box(Color(0.02, 0.09, 0.08, 0.45), Color(AQUA, 0.08), 1, 12)
+	var nb := _glass_box(Color(0.02, 0.063, 0.078, 0.7), Color(AQUA, 0.25), 1, 12)
+	var hb := _glass_box(Color(0.17, 0.125, 0.05, 0.8), Color(AQUA, 0.6), 1, 12)
+	var db := _glass_box(Color(0.02, 0.063, 0.078, 0.45), Color(AQUA, 0.08), 1, 12)
 	for box in [nb, hb, db]:
 		box.content_margin_left = 18
 	ob.add_theme_stylebox_override("normal", nb)
@@ -1877,15 +1877,15 @@ func _make_dropdown(opts: Array, idx: int, callback: Callable) -> OptionButton:
 	# 펼쳐지는 목록 꾸미기
 	var pop := ob.get_popup()
 	var pp := StyleBoxFlat.new()
-	pp.bg_color = Color(0.02, 0.13, 0.12, 0.97)
+	pp.bg_color = Color(0.02, 0.063, 0.078, 0.97)
 	pp.border_color = Color(AQUA, 0.35)
 	pp.set_border_width_all(1)
-	pp.set_corner_radius_all(12)
+	pp.set_corner_radius_all(3)
 	pp.set_content_margin_all(8)
 	pop.add_theme_stylebox_override("panel", pp)
 	var ph := StyleBoxFlat.new()
 	ph.bg_color = Color(AQUA, 0.22)
-	ph.set_corner_radius_all(8)
+	ph.set_corner_radius_all(2)
 	pop.add_theme_stylebox_override("hover", ph)
 	pop.add_theme_font_override("font", UIFont)
 	pop.add_theme_font_size_override("font_size", 20)
@@ -1985,8 +1985,12 @@ func _refresh_settings_controls() -> void:
 	_update_resolution_state()
 
 
+var _ver_label: Label      ## 버전 글씨 (첫 화면에서만 — 다른 화면에선 아래 버튼과 겹침)
+
+
 func _build_footer(parent: Control) -> void:
 	var ver := Label.new()
+	_ver_label = ver
 	ver.text = VERSION_TEXT
 	ver.add_theme_font_size_override("font_size", 20)
 	ver.add_theme_color_override("font_color", Color(PEARL, 0.55))
@@ -2040,8 +2044,8 @@ func _pill_label(text: String, font_size: int) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.02, 0.16, 0.15, 0.45)
-	s.set_corner_radius_all(40)
+	s.bg_color = Color(0.02, 0.063, 0.078, 0.45)
+	s.set_corner_radius_all(3)
 	s.border_color = GLASS_BORDER
 	s.set_border_width_all(1)
 	s.content_margin_left = 26
@@ -2061,7 +2065,7 @@ func _pill_label(text: String, font_size: int) -> PanelContainer:
 func _glass_box(bg: Color, border: Color, border_w: int, radius: int = 16) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
-	s.set_corner_radius_all(radius)
+	s.set_corner_radius_all(mini(radius, 3))       # 게임 안 판과 같은 각진 모서리
 	s.border_color = border
 	s.set_border_width_all(border_w)
 	s.content_margin_left = 34
@@ -2071,7 +2075,7 @@ func _glass_box(bg: Color, border: Color, border_w: int, radius: int = 16) -> St
 	s.anti_aliasing = true
 	s.corner_detail = 10
 	# 유리판이 배경에서 살짝 떠 보이게 부드러운 그림자
-	s.shadow_color = Color(0.0, 0.05, 0.05, 0.32)
+	s.shadow_color = Color(0.02, 0.063, 0.078, 0.32)
 	s.shadow_size = 10
 	s.shadow_offset = Vector2(0, 4)
 	return s
@@ -2093,7 +2097,7 @@ func _focus_ring(radius: int) -> StyleBoxFlat:
 	s.set_border_width_all(2)
 	s.border_width_left = 7
 	s.border_color = AQUA
-	s.set_corner_radius_all(radius)
+	s.set_corner_radius_all(mini(radius, 3))
 	s.anti_aliasing = true
 	return s
 
@@ -2335,6 +2339,8 @@ func _show_page(id: String) -> void:
 		old.hide()
 		old.position.x = 0.0
 	_current = id
+	if _ver_label:
+		_ver_label.visible = id == "main"
 	page.modulate.a = 0.0
 	page.position.x = -60.0
 	page.show()

@@ -355,8 +355,14 @@ func _process(delta: float) -> void:
 	if _raft:
 		var t := Time.get_ticks_msec() / 1000.0
 		# 쾅 맞으면 출렁 (스프링)
-		_dip_v += (-_dip * 90.0 - _dip_v * 9.0) * delta
-		_dip += _dip_v * delta
+		# 잘게 나눠 계산: 화면이 버벅여 delta 가 커지면 값이 튀어 뗏목이 화면 밖으로 날아가던 버그
+		var left := minf(delta, 0.25)
+		while left > 0.0:
+			var h := minf(left, 0.016)
+			_dip_v += (-_dip * 90.0 - _dip_v * 9.0) * h
+			_dip += _dip_v * h
+			left -= h
+		_dip = clampf(_dip, -0.6, 0.6)
 		_tilt = _tilt.lerp(Vector2.ZERO, 1.0 - exp(-delta * 3.0))
 		_raft.rotation = Vector3(sin(t * 0.83) * 0.022 + _tilt.x, 0.0, sin(t * 0.61 + 1.0) * 0.028 + _tilt.y)
 		_raft.position.y = sin(t * 1.05) * 0.07 + _dip

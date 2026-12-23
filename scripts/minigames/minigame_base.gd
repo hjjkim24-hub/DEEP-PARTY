@@ -16,10 +16,10 @@ signal demo_done
 const PirateFonts := preload("res://scripts/ui/pirate_fonts.gd")
 const BackgroundScene := preload("res://scenes/underwater_background.tscn")
 const ARENA := Vector2(1920, 1080)
-const PEARL := Color("eafffa")
-const AQUA := Color("7ff0db")
-const DEEP := Color("05302c")
-const GOLD := Color("ffcf4a")
+const PEARL := Color(0.957, 0.925, 0.855)     ## 뼈색 · 놋쇠 · 먹색 = 보드 화면(HudStyle)과 같은 색
+const AQUA := Color(0.925, 0.79, 0.49)
+const DEEP := Color(0.02, 0.063, 0.078)
+const GOLD := Color(0.98, 0.83, 0.46)
 
 var title := "MINIGAME"
 var how_to := ""
@@ -42,6 +42,7 @@ var _hint_cb: Callable
 var _hud: HBoxContainer
 var _chips := {}                 ## slot → Label
 var _timer_label: Label
+var _timer_plate: Control
 var _overlay: Control
 
 
@@ -324,7 +325,13 @@ func _process(delta: float) -> void:
 				_net_send_state()
 	_spec_step()
 	if _timer_label:
-		_timer_label.text = str(ceili(time_left)) if show_timer and (playing or time_left > 0.0) else ""
+		var tt := str(ceili(time_left)) if show_timer and (playing or time_left > 0.0) else ""
+		if tt != _timer_label.text:
+			_timer_label.text = tt
+			_timer_plate.visible = tt != ""
+			var hot := time_left <= 5.0
+			_timer_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.42) if hot else HudStyle.BONE_HI)
+			_timer_plate.queue_redraw()
 	for p in players:
 		var l: Label = _chips.get(int(p["slot"]))
 		if l:
@@ -469,31 +476,49 @@ func _build_hud() -> void:
 	_hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.position.y = 24
 	for p in players:
+		# 보드 상태창과 같은 판: 먹색 바탕 · 놋쇠 선 · 왼쪽 말 색 띠. 내 것은 밝은 테두리
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_theme_stylebox_override("panel", _glass(Color(0.02, 0.15, 0.14, 0.75), Color(p["color"], 0.8) if is_local(p) else Color(AQUA, 0.2), 2 if is_local(p) else 1, 26))
+		var st := StyleBoxEmpty.new()
+		st.content_margin_left = 18
+		st.content_margin_right = 16
+		st.content_margin_top = 7
+		st.content_margin_bottom = 7
+		chip.add_theme_stylebox_override("panel", st)
+		chip.custom_minimum_size = Vector2(180, 52)
+		var pc: Color = p["color"]
+		var mine := is_local(p)
+		chip.draw.connect(func() -> void: HudStyle.draw_plate(chip, Rect2(Vector2.ZERO, chip.size), pc, false, mine))
 		var h := HBoxContainer.new()
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_theme_constant_override("separation", 10)
 		chip.add_child(h)
-		h.add_child(dot(p["color"], 22))
-		var n := Label.new()
-		n.text = p["name"]
-		n.add_theme_font_size_override("font_size", 19)
+		h.add_child(dot(pc, 20))
+		var n := HudStyle.label(String(p["name"]), 23, HudStyle.BONE_HI if mine else HudStyle.BONE)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(n)
-		var s := Label.new()
+		var s := HudStyle.label("", 26, HudStyle.GOLD_NUM)
 		s.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		s.add_theme_font_size_override("font_size", 22)
-		s.add_theme_color_override("font_color", GOLD)
 		s.custom_minimum_size = Vector2(44, 0)
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		h.add_child(s)
 		_chips[int(p["slot"])] = s
 		_hud.add_child(chip)
-	_timer_label = outlined("", 64)
+	# 남은 시간: 오른쪽 위 판 (5 초부터 붉게)
+	_timer_plate = Control.new()
+	_timer_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_plate.size = Vector2(108, 76)
+	_timer_plate.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_timer_plate.position = Vector2(-140, 22)
+	_timer_plate.draw.connect(func() -> void:
+		HudStyle.draw_plate(_timer_plate, Rect2(Vector2.ZERO, _timer_plate.size), HudStyle.CRIMSON if time_left <= 5.0 else HudStyle.BRASS, true, time_left <= 5.0))
+	add_child(_timer_plate)
+	_timer_label = HudStyle.label("", 48, HudStyle.BONE_HI, HudStyle.OLD)
 	_timer_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_timer_label.position = Vector2(-150, 14)
-	_timer_label.size = Vector2(120, 80)
-	add_child(_timer_label)
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_timer_plate.add_child(_timer_label)
+	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _glass(bg: Color, border: Color, bw: int, radius: int = 16) -> StyleBoxFlat:

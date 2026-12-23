@@ -502,7 +502,7 @@ func natural_height(x: float, z: float) -> float:
 	for ch in chasms:
 		var cc: Vector2 = ch["c"]
 		var rr: Vector2 = ch["r"]
-		var cd := Vector2((x - cc.x) / rr.x, (z - cc.y) / rr.y).length() + _noise2(x * 2.3, z * 2.3) * 0.07
+		var cd := Vector2((x - cc.x) / rr.x, (z - cc.y) / rr.y).length() + (_noise2(x * 0.8, z * 0.8) if surface else _noise2(x * 2.3, z * 2.3)) * 0.07
 		h -= float(ch["depth"]) * smoothstep(1.05, 0.8, cd)
 	# 화산
 	for v in volcanoes:
@@ -623,7 +623,8 @@ func _island_height(x: float, z: float) -> float:
 	if d > 0.4:
 		h = WATER_Y - 0.35 - (d - 0.4) * 0.55                            # 물속으로 완만히
 	for pl in plateaus:
-		var pd := _ell_pd(x, z, pl) + _noise2(x * 2.0, z * 2.0) * 0.06
+		# 계단식 단은 굴곡을 크게 (바닥 격자 0.5m 보다 잔 굴곡이면 절벽이 뾰족한 톱니로 깨짐)
+		var pd := _ell_pd(x, z, pl) + (_noise2(x * 0.55, z * 0.55) * 0.05 if pl.has("edge") else _noise2(x * 2.0, z * 2.0) * 0.06)
 		if pl.has("rot"):
 			pd += (_noise2(x * 0.17 + 3.0, z * 0.17) - 0.5) * 0.07      # 절벽 줄이 자로 잰 듯하지 않게 크게 굽이침
 		if pl.has("edge"):
@@ -644,7 +645,7 @@ func chasm_cut(x: float, z: float) -> float:
 	for ch in chasms:
 		var cc: Vector2 = ch["c"]
 		var rr: Vector2 = ch["r"]
-		var cd := Vector2((x - cc.x) / rr.x, (z - cc.y) / rr.y).length() + _noise2(x * 2.3, z * 2.3) * 0.07
+		var cd := Vector2((x - cc.x) / rr.x, (z - cc.y) / rr.y).length() + (_noise2(x * 0.8, z * 0.8) if surface else _noise2(x * 2.3, z * 2.3)) * 0.07
 		cut += float(ch["depth"]) * smoothstep(1.05, 0.8, cd)
 	return cut
 
@@ -1021,6 +1022,9 @@ func _mip_tex(t: Texture2D) -> ImageTexture:
 func _set_sand(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("sand_albedo", _mip_tex(SandAlbedo))
 	m.set_shader_parameter("sand_normal", _mip_tex(SandNormal))
+	if m.shader == IslandShader:
+		m.set_shader_parameter("rock_albedo", _mip_tex(preload("res://textures/seabed/rock_albedo.png")))
+		m.set_shader_parameter("rock_normal", _mip_tex(preload("res://textures/seabed/rock_normal.png")))
 
 
 ## 바닥에 칠할 길 자국(R)과 칸 둘레 그늘(G) 그림. 1m 에 6 픽셀
@@ -1074,7 +1078,11 @@ func _path_mask() -> ImageTexture:
 					if v > data[k]:
 						data[k] = v
 	var img := Image.create_from_data(w, hgt, false, Image.FORMAT_RG8, data)
+	_path_img = img
 	return ImageTexture.create_from_image(img)
+
+
+var _path_img: Image = null       ## 길 · 칸 자리 그림 (풀을 심을 때 길을 피하려고 보관)
 
 
 func _board_rim() -> void:
@@ -3249,8 +3257,13 @@ func _rock_mesh() -> Mesh:
 func _rock(p: Vector3, r: float) -> void:
 	# 비탈에서는 낮은 쪽에 맞춰 묻음 (한쪽이 허공에 뜨지 않게)
 	var lo := p.y
+	var hi := p.y
 	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		lo = minf(lo, ground_height(p.x + d.x * r * 0.7, p.z + d.y * r * 0.7))
+		var gh := ground_height(p.x + d.x * r * 0.7, p.z + d.y * r * 0.7)
+		lo = minf(lo, gh)
+		hi = maxf(hi, gh)
+	if surface and hi - lo > maxf(r * 1.1, 0.8):
+		return      # 절벽 한가운데엔 안 놓음 (벽에 매달려 떠 보임)
 	p.y = minf(p.y, lo + r * 0.12)
 	var mi := _mi(_rock_mesh(), _rock_mat(_rng.randi() % 3), p)
 	mi.scale = Vector3(r * _rng.randf_range(0.9, 1.3), r * _rng.randf_range(0.6, 0.85), r * _rng.randf_range(0.9, 1.2))
@@ -3302,7 +3315,10 @@ func _rock_mat(k: int) -> ShaderMaterial:
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = RockShader
-		m.set_shader_parameter("rock_color", [Color(0.52, 0.52, 0.48), Color(0.47, 0.5, 0.47), Color(0.56, 0.52, 0.47)][k % 3])
+		var rc: Color = [Color(0.52, 0.52, 0.48), Color(0.47, 0.5, 0.47), Color(0.56, 0.52, 0.47)][k % 3]
+		if surface:
+			rc = Color(rc.r * 1.5, rc.g * 1.4, rc.b * 1.25)      # 햇빛에 바랜 밝은 바위 (물속 색 그대로면 시커멓게 보임)
+		m.set_shader_parameter("rock_color", rc)
 		m.set_shader_parameter("rock_tex", _mip_tex(RockAlbedo))
 		m.set_shader_parameter("moss", float(cfg.get("rock_moss", 1.0)))
 		m.set_shader_parameter("rock_nrm", _mip_tex(RockNormal))
@@ -4590,14 +4606,26 @@ func _pier_walk(p0: Vector3, p1: Vector3, y0: float, y1: float, bas: Basis, glen
 				prev = nx
 
 
+## 횃불 불꽃: 늘 카메라를 보는 일렁이는 불 (p = 불 밑동)
+var _flame_mat: ShaderMaterial
+
+
+func _flame(p: Vector3, h: float, parent: Node = null) -> void:
+	if _flame_mat == null:
+		_flame_mat = ShaderMaterial.new()
+		_flame_mat.shader = preload("res://shaders/flame.gdshader")
+	var q := QuadMesh.new()
+	q.size = Vector2(h * 0.62, h)
+	q.center_offset = Vector3(0, h * 0.5, 0)
+	var mi := _mi(q, _flame_mat, p, Basis(), parent)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 1.0
+
+
 ## 단과 단을 잇는 큰 계단: 양옆 나무 난간 (기둥 + 밧줄) + 아래위 횃불 한 쌍
 func _grand_stairs(p0: Vector3, p1: Vector3, y0: float, y1: float, bas: Basis, glen: float) -> void:
 	var post := _wood(Color(0.36, 0.25, 0.15), Vector3(0, 1, 0), 0.3)
 	var rope := _mat(Color(0.78, 0.68, 0.48), 0.9)
-	var flame := StandardMaterial3D.new()
-	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flame.albedo_color = Color(1.0, 0.62, 0.22, 0.9)
-	flame.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var a := Vector3(p0.x, y0 + TILE_H, p0.z)
 	var c := Vector3(p1.x, y1 + TILE_H, p1.z)
 	var posts := 4
@@ -4619,7 +4647,7 @@ func _grand_stairs(p0: Vector3, p1: Vector3, y0: float, y1: float, bas: Basis, g
 			var gy := ground_height(q.x, q.z)
 			_rod(Vector3(q.x, gy - 0.2, q.z), Vector3(q.x, gy + 1.7, q.z), 0.06, post, null, 6, 0.07)
 			_mi(_cyl(0.18, 0.1, 0.22, 8), _mat(Color(0.2, 0.16, 0.12), 0.7), Vector3(q.x, gy + 1.78, q.z))
-			_mi(_cyl(0.0, 0.14, 0.42, 8), flame, Vector3(q.x, gy + 2.08, q.z))
+			_flame(Vector3(q.x, gy + 1.84, q.z), 0.75)
 			_block(Vector2(q.x, q.z), 0.4)
 		if sd > 0.0:
 			var lt := OmniLight3D.new()
@@ -5410,7 +5438,8 @@ func _chance_card(i: int, parent: Node3D = null) -> void:
 	m.emission_enabled = true
 	m.emission_texture = CHANCE_CARD_TEX
 	m.emission = Color.WHITE
-	m.emission_energy_multiplier = 0.3   # 남색 바탕이 회색으로 뜨지 않게 (금박만 은은히)
+	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY   # 더하기(기본)면 하얀 빛이 카드 전체를 덮어 흰 종이처럼 보임
+	m.emission_energy_multiplier = 0.45
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC   # 멀리서 금박 무늬가 자글자글 깨지지 않게
 	m.roughness = 0.35
 	for back in [false, true]:
@@ -5449,6 +5478,13 @@ func _process(delta: float) -> void:
 		var n: Node3D = s["node"]
 		n.rotation.y += delta * 1.3
 		n.position.y = float(s["base_y"]) + sin(_time * 2.0 + float(s["phase"])) * 0.15
+	for sg: Array in _sky_gull_list:
+		var a := _time * float(sg[3]) + float(sg[4])
+		var gn: Node3D = sg[0]
+		var gs := gn.scale
+		gn.position = Vector3(cos(a) * float(sg[1]), float(sg[2]) + sin(_time * 0.5 + float(sg[4])) * 0.9, sin(a) * float(sg[1]) * 0.8)
+		gn.rotation = Vector3(0, -a + (PI if float(sg[3]) > 0.0 else 0.0), 0.3 * signf(float(sg[3])))      # 도는 쪽으로 몸을 기울임
+		gn.scale = gs
 	for k in flag_nodes.size():
 		var f: Node3D = flag_nodes[k]
 		f.rotation.x = sin(_time * 1.7 + k) * 0.12
@@ -6025,7 +6061,9 @@ func _environment_surface() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.6
+	env.ambient_light_color = Color(0.72, 0.68, 0.6)      # 하늘빛만 쓰면 그늘이 새파래져서 모래 · 풀에 반사된 따뜻한 빛을 섞음
+	env.ambient_light_sky_contribution = 0.5
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.85
@@ -6164,6 +6202,94 @@ func _palms() -> void:
 						occluders.append([PalmKit.bush(self, Vector3(bx, ground_height(bx, bz), bz), rr), Vector3(bx, ground_height(bx, bz), bz)])
 				break
 	_bushes(int(cfg.get("bushes", 0)), rr)
+	if surface and int(cfg.get("bushes", 0)) > 0:
+		_beach_grass()
+		_sky_gulls()
+
+
+## 풀밭에 진짜 풀잎을 심음. 12m 구역마다 한 덩어리로 묶어서 화면 밖 · 먼 구역은 안 그림. 그래픽 품질에 따라 촘촘함이 다름
+func _beach_grass() -> void:
+	var rr := RandomNumberGenerator.new()      # 게임 진행 난수와 따로
+	rr.seed = 77
+	var meshes := [_grass_tuft(rr, 0.3), _grass_tuft(rr, 0.22)]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/beach_grass.gdshader")
+	var gap: float = [0.95, 0.55, 0.37][Settings.gfx_quality]
+	const CELL := 12.0
+	var cells := {}
+	var x := -half_w
+	while x < half_w:
+		var z := -half_d
+		while z < half_d:
+			var px := x + rr.randf() * gap
+			var pz := z + rr.randf() * gap
+			var big := rr.randf()
+			z += gap
+			if grass_weight(px, pz) < 0.62 or _in_chasm(px, pz) or over_river(px, pz):
+				continue
+			if _path_img:
+				var ix := clampi(int((px + half_w) / (half_w * 2.0) * _path_img.get_width()), 0, _path_img.get_width() - 1)
+				var iz := clampi(int((pz + half_d) / (half_d * 2.0) * _path_img.get_height()), 0, _path_img.get_height() - 1)
+				var pc := _path_img.get_pixel(ix, iz)
+				if maxf(pc.r, pc.g) > 0.22:
+					continue
+			var h := ground_height(px, pz)
+			if absf(ground_height(px + 0.3, pz) - h) + absf(ground_height(px, pz + 0.3) - h) > 0.22:
+				continue      # 절벽 · 비탈
+			var key := Vector3i(floori(px / CELL), floori(pz / CELL), 0 if big < 0.6 else 1)
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(Transform3D(Basis(Vector3.UP, rr.randf() * TAU).scaled(Vector3.ONE * rr.randf_range(0.7, 1.25)), Vector3(px, h - 0.03, pz)))
+		x += gap
+	var total := 0
+	for key: Vector3i in cells:
+		var mid := Vector3((key.x + 0.5) * CELL, 0, (key.y + 0.5) * CELL)
+		var xf: Array = cells[key]
+		total += xf.size()
+		mid.y = (xf[0] as Transform3D).origin.y
+		for i in xf.size():
+			xf[i] = Transform3D((xf[i] as Transform3D).basis, (xf[i] as Transform3D).origin - mid)
+		var mmi := _multi(meshes[key.z], m, xf)
+		mmi.position = mid
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = [26.0, 38.0, 52.0][Settings.gfx_quality]
+	if OS.is_debug_build():
+		print("GRASS tufts=", total, " cells=", cells.size())
+
+
+## 풀 한 포기: 가는 잎 7장 (잎마다 삼각형 3개)
+func _grass_tuft(rr: RandomNumberGenerator, h: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in 7:
+		var yaw := rr.randf() * TAU
+		var fwd := Vector3(sin(yaw), 0, cos(yaw))
+		var side := Vector3(cos(yaw), 0, -sin(yaw)) * rr.randf_range(0.011, 0.018)
+		var base := Vector3(rr.randf_range(-0.16, 0.16), 0, rr.randf_range(-0.16, 0.16))
+		var hh := h * rr.randf_range(0.6, 1.25)
+		var lean := hh * rr.randf_range(0.2, 0.7)
+		var mid := base + Vector3(0, hh * 0.62, 0) + fwd * lean * 0.35
+		var tip := base + Vector3(0, hh, 0) + fwd * lean
+		for v in [[base - side, 0.0], [base + side, 0.0], [mid + side * 0.8, 0.6], [base - side, 0.0], [mid + side * 0.8, 0.6], [mid - side * 0.8, 0.6], [mid - side * 0.8, 0.6], [mid + side * 0.8, 0.6], [tip, 1.0]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0, v[1]))
+			st.add_vertex(v[0])
+	return st.commit()
+
+
+## 등대 둘레 하늘을 천천히 도는 갈매기 몇 마리
+var _sky_gull_list: Array = []
+
+
+func _sky_gulls() -> void:
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 5
+	for k in 6:
+		var g := Gull.make(0.0, rr.randf_range(6.5, 8.5), rr.randf() * TAU)
+		g.scale = Vector3.ONE * rr.randf_range(1.3, 1.7)
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(g)
+		_sky_gull_list.append([g, rr.randf_range(16.0, 38.0), rr.randf_range(15.0, 27.0), rr.randf_range(0.1, 0.17) * (1.0 if k % 3 else -1.0), rr.randf() * TAU])
 
 
 ## 풀밭 덤불: 섬 곳곳 평평한 풀밭에 덤불을 흩뿌림 (길 · 개울 · 절벽 · 모래사장은 피함)

@@ -6,6 +6,8 @@ render_mode cull_back, specular_schlick_ggx;
 
 uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sand_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D path_mask : filter_linear, repeat_disable;
 uniform vec4 board_rect = vec4(-25.0, -21.0, 50.0, 42.0);
 uniform float water_y = -0.45;
@@ -82,14 +84,20 @@ void fragment() {
 	float bl = mix(fbm(r1 * vec2(1.1, 2.4)), fbm(r2 * vec2(1.1, 2.4)), bx);
 	float fine = mix(noise(r1 * 9.0), noise(r2 * 9.0), bx);
 	vec3 rock = mix(vec3(0.36, 0.32, 0.28), vec3(0.6, 0.54, 0.45), band * 0.6 + bl * 0.4) * mix(0.85, 1.08, fine);
-	rock *= 1.0 - seam * 0.45;
+	rock *= 1.0 - seam * 0.3 * smoothstep(0.35, 0.65, bl);      // 켜 틈은 군데군데만 (자로 그은 줄처럼 안 보이게)
+	// 진짜 바위 결: 두 크기로 겹쳐 반복 무늬를 숨김
+	vec3 t1 = mix(texture(rock_albedo, r1 * 0.17).rgb, texture(rock_albedo, r2 * 0.17).rgb, bx);
+	vec3 t2 = mix(texture(rock_albedo, r1.yx * 0.43 + 0.31).rgb, texture(rock_albedo, r2.yx * 0.43 + 0.31).rgb, bx);
+	vec3 tr = mix(t1, t2, 0.4);
+	float tl = dot(tr, vec3(0.333));
+	rock = mix(rock, vec3(tl) * vec3(1.12, 1.0, 0.86) * 1.5, 0.35) * mix(0.55, 1.55, smoothstep(0.08, 0.5, tl));
 	// 세로 금 (바위가 쪼개진 틈)
 	float vc = mix(noise(vec2(wp.x * 1.3, floor(ly) * 7.0)), noise(vec2(wp.z * 1.3, floor(ly) * 7.0)), bx);
 	rock *= 1.0 - smoothstep(0.9, 0.97, vc) * 0.4;
 	// 이끼 · 물 자국: 켜 윗면과 아래쪽에 초록 얼룩
 	float moss = smoothstep(0.55, 0.8, mix(fbm(r1 * 0.8 + 7.0), fbm(r2 * 0.8 + 7.0), bx));
 	rock = mix(rock, vec3(0.26, 0.34, 0.17), moss * 0.55);
-	c = mix(c, rock, steep * (1.0 - path * 0.8));
+	c = mix(c, rock, steep * (1.0 - path * 0.8 * smoothstep(0.35, 0.6, wn.y)));
 	// 젖음 · 물에 잠긴 곳
 	float above = wp.y - water_y;
 	float wet = 1.0 - smoothstep(0.02, 0.32 + 0.08 * noise(wp.xz * 0.9), above);
@@ -97,6 +105,14 @@ void fragment() {
 	float under = smoothstep(0.0, -0.6, above);
 	c = mix(c, c * vec3(0.55, 0.78, 0.7), under);
 	ALBEDO = c;
+	if (steep > 0.01) {
+		// 벽면 요철: 두 방향 바위 결을 벽이 보는 쪽에 맞춰 섞어 진짜 울퉁불퉁하게
+		vec3 n1w = texture(rock_normal, r1 * 0.17).rgb * 2.0 - 1.0;
+		vec3 n2w = texture(rock_normal, r2 * 0.17).rgb * 2.0 - 1.0;
+		vec3 bump = mix(vec3(n1w.x, n1w.y, 0.0), vec3(0.0, n2w.y, n2w.x), bx);
+		vec3 wn2 = normalize(wn + bump * 1.1 * steep);
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn2, 0.0)).xyz);
+	}
 	NORMAL_MAP = texture(sand_normal, uv).rgb;
 	NORMAL_MAP_DEPTH = mix(mix(0.9, 0.3, wet), 0.5, g) * (1.0 - steep);   // 벽면엔 바닥 무늬 결을 안 씀 (늘어져 보임)
 	ROUGHNESS = mix(mix(mix(0.95, 0.25, wet), 0.9, g), 0.85, steep);

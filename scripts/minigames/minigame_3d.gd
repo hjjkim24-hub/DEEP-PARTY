@@ -224,9 +224,6 @@ func _process(delta: float) -> void:
 		var r: float = g["r"]
 		n.position = c + Vector3(cos(a) * r, float(g["h"]) + sin(a * 2.0) * 0.6, sin(a) * r * 0.7)
 		n.rotation = Vector3(0, -a + (PI if float(g["sp"]) > 0 else 0.0), sin(a) * 0.3)
-		var flap := sin(tt * 7.0 + float(g["ph"]) * 3.0) * 0.55 + 0.1
-		(g["wl"] as Node3D).rotation.z = flap
-		(g["wr"] as Node3D).rotation.z = -flap
 	if _shake > 0.0:
 		_shake_t += delta
 		_shake = maxf(0.0, _shake - delta * 2.4)
@@ -1489,33 +1486,14 @@ func sea_debris(count: int, r0: float, r1: float, y: float, seed_: int, center :
 func gulls(count: int, center: Vector3, radius: float, h: float, seed_: int) -> void:
 	var rr := RandomNumberGenerator.new()
 	rr.seed = seed_
-	var white := std_mat(Color(0.95, 0.95, 0.93), 0.7)
-	var grey := std_mat(Color(0.55, 0.57, 0.6), 0.7)
-	var beak := std_mat(Color(0.95, 0.7, 0.2), 0.5)
 	for k in count:
 		var n := Node3D.new()
 		world3.add_child(n)
-		var body := SphereMesh.new()
-		body.radius = 0.12
-		body.height = 0.24
-		add_mesh(body, white, Vector3.ZERO, Basis(), n).scale = Vector3(1.0, 0.9, 2.6)
-		var bk := CylinderMesh.new()
-		bk.top_radius = 0.0
-		bk.bottom_radius = 0.035
-		bk.height = 0.12
-		add_mesh(bk, beak, Vector3(0, 0.02, -0.36), Basis(Vector3(1, 0, 0), -PI / 2), n)
-		var wl := Node3D.new()
-		var wr := Node3D.new()
-		n.add_child(wl)
-		n.add_child(wr)
-		box(Vector3(0.7, 0.02, 0.2), white, Vector3(-0.36, 0, 0), Basis(), wl)
-		box(Vector3(0.28, 0.021, 0.14), grey, Vector3(-0.62, 0, 0.02), Basis(), wl)
-		box(Vector3(0.7, 0.02, 0.2), white, Vector3(0.36, 0, 0), Basis(), wr)
-		box(Vector3(0.28, 0.021, 0.14), grey, Vector3(0.62, 0, 0.02), Basis(), wr)
+		var g := Gull.make(0.25, rr.randf_range(6.5, 8.5), rr.randf() * TAU)
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(g)
 		n.scale = Vector3.ONE * rr.randf_range(0.9, 1.2)
-		for mi in n.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_gulls.append({"node": n, "wl": wl, "wr": wr, "c": center + Vector3(rr.randf_range(-4, 4), 0, rr.randf_range(-4, 4)),
+		_gulls.append({"node": n, "c": center + Vector3(rr.randf_range(-4, 4), 0, rr.randf_range(-4, 4)),
 			"r": radius * rr.randf_range(0.7, 1.2), "h": h + rr.randf_range(-1.5, 2.0), "sp": rr.randf_range(0.25, 0.4) * (1.0 if rr.randf() < 0.6 else -1.0), "ph": rr.randf() * TAU})
 
 
