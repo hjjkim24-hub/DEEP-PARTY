@@ -329,7 +329,7 @@ func _process(delta: float) -> void:
 		if tt != _timer_label.text:
 			_timer_label.text = tt
 			_timer_plate.visible = tt != ""
-			var hot := time_left <= 5.0
+			var hot := playing and time_left <= 5.0
 			_timer_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.42) if hot else HudStyle.BONE_HI)
 			_timer_plate.queue_redraw()
 	for p in players:
@@ -511,7 +511,8 @@ func _build_hud() -> void:
 	_timer_plate.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_timer_plate.position = Vector2(-140, 22)
 	_timer_plate.draw.connect(func() -> void:
-		HudStyle.draw_plate(_timer_plate, Rect2(Vector2.ZERO, _timer_plate.size), HudStyle.CRIMSON if time_left <= 5.0 else HudStyle.BRASS, true, time_left <= 5.0))
+		HudStyle.draw_plate(_timer_plate, Rect2(Vector2.ZERO, _timer_plate.size), HudStyle.CRIMSON if playing and time_left <= 5.0 else HudStyle.BRASS, true, playing and time_left <= 5.0))
+	_timer_plate.visible = false
 	add_child(_timer_plate)
 	_timer_label = HudStyle.label("", 48, HudStyle.BONE_HI, HudStyle.OLD)
 	_timer_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED

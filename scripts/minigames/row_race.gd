@@ -8,7 +8,7 @@ const LANE_X := 3.4           ## 두 물길의 가운데 x
 const LANE_HALF := 2.1        ## 물길 반폭 (부표 줄까지)
 const STROKE_CD := 0.34       ## 한 번 저은 뒤 다음까지
 const SYNC_WIN := 0.16        ## 이 안에 둘 다 저으면 박자 보너스
-const FREEBOARD := 0.3        ## 배를 물 위로 띄우는 높이 (선체가 물에 잠겨 안 보이지 않게)
+const FREEBOARD := 0.44        ## 배를 물 위로 띄우는 높이 (선체가 물에 잠겨 안 보이지 않게)
 
 var _teams: Array = []        ## [{slots: [s, s?], boat, oars: [L, R], x, z, yaw, v, w, done, time, last: [tL, tR], pawns}]
 var _seat := {}               ## slot → [팀 번호, 노 (0 왼쪽 · 1 오른쪽 · -1 양쪽)]
@@ -64,11 +64,13 @@ func _build_stage() -> void:
 			pole.bottom_radius = 0.09
 			pole.height = 4.0
 			add_mesh(pole, wood_mat(Color(0.4, 0.27, 0.15), Vector3(0, 1, 0), 0.1), Vector3(sx, 1.6, zz))
+		if zz >= 0.0:
+			_start_bunting()
+			continue
 		var banner := QuadMesh.new()
 		banner.size = Vector2((LANE_X + LANE_HALF + 0.6) * 2.0, 0.7)
 		var bm := StandardMaterial3D.new()
-		bm.albedo_texture = _checker() if zz < 0.0 else null
-		bm.albedo_color = Color.WHITE if zz < 0.0 else Color(0.95, 0.85, 0.4)
+		bm.albedo_texture = _checker()
 		bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		add_mesh(banner, bm, Vector3(0, 3.3, zz))
 	island(Vector3(-24, -0.4, -LENGTH - 26), 10.0, 6.0, 7)
@@ -77,6 +79,32 @@ func _build_stage() -> void:
 	gulls(6, Vector3(0, 0, -LENGTH * 0.5), 20.0, 8.0, 7)
 	sky_clouds(12, 110.0, 30.0, Vector3(0, 0, -30), Vector2(-PI * 0.95, -PI * 0.05))
 	sea_debris(8, 12.0, 30.0, 0.0, 4, Vector3(0, 0, -30))
+
+
+## 출발선: 두 장대 사이로 늘어진 줄 + 세모 깃발들. 출발하면 위로 걷혀서 뒤따르는 카메라를 가리지 않음
+var _bunting: Node3D
+
+
+func _start_bunting() -> void:
+	_bunting = Node3D.new()
+	world3.add_child(_bunting)
+	var half := LANE_X + LANE_HALF + 0.6
+	var cols := [Color(0.62, 0.16, 0.14), Color(0.86, 0.8, 0.66), Color(0.14, 0.34, 0.42), Color(0.78, 0.6, 0.28)]
+	var n := 22
+	var prev := Vector3(-half, 3.45, 0)
+	for k in n:
+		var f := float(k + 1) / n
+		var q := Vector3(lerpf(-half, half, f), 3.45 - sin(f * PI) * 0.4, 0)
+		var seg := CylinderMesh.new()
+		seg.top_radius = 0.015
+		seg.bottom_radius = 0.015
+		seg.height = prev.distance_to(q)
+		var y := (q - prev).normalized()
+		add_mesh(seg, std_mat(Color(0.7, 0.6, 0.42), 0.9), (prev + q) * 0.5, Basis(y.cross(Vector3.BACK), y, Vector3.BACK), _bunting)
+		var fl := PrismMesh.new()
+		fl.size = Vector3(0.3, 0.42, 0.012)
+		add_mesh(fl, std_mat(cols[k % 4], 0.85), (prev + q) * 0.5 - Vector3(0, 0.22, 0), Basis(Vector3.BACK, PI), _bunting)
+		prev = q
 
 
 func _checker() -> ImageTexture:
@@ -125,20 +153,20 @@ func _make_boat(team: Dictionary, members: Array) -> void:
 	var root := Node3D.new()
 	world3.add_child(root)
 	root.position = Vector3(float(team["x"]), FREEBOARD, float(team["z"]))
-	var hull := Node3D.new()
-	hull.rotation.y = PI / 2
-	root.add_child(hull)
 	var col: Color = Color(members[0]["color"])
-	add_mesh(hull_mesh(3.6, 1.35, 0.55), wood_mat(Color(0.42, 0.27, 0.15), Vector3(1, 0, 0), 0.15), Vector3(0, 0.22, 0), Basis(), hull)
-	# 팀 색 띠 + 좌석 널
-	box(Vector3(3.3, 0.06, 1.28), std_mat(col.darkened(0.1), 0.5), Vector3(-0.05, 0.25, 0), Basis(), hull)
-	for k in 2:
-		box(Vector3(0.22, 0.06, 1.1), wood_mat(Color(0.5, 0.34, 0.2), Vector3(0, 0, 1), 0.0), Vector3(-0.6 + k * 0.9, 0.36, 0), Basis(), hull)
+	# 속이 파인 나룻배 + 팀 색 뱃전 + 앉는 널 셋 + 바닥 널
+	add_mesh(RowboatMesh.shell(), wood_mat(Color(0.46, 0.3, 0.17), Vector3(0, 0, 1), 0.1), Vector3.ZERO, Basis(), root)
+	add_mesh(RowboatMesh.rail(), std_mat(col.darkened(0.15), 0.55), Vector3.ZERO, Basis(), root)
+	var plank := wood_mat(Color(0.56, 0.39, 0.23), Vector3(1, 0, 0), 0.0)
+	for z: float in [-0.75, 0.15, 1.05]:
+		box(Vector3(RowboatMesh._w((z - RowboatMesh.BOW) / 3.7) * 2.0 - 0.14, 0.05, 0.26), plank, Vector3(0, 0.3, z), Basis(), root)
+	for k in 3:
+		box(Vector3(0.24, 0.03, 2.5), wood_mat(Color(0.4, 0.27, 0.16), Vector3(0, 0, 1), 0.1), Vector3(-0.27 + k * 0.27, 0.05, 0.15), Basis(), root)
 	# 노 두 자루 (노걸이에서 돎)
 	var oars := []
 	for sd: float in [-1.0, 1.0]:
 		var pivot := Node3D.new()
-		pivot.position = Vector3(sd * 0.66, 0.45, 0.1)
+		pivot.position = Vector3(sd * 0.7, 0.5, 0.1)
 		root.add_child(pivot)
 		var shaft := CylinderMesh.new()
 		shaft.top_radius = 0.03
@@ -153,7 +181,7 @@ func _make_boat(team: Dictionary, members: Array) -> void:
 	for mi in members.size():
 		var pawn := make_pawn(members[mi])
 		pawn.reparent(root, false)
-		pawn.position = Vector3(0, 0.38, 0.45 - mi * 0.9 if members.size() > 1 else 0.0)
+		pawn.position = Vector3(0, 0.1, 0.6 - mi * 0.9 if members.size() > 1 else 0.15)
 		pawn.scale = Vector3.ONE * PAWN_SCALE * 0.8
 		team["pawns"].append(pawn)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
@@ -162,6 +190,10 @@ func _make_boat(team: Dictionary, members: Array) -> void:
 
 func _start_game() -> void:
 	_elapsed = 0.0
+	if _bunting:
+		var t := create_tween()
+		t.tween_property(_bunting, "position:y", 5.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		t.tween_callback(func() -> void: _bunting.visible = false)
 
 
 func _is_done() -> bool:

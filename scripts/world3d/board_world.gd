@@ -6056,6 +6056,7 @@ func _environment_surface() -> void:
 	sm.sky_curve = 0.15
 	sm.ground_bottom_color = Color(0.02, 0.1, 0.16)
 	sm.ground_horizon_color = Color(0.55, 0.68, 0.76)
+	sm.ground_curve = 0.35      # 수평선 바로 아래가 검은 띠로 보이지 않게 천천히 어두워짐
 	sm.sun_angle_max = 20.0
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
