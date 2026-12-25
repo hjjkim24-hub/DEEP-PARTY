@@ -4235,6 +4235,8 @@ func _play_minigame(id: String) -> Array:
 	Audio.play_music(0.0, "mg_intro")
 	await _fade_black(black, 0.0, 0.45)
 	await intro.run()
+	if _online:
+		Net.hold = true       # 게임 화면을 만드는 동안 온 신호는 모아 뒀다가 만들어지면 전해 줌
 	black.mouse_filter = Control.MOUSE_FILTER_STOP
 	Audio.stop_music(0.5)
 	await _fade_black(black, 1.0, 0.45)
@@ -4251,6 +4253,8 @@ func _play_minigame(id: String) -> Array:
 		mg.duration *= 0.4   # 자동 점검은 짧게
 	layer.add_child(mg)
 	layer.move_child(black, -1)
+	if _online:
+		Net.hold = false
 	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Audio.play_music(0.0, id)
 	await _fade_black(black, 0.0, 0.4)

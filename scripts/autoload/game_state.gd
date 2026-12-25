@@ -271,6 +271,8 @@ func goto_scene(path: String, board_map: String = "") -> void:
 		while not Prep.is_ready(board_map):
 			_loading.progress = minf(_loading.progress + 0.006, 0.85)
 			await tree.process_frame
+	if OS.is_debug_build() and OS.get_environment("LOADLAG") != "":      # 시험용: 느린 PC 흉내
+		await tree.create_timer(float(OS.get_environment("LOADLAG"))).timeout
 	tree.root.disable_3d = false
 	_loading.progress = 0.92
 	if OS.is_debug_build():

@@ -131,7 +131,9 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.4;
 	// 모래알 반짝
 	vec2 cell = floor(p * 14.0);
-	float glint = step(0.993, hash(cell)) * (0.5 + 0.5 * sin(TIME * 3.0 + hash(cell + 3.1) * 40.0));
+	vec2 gp = fract(p * 14.0) - 0.5 + (vec2(hash(cell + 1.7), hash(cell + 5.3)) - 0.5) * 0.5;
+	// 둥글고 작은 점으로 (예전엔 칸 전체가 칠해져서 바닥에 흰 네모 종이가 흩어진 것처럼 보였음)
+	float glint = step(0.993, hash(cell)) * smoothstep(0.17, 0.0, length(gp)) * (0.5 + 0.5 * sin(TIME * 3.0 + hash(cell + 3.1) * 40.0)) * 2.2;
 	float t = TIME * 0.5;
 	float cs = caustic(p * 0.35, t) + 0.6 * caustic(p * 0.6 + 3.1, t * 1.3);
 	EMISSION = vec3(0.8, 0.95, 0.9) * glint * 0.35 + vec3(0.35, 0.62, 0.52) * cs * caustic_strength * clamp(wnorm.y, 0.0, 1.0) * (1.0 - smoothstep(-1.0, -4.0, wpos.y));

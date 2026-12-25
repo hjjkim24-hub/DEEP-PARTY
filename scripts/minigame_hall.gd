@@ -303,6 +303,8 @@ func _play(id: String, seed_: int = 0) -> void:
 	await intro.run()
 	if token != _run_token:
 		return
+	if _net != "":
+		Net.hold = true       # 게임 화면을 만드는 동안 온 신호는 모아 뒀다가 만들어지면 전해 줌
 	Audio.stop_music(0.4)
 	await _fade_to(1.0, 0.4)
 	intro.queue_free()
@@ -316,6 +318,8 @@ func _run_game(id: String, token: int) -> void:
 	mg.net_setup(_net, GameState.my_slot)
 	_layer.add_child(mg)
 	_current = mg
+	if _net != "":
+		Net.hold = false
 	Audio.play_music(0.0, id)
 	await _fade_to(0.0, 0.4)
 	var order: Array = await mg.run()

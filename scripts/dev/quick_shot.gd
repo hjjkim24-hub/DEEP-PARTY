@@ -290,13 +290,17 @@ func _run() -> void:
 			await _wait_idle(m, "join")
 			m._join_edit.text = FileAccess.get_file_as_string(room_file).strip_edges()
 			m._on_join_pressed()
-		while get_tree().current_scene == null or get_tree().current_scene.name != "BoardGame":
+		while get_tree().current_scene == null or not ("hold_loop" in get_tree().current_scene):
 			await get_tree().process_frame
 		var b: Node = get_tree().current_scene
 		print("BOARD %s my_slot=%d seed=%d online=%s" % [tag, GameState.my_slot, GameState.board_seed, b._online])
 		var t0 := Time.get_ticks_msec()
+		var last_h := ""
 		while is_instance_valid(b) and b.is_inside_tree() and Time.get_ticks_msec() - t0 < 900000:
-			await get_tree().create_timer(1.0).timeout
+			await get_tree().process_frame
+			if is_instance_valid(b) and String(b.shot_hint) != last_h:
+				last_h = String(b.shot_hint)
+				print("BOARD %s %.1fs hint=%s" % [tag, (Time.get_ticks_msec() - t0) / 1000.0, last_h])
 		print("BOARD %s back in %s, online=%s room=%s" % [tag, get_tree().current_scene.name if get_tree().current_scene else "?", Net.is_online(), Net.code])
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit(0)
@@ -715,6 +719,49 @@ func _run() -> void:
 	# crateart: 화물칸 나무상자 그림 (3D 로 만들어 투명 배경으로 찍음: 몸통 · 뚜껑) → textures/ui/crate_*.png
 	if "crateart" in _want:
 		await _crate_art()
+		get_tree().quit(0)
+		return
+	# loadshot: 불러오는 화면 · 비디오/게임 설정 탭 · 미니게임 목록
+	if "loadshot" in _want:
+		Settings.language = "ko"
+		Settings.apply_language()
+		var cl := CanvasLayer.new()
+		cl.layer = 100
+		get_tree().root.add_child(cl)
+		var ls: Control = load("res://scripts/ui/loading_screen.gd").new()
+		cl.add_child(ls)
+		ls.open(tr("PALM SHORE"))
+		ls.progress = 0.62
+		await get_tree().create_timer(2.0).timeout
+		await _shot("loading")
+		cl.queue_free()
+		var old2 := get_tree().current_scene
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		while get_tree().current_scene == null or get_tree().current_scene == old2 or get_tree().current_scene.name != "MainMenu":
+			await get_tree().process_frame
+		var mm: Node = get_tree().current_scene
+		await _wait_idle(mm, "main", 5.0)
+		mm._show_page("settings")
+		await _wait_idle(mm, "settings")
+		for t in [1, 2]:
+			mm._select_settings_tab(t)
+			await get_tree().create_timer(0.8).timeout
+			await _shot("settings_tab%d" % t)
+		GameState.players[0] = {"kind": "human", "color": 0}
+		for i in range(1, 4):
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": [0, 2, 5, 8][i]}
+		get_tree().change_scene_to_file("res://scenes/minigame_hall.tscn")
+		await get_tree().create_timer(3.0).timeout
+		var hh: Node = get_tree().current_scene
+		await _shot("hall_grid")
+		hh._show_page(2)
+		await get_tree().create_timer(0.6).timeout
+		await _shot("hall_grid3")
+		hh._ui.visible = false
+		hh._playing_id = "row_race"
+		hh._show_results([hh._players[1], hh._players[0], hh._players[3], hh._players[2]], hh._run_token)
+		await get_tree().create_timer(1.5).timeout
+		await _shot("hall_result")
 		get_tree().quit(0)
 		return
 	# texcost: 보드가 쓰는 그림 메모리 순위 · 뷰포트 목록

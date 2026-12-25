@@ -14,9 +14,13 @@ void vertex() {
 }
 
 void fragment() {
-	float side = pow(clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 1.6);
-	float fade = pow(clamp(1.0 - along, 0.0, 1.0), 1.7)      // (0 아래로 내려가면 검은 얼룩이 생김)
-			 * smoothstep(0.0, 0.04, along);
+	// 거듭제곱(pow) 대신 곱셈만: pow 는 0 이나 음수에서 그래픽카드에 따라 값이 깨져 검은 고리가 생김
+	float d = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+	float r = clamp(1.0 - along, 0.0, 1.0);
+	float a = clamp(strength * d * d * r * r * smoothstep(0.0, 0.04, along), 0.0, 1.0);
+	if (a < 0.0015) {
+		discard;
+	}
 	ALBEDO = col;
-	ALPHA = strength * side * fade;
+	ALPHA = a;
 }

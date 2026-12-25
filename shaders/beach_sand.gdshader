@@ -66,9 +66,9 @@ void fragment() {
 	vec3 c = mix(dry_col, wet_col, wet) * mix(0.82, 1.12, lum);
 	c *= mix(1.0, mix(0.93, 1.04, rip), (1.0 - wet) * 0.7);
 	// 조개 부스러기 · 작은 돌 점
-	float speck = step(0.985, hash(floor(wp.xz * 34.0)));
+	float speck = step(0.985, hash(floor(wp.xz * 34.0))) * smoothstep(0.5, 0.32, length(fract(wp.xz * 34.0) - 0.5));      // 둥근 알갱이
 	c = mix(c, vec3(0.97, 0.94, 0.9), speck * 0.6 * (1.0 - wet));
-	float dark_speck = step(0.992, hash(floor(wp.xz * 41.0) + 3.0));
+	float dark_speck = step(0.992, hash(floor(wp.xz * 41.0) + 3.0)) * smoothstep(0.5, 0.32, length(fract(wp.xz * 41.0) - 0.5));
 	c = mix(c, vec3(0.3, 0.28, 0.26), dark_speck * 0.5);
 	// 파도 끝 거품 (가장자리 레이스 무늬)
 	float edge = smoothstep(0.55, 0.0, abs(wp.z - swash)) ;

@@ -73,14 +73,41 @@ func net_setup(mode: String, me: int) -> void:
 
 
 func _on_net_msg(from: int, d: Dictionary) -> void:
-	if not is_inside_tree() or String(d.get("k", "")) != "ready":
+	if not is_inside_tree() or String(d.get("k", "")) != "ready" or String(d.get("g", game_id)) != game_id:
 		return
 	if net == "host":
 		for p in players:
 			if int(GameState.players[int(p["slot"])].get("peer", -999)) == from:
 				_set_ready(int(p["slot"]))
+		_net_tell_ready()
 	elif net == "client":
-		_set_ready(int(d.get("s", -1)))
+		for sl in d.get("all", []):
+			if int(sl) == net_me:
+				_told = true
+			_set_ready(int(sl))
+
+
+var _told := false         ## 손님: 내 준비가 방장에게 닿았는지
+var _net_t := 0.0
+
+
+## 준비된 사람 전부를 알려 줌
+func _net_tell_ready() -> void:
+	Net.broadcast({"k": "ready", "g": game_id, "all": _ready_state.keys().filter(func(sl) -> bool: return bool(_ready_state[sl]))})
+
+
+## 1초마다 다시 알림: PC 속도가 달라 늦게 들어온 친구가 신호를 놓치면 이 화면에서 영원히 기다리던 문제
+func _net_repeat(delta: float) -> void:
+	if net == "":
+		return
+	_net_t += delta
+	if _net_t < 1.0:
+		return
+	_net_t = 0.0
+	if net == "host":
+		_net_tell_ready()
+	elif bool(_ready_state.get(net_me, false)) and not _told:
+		Net.to_host({"k": "ready", "g": game_id})
 
 
 func _ready() -> void:
@@ -714,9 +741,9 @@ func _set_ready(slot: int) -> void:
 		return
 	_ready_state[slot] = true
 	if net == "host":
-		Net.broadcast({"k": "ready", "s": slot})
-	elif net == "client" and slot == net_me:
-		Net.to_host({"k": "ready"})
+		_net_tell_ready()
+	elif net == "client" and slot == net_me and not _told:
+		Net.to_host({"k": "ready", "g": game_id})
 	var c: Dictionary = _cards[slot]
 	var st: Label = c["status"]
 	st.visible_characters = -1
@@ -769,6 +796,7 @@ func _cpu_ready_later(slot: int, delay: float) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_net_repeat(delta)
 	if _rec_dot:
 		_rec_dot.modulate.a = 0.35 + 0.65 * (0.5 + 0.5 * sin(_t * 5.0))
 	# CPU 카드: 준비 전엔 '...' 이 움직임

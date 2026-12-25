@@ -49,7 +49,7 @@ void fragment() {
 	// 모래: 바람 물결무늬 · 조개 부스러기
 	float rip = sin(wp.x * 4.6 + wp.z * 1.7 + fbm(wp.xz * 0.6) * 6.0) * 0.5 + 0.5;
 	vec3 sand = dry_sand * mix(0.84, 1.1, lum) * mix(0.95, 1.03, rip);
-	float speck = step(0.986, hash(floor(wp.xz * 30.0)));
+	float speck = step(0.986, hash(floor(wp.xz * 30.0))) * smoothstep(0.5, 0.32, length(fract(wp.xz * 30.0) - 0.5));      // 둥근 알갱이
 	sand = mix(sand, vec3(0.97, 0.95, 0.9), speck * 0.5);
 	// 풀: 큰 얼룩(짙고 옅은 풀) + 잔 얼룩 + 마른 풀 + 풀 사이로 비치는 흙
 	float n1 = fbm(wp.xz * 0.18);
