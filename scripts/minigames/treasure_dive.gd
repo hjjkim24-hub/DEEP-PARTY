@@ -48,8 +48,8 @@ func _build_stage() -> void:
 	pm.size = Vector2(90, 90)
 	var sm := ShaderMaterial.new()
 	sm.shader = SandShader
-	sm.set_shader_parameter("sand_albedo", kit._mip_tex(SandAlbedo))
-	sm.set_shader_parameter("sand_normal", kit._mip_tex(SandNormal))
+	sm.set_shader_parameter("sand_albedo", SandAlbedo)
+	sm.set_shader_parameter("sand_normal", SandNormal)
 	add_mesh(pm, sm, Vector3.ZERO)
 	# 둘레: 보드와 같은 바위 · 산호 · 말미잘 · 다시마
 	var rr := RandomNumberGenerator.new()

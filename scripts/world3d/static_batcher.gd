@@ -50,12 +50,13 @@ static func batch(root: Node3D, owners: Array, cell: float = 18.0) -> Dictionary
 	var made := 0
 	# 메시 자료는 여기(주 스레드)서 꺼내 두고, 무거운 합치기 계산은 여러 스레드로 나눠서 (로딩 단축)
 	var jobs: Array = []
+	var arr_cache := {}
 	for key in groups:
 		var items: Array = groups[key]
 		if items.size() < MIN_GROUP:
 			continue
 		for it in items:
-			it.append((it[0] as MeshInstance3D).mesh.surface_get_arrays(int(it[1])))
+			it.append(_arrays_of((it[0] as MeshInstance3D).mesh, int(it[1]), arr_cache))
 		jobs.append([key, items, []])
 	var task := WorkerThreadPool.add_group_task(func(i: int) -> void:
 		(jobs[i][2] as Array).append(_merge(jobs[i][1])), jobs.size(), -1, true, "batch merge")
@@ -106,7 +107,112 @@ static func batch(root: Node3D, owners: Array, cell: float = 18.0) -> Dictionary
 			var m0: Material = (groups[key] as Array)[0][2]
 			var nm := m0.get_class() + ":" + ((m0 as ShaderMaterial).shader.resource_path if m0 is ShaderMaterial else "")
 			sk[nm] = int(sk.get(nm, 0)) + 1
-	return {"candidates": cand, "batches": made, "removed": gone}
+	return {"candidates": cand, "batches": made, "removed": gone, "meshes": arr_cache.size()}
+
+
+## 메시 자료 꺼내기. 그래픽카드에 올라간 걸 되읽는 일은 매번 그리기를 멈추고 기다려야 해서 아주 느림
+## (장식 수천 개를 하나씩 되읽으면 맵 여는 데 몇 초씩 더 걸림)
+##   · 같은 메시는 한 번만 읽음
+##   · 상자 · 공 · 원기둥은 표준 크기 하나만 읽어 두고, 크기만 다르게 계산 → [표준 자료, 종류, 크기 값]
+static func _arrays_of(mesh: Mesh, si: int, cache: Dictionary) -> Array:
+	var cls := mesh.get_class()
+	var key := ""
+	var kind := ""
+	var par := []
+	var make := Callable()
+	if cls == "BoxMesh":
+		var b := mesh as BoxMesh
+		if not b.add_uv2 and not b.flip_faces:
+			key = "box%d,%d,%d" % [b.subdivide_width, b.subdivide_height, b.subdivide_depth]
+			kind = "box"
+			par = [b.size]
+			make = func() -> Mesh:
+				var u := BoxMesh.new()
+				u.size = Vector3.ONE
+				u.subdivide_width = b.subdivide_width
+				u.subdivide_height = b.subdivide_height
+				u.subdivide_depth = b.subdivide_depth
+				return u
+	elif cls == "SphereMesh":
+		var b := mesh as SphereMesh
+		if not b.add_uv2 and not b.flip_faces and not b.is_hemisphere:
+			key = "sph%d,%d" % [b.radial_segments, b.rings]
+			kind = "sph"
+			par = [b.radius, b.height]
+			make = func() -> Mesh:
+				var u := SphereMesh.new()
+				u.radius = 1.0
+				u.height = 2.0
+				u.radial_segments = b.radial_segments
+				u.rings = b.rings
+				return u
+	elif cls == "CylinderMesh":
+		var b := mesh as CylinderMesh
+		if not b.add_uv2 and not b.flip_faces and b.height > 0.0:
+			var ct := b.cap_top and b.top_radius > 0.0
+			var cb := b.cap_bottom and b.bottom_radius > 0.0
+			key = "cyl%d,%d,%s,%s" % [b.radial_segments, b.rings, ct, cb]
+			kind = "cyl"
+			par = [b.top_radius, b.bottom_radius, b.height, b.rings + 2, b.radial_segments + 1]
+			make = func() -> Mesh:
+				var u := CylinderMesh.new()
+				u.top_radius = 1.0
+				u.bottom_radius = 1.0
+				u.height = 1.0
+				u.radial_segments = b.radial_segments
+				u.rings = b.rings
+				u.cap_top = ct
+				u.cap_bottom = cb
+				return u
+	if key == "":
+		key = "%d:%d" % [mesh.get_instance_id(), si]
+		if mesh is PrimitiveMesh:      # 다른 기본 도형은 설정 값이 같으면 같은 모양
+			key = cls
+			for p in mesh.get_property_list():
+				if int(p["usage"]) & PROPERTY_USAGE_STORAGE and not _SKIP.has(p["name"]) and p["name"] != "material":
+					key += "|" + str(mesh.get(p["name"]))
+	if not cache.has(key):
+		cache[key] = (make.call() as Mesh if make.is_valid() else mesh).surface_get_arrays(0 if make.is_valid() else si)
+	return [cache[key], kind, par]
+
+
+## 표준 크기 자료 → 원래 크기 자료 (작업 스레드에서)
+static func _resize(src: Array) -> Array:
+	var a: Array = src[0]
+	var kind: String = src[1]
+	if kind == "":
+		return a
+	var par: Array = src[2]
+	var out := a.duplicate()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	if kind == "box":
+		out[Mesh.ARRAY_VERTEX] = Transform3D(Basis.from_scale(par[0]), Vector3.ZERO) * v
+	elif kind == "sph":
+		var sc := Vector3(par[0], float(par[1]) * 0.5, par[0])
+		out[Mesh.ARRAY_VERTEX] = Transform3D(Basis.from_scale(sc), Vector3.ZERO) * v
+		if absf(sc.x - sc.y) > 0.0001:
+			var n: PackedVector3Array = (a[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate()
+			var inv := Vector3.ONE / sc
+			for k in n.size():
+				n[k] = (n[k] * inv).normalized()
+			out[Mesh.ARRAY_NORMAL] = n
+	elif kind == "cyl":
+		var rt: float = par[0]
+		var rb: float = par[1]
+		var h: float = par[2]
+		var side: int = int(par[3]) * int(par[4])      # 앞쪽 점들이 옆면, 그 뒤가 뚜껑
+		var nv := v.duplicate()
+		var n: PackedVector3Array = (a[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate()
+		var ny := (rb - rt) / h
+		for k in nv.size():
+			var p := nv[k]
+			var r := lerpf(rb, rt, p.y + 0.5)
+			nv[k] = Vector3(p.x * r, p.y * h, p.z * r)
+			if k < side and ny != 0.0:
+				n[k] = Vector3(p.x, ny, p.z).normalized()
+		out[Mesh.ARRAY_VERTEX] = nv
+		out[Mesh.ARRAY_NORMAL] = n
+	return out
 
 
 ## root 아래로 내려가며 후보 모으기. 중간 부모는 스크립트 없는 맨 Node3D 이고 아무도 붙잡고 있지 않을 때만 안으로 들어감
@@ -283,7 +389,7 @@ static func _merge(items: Array) -> Variant:
 	var C3 := PackedFloat32Array()
 	for it in items:
 		var mi: MeshInstance3D = it[0]
-		var a: Array = it[4]
+		var a: Array = _resize(it[4])
 		parts.append([it[3], a, it[2]])
 		any_col = any_col or a[Mesh.ARRAY_COLOR] != null or std
 		any_tan = any_tan or a[Mesh.ARRAY_TANGENT] != null

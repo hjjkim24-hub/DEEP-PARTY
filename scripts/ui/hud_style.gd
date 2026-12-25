@@ -167,13 +167,38 @@ static func key_button(key: String, text: String, main := false) -> Button:
 	var fit := func() -> void:
 		var m := h.get_combined_minimum_size()
 		b.custom_minimum_size = Vector2(m.x + 30.0, 46.0 if main else 42.0)
-		h.position = Vector2(13, (b.custom_minimum_size.y - m.y) * 0.5)
+		h.position = (Vector2(maxf(b.size.x, b.custom_minimum_size.x), maxf(b.size.y, b.custom_minimum_size.y)) - m) * 0.5      # 버튼이 늘어나도 늘 한가운데
 		h.size = m
 	h.minimum_size_changed.connect(fit)
+	b.resized.connect(fit)
 	b.ready.connect(fit)
 	# 못 누를 때는 글씨까지 흐리게
 	b.draw.connect(func() -> void: h.modulate.a = 0.4 if b.disabled else 1.0)
 	return b
+
+
+## 부드러운 빛 번짐 (원을 여러 겹 겹치면 나이테처럼 띠가 보여서, 매끈하게 옅어지는 그림 하나로)
+static var _glow_tex: GradientTexture2D
+
+static func glow(ci: CanvasItem, center: Vector2, radius: float, col: Color) -> void:
+	if _glow_tex == null:
+		var g := Gradient.new()
+		var off := PackedFloat32Array()
+		var cols := PackedColorArray()
+		for i in 9:
+			var t := i / 8.0
+			off.append(t)
+			cols.append(Color(1, 1, 1, pow(0.5 + 0.5 * cos(t * PI), 1.4)))
+		g.offsets = off
+		g.colors = cols
+		_glow_tex = GradientTexture2D.new()
+		_glow_tex.gradient = g
+		_glow_tex.width = 256
+		_glow_tex.height = 256
+		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_glow_tex.fill_from = Vector2(0.5, 0.5)
+		_glow_tex.fill_to = Vector2(1.0, 0.5)
+	ci.draw_texture_rect(_glow_tex, Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, col)
 
 
 static func key_text(b: Button, text: String) -> void:

@@ -231,44 +231,66 @@ func quit_game() -> void:
 
 
 var _loading_layer: CanvasLayer
+var _loading: Control
+var _goto_no := 0
+const BOARD_NAMES := {"palm_shore": "PALM SHORE", "sunken_island": "SUNKEN ISLAND"}
 
 
-## 다른 화면으로: 검은 화면 위에 "불러오는 중..." 을 띄우고, 다음 화면은 뒤에서 미리 불러온 뒤 바꿈
-func goto_scene(path: String) -> void:
+## 다른 화면으로: 나침반이 도는 "불러오는 중..." 화면을 띄우고, 다음 화면은 뒤에서 미리 불러온 뒤 바꿈.
+## board_map 을 주면 그 맵의 무거운 계산도 뒤에서 여러 코어로 미리 해 둠 (예전엔 까만 화면으로 몇 초씩 멈춰 있었음)
+func goto_scene(path: String, board_map: String = "") -> void:
 	var tree := get_tree()
 	tree.paused = false
+	_goto_no += 1
+	var my_no := _goto_no
+	var t0 := Time.get_ticks_msec()
+	Net.hold = true
 	if _loading_layer == null:
 		_loading_layer = CanvasLayer.new()
 		_loading_layer.layer = 120
-		var bg := ColorRect.new()
-		bg.color = Color.BLACK
-		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.mouse_filter = Control.MOUSE_FILTER_STOP
-		_loading_layer.add_child(bg)
-		var l := Label.new()
-		l.name = "Text"
-		l.add_theme_font_size_override("font_size", 30)
-		l.add_theme_color_override("font_color", Color("eafffa"))
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-		l.add_theme_constant_override("outline_size", 8)
-		l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 48)
-		l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		l.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_loading_layer.add_child(l)
+		_loading = load("res://scripts/ui/loading_screen.gd").new()
+		_loading_layer.add_child(_loading)
 		add_child(_loading_layer)
-	(_loading_layer.get_node("Text") as Label).text = tr("Loading...")
+	_loading.open(tr(BOARD_NAMES.get(board_map, "")) if BOARD_NAMES.has(board_map) else "")
 	_loading_layer.visible = true
 	await tree.process_frame
+	# 가려진 옛 화면은 그리지 않음 (불러오는 데 힘을 다 쓰게)
+	if tree.current_scene is CanvasItem:
+		(tree.current_scene as CanvasItem).visible = false
+	tree.root.disable_3d = true
 	await tree.process_frame
 	if ResourceLoader.load_threaded_request(path, "", true) == OK:   # 하위 리소스도 여러 스레드로
-		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var pr := []
+		while ResourceLoader.load_threaded_get_status(path, pr) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_loading.progress = float(pr[0]) * (0.45 if board_map != "" else 0.9)
 			await tree.process_frame
 	var ps := ResourceLoader.load_threaded_get(path) as PackedScene
+	if board_map != "":
+		var Prep := load("res://scripts/world3d/board_prep.gd")
+		Prep.begin(board_map)
+		while not Prep.is_ready(board_map):
+			_loading.progress = minf(_loading.progress + 0.006, 0.85)
+			await tree.process_frame
+	tree.root.disable_3d = false
+	_loading.progress = 0.92
+	if OS.is_debug_build():
+		print("OPEN %s prepared %dms" % [path.get_file(), Time.get_ticks_msec() - t0])
+	for i in 3:
+		await tree.process_frame
 	if ps:
 		tree.change_scene_to_packed(ps)
 	else:
 		tree.change_scene_to_file(path)
-	# 새 화면이 자리 잡을 때까지 몇 프레임 더 가렸다가 치움 (새 화면은 자기 페이드로 밝아짐)
+	# 새 화면이 자리 잡을 때까지 가렸다가 치움 (새 화면은 자기 페이드로 밝아짐).
+	# 보드는 그래픽 준비(prewarm)가 끝날 때까지 기다림
 	for i in 4:
 		await tree.process_frame
-	_loading_layer.visible = false
+	if my_no == _goto_no:
+		Net.hold = false
+	if OS.is_debug_build():
+		print("OPEN %s scene up %dms" % [path.get_file(), Time.get_ticks_msec() - t0])
+	while my_no == _goto_no and tree.current_scene and tree.current_scene.get("warming") == true:
+		_loading.progress = 1.0
+		await tree.process_frame
+	if my_no == _goto_no:       # 그 사이 또 다른 화면으로 옮기는 중이면 그쪽이 치움
+		_loading_layer.visible = false

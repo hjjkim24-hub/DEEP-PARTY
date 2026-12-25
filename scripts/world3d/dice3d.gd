@@ -34,11 +34,11 @@ func _ready() -> void:
 	_body.mesh = MeshKit.rounded_box(Vector3.ONE * SIZE, SIZE * 0.17, true, 6)
 	# 오래된 상아 주사위: 결·긁힘·드릴로 판 눈(노멀맵), 잉크 부분은 번들, 표면은 반들반들 (클리어코트)
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = _mip(ATLAS)
+	m.albedo_texture = ATLAS
 	m.normal_enabled = true
-	m.normal_texture = _mip(NORMAL)
+	m.normal_texture = NORMAL
 	m.normal_scale = 1.4
-	m.roughness_texture = _mip(ROUGH)
+	m.roughness_texture = ROUGH
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	m.roughness = 1.0
 	m.metallic_specular = 0.6
@@ -56,16 +56,6 @@ func _ready() -> void:
 	visible = false
 
 
-static func _mip(t: Texture2D) -> Texture2D:
-	var img := t.get_image()
-	if img == null:
-		return t
-	if img.is_compressed():
-		img.decompress()
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-
 ## 주사위 겉모습 바꾸기 (해변 레이스 특수 주사위). skin = "" 이면 보통 상아 주사위
 ##   textures/dice/race/<skin>_atlas.png · _normal.png · _rough.png
 var _skin := ""
@@ -79,12 +69,12 @@ func set_skin(skin: String) -> void:
 	var m := _body.material_override as StandardMaterial3D
 	if not _skins.has(skin):
 		if skin == "":
-			_skins[skin] = [_mip(ATLAS), _mip(NORMAL), _mip(ROUGH)]
+			_skins[skin] = [ATLAS, NORMAL, ROUGH]
 		else:
 			var base := "res://textures/dice/race/%s_" % skin
 			if not ResourceLoader.exists(base + "atlas.png"):
 				return
-			_skins[skin] = [_mip(load(base + "atlas.png")), _mip(load(base + "normal.png")), _mip(load(base + "rough.png"))]
+			_skins[skin] = [load(base + "atlas.png"), load(base + "normal.png"), load(base + "rough.png")]
 	var t: Array = _skins[skin]
 	m.albedo_texture = t[0]
 	m.normal_texture = t[1]

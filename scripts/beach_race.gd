@@ -144,6 +144,8 @@ func _intro() -> void:
 		var el := 0.0
 		while el < dur - 0.3 and not skip["on"]:
 			await get_tree().process_frame
+			if not is_inside_tree():
+				return       # 컷씬 도중 나감
 			el += minf(get_process_delta_time(), 0.4)
 		var tout := create_tween()
 		tout.tween_property(_fade, "color:a", 1.0, 0.3)

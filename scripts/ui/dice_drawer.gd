@@ -197,8 +197,7 @@ func _draw_card(c: Button) -> void:
 	var bot := Color(0.02, 0.055, 0.065, 0.97)
 	c.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([top, top, bot, bot]))
 	var ctr := Vector2(c.size.x * 0.5, 80)
-	for i in 6:
-		c.draw_circle(ctr, 64.0 - i * 9.0, Color(0.35, 0.6, 0.62, 0.035 + i * 0.012))
+	HudStyle.glow(c, ctr, 82.0, Color(0.4, 0.68, 0.7, 0.36))
 	c.draw_line(Vector2(24, 138), Vector2(c.size.x - 24, 138), Color(HudStyle.BRASS, 0.35), 1.0)
 	var m := Vector2(c.size.x * 0.5, 138)
 	c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -3), m + Vector2(3, 0), m + Vector2(0, 3), m + Vector2(-3, 0)]), Color(HudStyle.BRASS, 0.8))

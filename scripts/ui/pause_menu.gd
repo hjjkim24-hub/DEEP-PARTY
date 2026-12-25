@@ -232,6 +232,8 @@ func _build_settings() -> PanelContainer:
 	_toggle_row(v, "GRAPHICS QUALITY", Settings.GFX_QUALITIES, "Gfx", func(i: int) -> void:
 		Settings.gfx_quality = i
 		Settings.apply_graphics())
+	_toggle_row(v, "AUTO RESOLUTION WHEN SLOW", ["ON", "OFF"], "Smooth", func(i: int) -> void:
+		Settings.auto_smooth = i == 0)
 	var lang_names := []
 	for lang in Settings.LANGUAGES:
 		lang_names.append(lang[1])
@@ -320,6 +322,7 @@ func _refresh_settings() -> void:
 		if Settings.LANGUAGES[i][0] == Settings.language:
 			li = i
 	_set_group("Lang", Settings.LANGUAGES.size(), li)
+	_set_group("Smooth", 2, 0 if Settings.auto_smooth else 1)
 	_set_group("Follow", 2, 0 if Settings.auto_follow else 1)
 
 

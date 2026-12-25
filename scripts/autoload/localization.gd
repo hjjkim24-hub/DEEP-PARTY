@@ -33,6 +33,7 @@ const KO := {
 	"LANGUAGE": "언어",
 	"GAME": "게임",
 	"FOLLOW OTHER PLAYERS' TURNS": "다른 사람 차례 따라가기",
+	"AUTO RESOLUTION WHEN SLOW": "느려지면 해상도 자동 조절",
 	"When off, the camera stays put during other players' turns.": "끄면 다른 사람 차례에도 카메라가 움직이지 않습니다.",
 	"CAMERA": "카메라",
 	"CREDITS": "크레딧",

@@ -21,7 +21,7 @@ const GFX_QUALITIES := ["Low", "Medium", "High"]
 const DEFAULTS := {
 	"master_volume": 0.8, "music_volume": 0.7, "sfx_volume": 0.8,
 	"window_mode": 0, "resolution": Vector2i(1920, 1080), "max_fps": 0, "vsync": true, "gfx_quality": 2,
-	"auto_follow": true,
+	"auto_follow": true, "auto_smooth": true,
 }
 
 var master_volume := 0.8
@@ -34,6 +34,7 @@ var vsync := true
 var gfx_quality := 2
 var language := "en"
 var auto_follow := true  ## 다른 사람 차례에 카메라가 그 말을 따라감 (끄면 카메라가 그대로 있음)
+var auto_smooth := true  ## 게임이 느려지면 3D 해상도를 살짝 낮췄다가 여유가 생기면 되돌림
 var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
 
@@ -44,6 +45,9 @@ func _ready() -> void:
 	apply_all()
 	# 새로 생기는 3D 환경 · 화면에도 품질을 바로 맞춤 (보드 · 미니게임 · 메뉴 배경이 저마다 환경을 만듦)
 	get_tree().node_added.connect(_on_node_added)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	# 점검용 촬영 · 화면 없는 실행에서는 해상도를 건드리지 않음
+	set_process(DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().is_empty())
 
 
 # ---------------------------------------------------------------- 저장 / 불러오기
@@ -63,6 +67,7 @@ func load_settings() -> void:
 	language = cfg.get_value("general", "language", language)
 	nickname = String(cfg.get_value("general", "nickname", nickname))
 	auto_follow = bool(cfg.get_value("general", "auto_follow", auto_follow))
+	auto_smooth = bool(cfg.get_value("video", "auto_smooth", auto_smooth))
 
 
 func save_settings() -> void:
@@ -75,6 +80,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "max_fps", max_fps)
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("video", "quality", gfx_quality)
+	cfg.set_value("video", "auto_smooth", auto_smooth)
 	cfg.set_value("general", "language", language)
 	cfg.set_value("general", "nickname", nickname)
 	cfg.set_value("general", "auto_follow", auto_follow)
@@ -91,6 +97,7 @@ func reset_defaults() -> void:
 	vsync = DEFAULTS["vsync"]
 	gfx_quality = DEFAULTS["gfx_quality"]
 	auto_follow = DEFAULTS["auto_follow"]
+	auto_smooth = DEFAULTS["auto_smooth"]
 	apply_all()
 	save_settings()
 
@@ -181,38 +188,116 @@ func _tune_node(n: Node) -> void:
 		return
 	if n is WorldEnvironment and (n as WorldEnvironment).environment:
 		_tune_env((n as WorldEnvironment).environment)
-	elif n is SubViewport and not (n as SubViewport).own_world_3d:
+	elif n is SubViewport and (not (n as SubViewport).own_world_3d or n.has_meta("gfx_stage")):      # 미니게임 무대도 (작은 초상화 화면은 빼고)
 		_tune_viewport(n as Viewport)
 
 
 func _tune_viewport(vp: Viewport) -> void:
+	var stage := vp.has_meta("gfx_stage")
+	var sc := 1.0
 	match gfx_quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-			vp.scaling_3d_scale = 0.77
+			sc = 0.77
 		1:
 			vp.msaa_3d = Viewport.MSAA_2X
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			vp.scaling_3d_scale = 1.0
 		_:
-			vp.msaa_3d = Viewport.MSAA_4X
-			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-			vp.scaling_3d_scale = 1.0
+			vp.msaa_3d = Viewport.MSAA_2X if stage else Viewport.MSAA_4X
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if stage else Viewport.SCREEN_SPACE_AA_DISABLED
+	if stage:
+		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+		if not _stages.has(vp):
+			_stages.append(vp)
+	_scale_viewport(vp, sc)
+
+
+func _scale_viewport(vp: Viewport, base: float) -> void:
+	var sc: float = base * float(AUTO_STEPS[_auto])
+	vp.set_meta("gfx_scale", base)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = sc
+
+
+# ── 느려지면 3D 해상도 자동 조절 ──
+## 그래픽카드가 벅차서 60 프레임을 못 지키면 3D 화면 해상도를 한 칸씩 낮추고(FSR 로 또렷하게 키움), 여유가 넉넉해지면 한 칸씩 되돌림.
+## 글씨 · 버튼 같은 2D 는 늘 원래 해상도
+const AUTO_STEPS := [1.0, 0.88, 0.77, 0.67]
+var _auto := 0
+var _stages: Array = []
+var _as_t := 0.0
+var _as_n := 0
+var _as_gpu := 0.0
+var _as_last := 0
+var _as_wait := 4.0        ## 화면이 바뀌거나 조절한 직후엔 잠깐 기다림
+var _as_easy := 0
+var _as_scene: Node = null
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var dt := (now - _as_last) / 1000000.0 if _as_last > 0 else 0.0
+	_as_last = now
+	if not auto_smooth:
+		if _auto > 0:
+			_set_auto(0)
+		return
+	if get_tree().current_scene != _as_scene:
+		_as_scene = get_tree().current_scene
+		_as_wait = 5.0
+	if _as_wait > 0.0 or dt > 0.25 or not DisplayServer.window_is_focused():      # 불러오는 중 · 다른 창을 보는 중엔 안 셈
+		_as_wait -= minf(dt, 0.25)
+		_as_t = 0.0
+		_as_n = 0
+		_as_gpu = 0.0
+		return
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	for vp in _stages.duplicate():
+		if is_instance_valid(vp):
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu((vp as Viewport).get_viewport_rid())
+		else:
+			_stages.erase(vp)
+	_as_t += dt
+	_as_n += 1
+	_as_gpu += gpu
+	if _as_t < 1.5:
+		return
+	var frame := _as_t / _as_n * 1000.0
+	gpu = _as_gpu / _as_n
+	_as_t = 0.0
+	_as_n = 0
+	_as_gpu = 0.0
+	var goal := 1000.0 / float(clampi(max_fps, 30, 60) if max_fps > 0 else 60)
+	if frame > goal * 1.18 and gpu > goal * 0.85 and _auto < AUTO_STEPS.size() - 1:
+		_set_auto(_auto + 1)
+	elif _auto > 0 and gpu * pow(float(AUTO_STEPS[_auto - 1]) / float(AUTO_STEPS[_auto]), 2.0) < goal * 0.7:
+		_as_easy += 1
+		if _as_easy >= 6:          # 9 초쯤 내내 넉넉할 때만 되돌림 (오르락내리락하지 않게)
+			_set_auto(_auto - 1)
+	else:
+		_as_easy = 0
+
+
+func _set_auto(step: int) -> void:
+	_auto = step
+	_as_easy = 0
+	_as_wait = 1.5
+	for vp in [get_viewport()] + _stages:
+		if is_instance_valid(vp):
+			_scale_viewport(vp, float(vp.get_meta("gfx_scale", 1.0)))
 
 
 ## 환경마다 원래 값을 기억해 두고, 품질에 따라 켜고 끔 (높음으로 돌아오면 원래대로)
 func _tune_env(env: Environment) -> void:
 	if not env.has_meta("gfx_base"):
 		env.set_meta("gfx_base", {"ssao": env.ssao_enabled, "vfog": env.volumetric_fog_enabled,
-			"amb": env.ambient_light_energy, "ssil": env.ssil_enabled})
+			"amb": env.ambient_light_energy, "ssil": env.ssil_enabled, "ssr": env.ssr_enabled})
 	var b: Dictionary = env.get_meta("gfx_base")
 	var low := gfx_quality == 0
 	env.ssao_enabled = bool(b["ssao"]) and not low
 	env.ssil_enabled = bool(b["ssil"]) and gfx_quality == 2
+	env.ssr_enabled = bool(b["ssr"]) and gfx_quality == 2
 	env.volumetric_fog_enabled = bool(b["vfog"]) and not low
 	# 빛 안개가 꺼지면 물속이 꽤 어두워져서 주변광으로 조금 메꿈
 	env.ambient_light_energy = float(b["amb"]) * (1.25 if low and bool(b["vfog"]) else 1.0)

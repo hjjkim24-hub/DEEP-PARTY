@@ -54,8 +54,8 @@ func _build_stage() -> void:
 	pm.subdivide_depth = 12
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/mg_sand.gdshader")
-	sm.set_shader_parameter("sand_albedo", kit._mip_tex(load("res://textures/seabed/sand_albedo.png")))
-	sm.set_shader_parameter("sand_normal", kit._mip_tex(load("res://textures/seabed/sand_normal.png")))
+	sm.set_shader_parameter("sand_albedo", load("res://textures/seabed/sand_albedo.png"))
+	sm.set_shader_parameter("sand_normal", load("res://textures/seabed/sand_normal.png"))
 	add_mesh(pm, sm, Vector3(0, 0.2, 6.0), Basis(Vector3.RIGHT, 0.035))
 	cam.fov = 48.0
 	cam.position = Vector3(0, 3.4, 8.4)

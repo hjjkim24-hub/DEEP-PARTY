@@ -71,7 +71,7 @@ func _build_stage() -> void:
 	xf = xf.looking_at(Vector3(0, 0, 0.6), Vector3.UP)
 	cam.transform = xf
 	cam_base = xf
-	_sand_tex = kit._mip_tex(load("res://textures/seabed/sand_albedo.png"))
+	_sand_tex = load("res://textures/seabed/sand_albedo.png")
 	# 모래밭 (놀이 구역 + 바다로 내려가는 경사 + 뒤 모래언덕)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(60, 44)
@@ -80,7 +80,7 @@ func _build_stage() -> void:
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/beach_sand.gdshader")
 	bm.set_shader_parameter("sand_albedo", _sand_tex)
-	bm.set_shader_parameter("sand_normal", kit._mip_tex(load("res://textures/seabed/sand_normal.png")))
+	bm.set_shader_parameter("sand_normal", load("res://textures/seabed/sand_normal.png"))
 	bm.set_shader_parameter("foam_tex", load("res://textures/ocean/foam.png"))
 	bm.set_shader_parameter("shore_z", SHORE_Z)
 	add_mesh(pm, bm, Vector3(0, 0, 2.0))

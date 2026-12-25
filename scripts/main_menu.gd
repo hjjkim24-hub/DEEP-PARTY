@@ -130,6 +130,7 @@ var _res_drop: OptionButton
 var _fps_drop: OptionButton
 var _vsync_switch: Button
 var _follow_switch: Button
+var _smooth_switch: Button
 var _gfx_seg: HBoxContainer
 var _grabber_tex: ImageTexture
 var _res_note: Label
@@ -293,6 +294,8 @@ func _make_left_page(parent: Control, node_name: String, separation: int) -> VBo
 	var page := Control.new()
 	parent.add_child(page)
 	_full_rect(page, node_name)
+	if node_name != "MainPage" and node_name != "ModePage":      # 판 없이 글씨가 바로 올라가는 화면
+		_left_scrim(page)
 	var margin := MarginContainer.new()
 	page.add_child(margin)
 	_full_rect(margin, "Margin")
@@ -308,6 +311,25 @@ func _make_left_page(parent: Control, node_name: String, separation: int) -> VBo
 	col.add_theme_constant_override("separation", separation)
 	margin.add_child(col)
 	return col
+
+
+## 왼쪽에 깔리는 옅은 어둠: 밝은 물속 배경 위에서도 글씨가 또렷하게 읽히도록 (오른쪽으로 갈수록 사라짐)
+func _left_scrim(page: Control) -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.02, 0.063, 0.078, 0.78), Color(0.02, 0.063, 0.078, 0.6), Color(0.02, 0.063, 0.078, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	var tr_ := TextureRect.new()
+	tr_.texture = gt
+	tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr_.stretch_mode = TextureRect.STRETCH_SCALE
+	tr_.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(tr_)
+	_full_rect(tr_, "Scrim")
+	tr_.anchor_right = 0.5
 
 
 func _build_main_page(parent: Control) -> Control:
@@ -412,8 +434,10 @@ func _build_lobby_page(parent: Control) -> Control:
 	bottom.add_child(sp)
 	_lobby_hint = Label.new()
 	_lobby_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_lobby_hint.add_theme_font_size_override("font_size", 18)
-	_lobby_hint.add_theme_color_override("font_color", TEXT_DIM)
+	_lobby_hint.add_theme_font_size_override("font_size", 20)
+	_lobby_hint.add_theme_color_override("font_color", PEARL)
+	_lobby_hint.add_theme_color_override("font_outline_color", Color(0.02, 0.063, 0.078, 0.85))
+	_lobby_hint.add_theme_constant_override("outline_size", 8)
 	bottom.add_child(_lobby_hint)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(12, 0)
@@ -497,7 +521,7 @@ func _start_minigame_hall() -> void:
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 1.0, 0.4)
 	await t.finished
-	get_tree().change_scene_to_file("res://scenes/minigame_hall.tscn")
+	GameState.goto_scene("res://scenes/minigame_hall.tscn")
 
 
 func _refresh_lobby() -> void:
@@ -802,6 +826,7 @@ func _build_board_page(parent: Control) -> Control:
 	var page := Control.new()
 	parent.add_child(page)
 	_full_rect(page, "BoardPage")
+	_left_scrim(page)
 	var margin := MarginContainer.new()
 	page.add_child(margin)
 	_full_rect(margin, "Margin")
@@ -1068,7 +1093,7 @@ func _on_board_play() -> void:
 		var t := create_tween()
 		t.tween_property(_fade, "color", Color(0, 0, 0, 1), 0.25)
 		await t.finished
-		get_tree().change_scene_to_file(scene_path)
+		GameState.goto_scene(scene_path, "tutorial" if data.get("tutorial", false) else String(data["id"]))
 	else:
 		_toast(tr("Let's go! The board itself is being built next."))
 
@@ -1685,6 +1710,14 @@ func _build_settings_page(parent: Control) -> Control:
 	gfx_note.add_theme_color_override("font_color", TEXT_DIM)
 	gfx_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	video.add_child(gfx_note)
+	_smooth_switch = ToggleSwitch.new()
+	_smooth_switch.custom_minimum_size = Vector2(84, 48)
+	_smooth_switch.button_pressed = Settings.auto_smooth
+	_smooth_switch.toggled.connect(func(on: bool) -> void:
+		Settings.auto_smooth = on
+		Settings.save_settings())
+	_smooth_switch.set_meta("sfx", "")
+	video.add_child(_inline_row("AUTO RESOLUTION WHEN SLOW", _smooth_switch))
 
 	# ---- 언어
 	var lang := _settings_tab_box(content)
@@ -1980,6 +2013,8 @@ func _refresh_settings_controls() -> void:
 	_fps_drop.select(maxi(Settings.FPS_LIMITS.find(Settings.max_fps), 0))
 	_vsync_switch.set_pressed_no_signal(Settings.vsync)
 	_set_segment(_gfx_seg, Settings.gfx_quality)
+	if _smooth_switch:
+		_smooth_switch.set_pressed_no_signal(Settings.auto_smooth)
 	if _follow_switch:
 		_follow_switch.set_pressed_no_signal(Settings.auto_follow)
 	_update_resolution_state()
@@ -2683,7 +2718,7 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 			Audio.stop_music(0.6)
 			var t := create_tween()
 			t.tween_property(_fade, "color:a", 1.0, 0.5)
-			t.tween_callback(func() -> void: get_tree().change_scene_to_file(String(d.get("scene", GAME_SCENE))))
+			t.tween_callback(func() -> void: GameState.goto_scene(String(d.get("scene", GAME_SCENE)), GameState.selected_board))
 
 
 ## 방장 → 모두: 지금 로비 상태

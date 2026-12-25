@@ -248,8 +248,12 @@ var _link_grid := {}          ## 길 빨리 찾기: 칸 좌표 → [a, b] 목록
 const GRID := 8.0
 
 
-func _ready() -> void:
-	_rng.seed = 7
+const BoardPrep := preload("res://scripts/world3d/board_prep.gd")
+var _prep = null
+
+
+## 맵 설정값 읽기 (땅 모양 · 크기 …)
+func load_cfg() -> void:
 	cfg = BoardMaps.get_map(map_id)
 	surface = bool(cfg.get("surface", false))
 	island = cfg.get("island", Vector2.ZERO)
@@ -272,6 +276,12 @@ func _ready() -> void:
 	zoom_max = cfg["zoom_max"]
 	overview = cfg["overview"]
 	overview_zoom = cfg["overview_zoom"]
+
+
+func _ready() -> void:
+	_rng.seed = 7
+	load_cfg()
+	_prep = BoardPrep.take(map_id)      # 땅 · 풀 · 석상 · 바깥 바닥 (불러오는 화면에서 미리 계산해 둔 것)
 	_build_spaces()
 	_build_grids()
 	if surface:
@@ -784,9 +794,9 @@ func _mat(c: Color, rough: float = 0.8, metal: float = 0.0) -> StandardMaterial3
 	m.metallic = metal
 	# 매끈하지 않은 재질(돌 · 회벽 · 나무)은 풍화된 표면 결을 입힘 (세 방향에서 — UV 없는 도형에도 고르게)
 	if rough >= 0.6 and metal < 0.5 and c.a >= 1.0:
-		m.albedo_texture = _mip_tex(StoneAlbedo)
+		m.albedo_texture = StoneAlbedo
 		m.normal_enabled = true
-		m.normal_texture = _mip_tex(StoneNormal)
+		m.normal_texture = StoneNormal
 		m.normal_scale = 0.9
 		m.uv1_triplanar = true
 		m.uv1_triplanar_sharpness = 4.0
@@ -808,8 +818,8 @@ func _smat(c: Color, kind: String, radial: float = 0.0, moss_amt: float = 0.6) -
 	m.set_shader_parameter("kind", int(SKIND[kind]))
 	m.set_shader_parameter("radial", radial)
 	m.set_shader_parameter("moss", moss_amt)
-	m.set_shader_parameter("det_tex", _mip_tex(StoneAlbedo))
-	m.set_shader_parameter("det_nrm", _mip_tex(StoneNormal))
+	m.set_shader_parameter("det_tex", StoneAlbedo)
+	m.set_shader_parameter("det_nrm", StoneNormal)
 	_mats[key] = m
 	return m
 
@@ -959,76 +969,28 @@ func _environment() -> void:
 
 # ── 바닥 ─────────────────────────────────────────────────────
 func _floor() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nx := int(half_w * 2.0 / STEP)
-	var nz := int(half_d * 2.0 / STEP)
-	var hs := PackedFloat32Array()
-	hs.resize((nx + 1) * (nz + 1))
-	for j in nz + 1:
-		for i in nx + 1:
-			var x := -half_w + i * STEP
-			var z := -half_d + j * STEP
-			hs[j * (nx + 1) + i] = ground_height(x, z)
-	for j in nz + 1:
-		for i in nx + 1:
-			var x := -half_w + i * STEP
-			var z := -half_d + j * STEP
-			var hl := hs[j * (nx + 1) + maxi(i - 1, 0)]
-			var hr := hs[j * (nx + 1) + mini(i + 1, nx)]
-			var hd := hs[maxi(j - 1, 0) * (nx + 1) + i]
-			var hu := hs[mini(j + 1, nz) * (nx + 1) + i]
-			st.set_normal(Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized())
-			if surface:
-				st.set_color(Color(grass_weight(x, z), 0, 0))
-			st.set_uv(Vector2(x, z) * 0.25)
-			st.add_vertex(Vector3(x, hs[j * (nx + 1) + i], z))
-	for j in nz:
-		for i in nx:
-			var a := j * (nx + 1) + i
-			var b := a + 1
-			var c := a + nx + 1
-			var d := c + 1
-			st.add_index(a)
-			st.add_index(b)
-			st.add_index(d)
-			st.add_index(a)
-			st.add_index(d)
-			st.add_index(c)
 	var m := ShaderMaterial.new()
 	m.shader = IslandShader if surface else FloorShader
-	m.set_shader_parameter("path_mask", _path_mask())
+	m.set_shader_parameter("path_mask", ImageTexture.create_from_image(_prep.path_img))
 	m.set_shader_parameter("board_rect", Vector4(-half_w, -half_d, half_w * 2.0, half_d * 2.0))
 	if tidy and not surface:
 		m.set_shader_parameter("road", 1.0)
 	_set_sand(m)
 	if surface:
 		m.set_shader_parameter("water_y", WATER_Y)
-	_mi(st.commit(), m, Vector3.ZERO)
-
-
-## 고해상도 모래 · 바위 텍스처 (밉맵을 직접 만들어서 멀리서도 지글거리지 않게)
-var _tex_cache := {}
-func _mip_tex(t: Texture2D) -> ImageTexture:
-	if not _tex_cache.has(t):
-		var img := t.get_image()
-		if img.is_compressed():
-			img.decompress()
-		img.generate_mipmaps()
-		_tex_cache[t] = ImageTexture.create_from_image(img)
-	return _tex_cache[t]
+	_mi(_mesh_of(_prep.ground), m, Vector3.ZERO)
 
 
 func _set_sand(m: ShaderMaterial) -> void:
-	m.set_shader_parameter("sand_albedo", _mip_tex(SandAlbedo))
-	m.set_shader_parameter("sand_normal", _mip_tex(SandNormal))
+	m.set_shader_parameter("sand_albedo", SandAlbedo)
+	m.set_shader_parameter("sand_normal", SandNormal)
 	if m.shader == IslandShader:
-		m.set_shader_parameter("rock_albedo", _mip_tex(preload("res://textures/seabed/rock_albedo.png")))
-		m.set_shader_parameter("rock_normal", _mip_tex(preload("res://textures/seabed/rock_normal.png")))
+		m.set_shader_parameter("rock_albedo", preload("res://textures/seabed/rock_albedo.png"))
+		m.set_shader_parameter("rock_normal", preload("res://textures/seabed/rock_normal.png"))
 
 
 ## 바닥에 칠할 길 자국(R)과 칸 둘레 그늘(G) 그림. 1m 에 6 픽셀
-func _path_mask() -> ImageTexture:
+func path_image() -> Image:
 	const PX := 6.0
 	var w := int(half_w * 2.0 * PX)
 	var hgt := int(half_d * 2.0 * PX)
@@ -1077,12 +1039,14 @@ func _path_mask() -> ImageTexture:
 					var k := (py * w + px) * 2
 					if v > data[k]:
 						data[k] = v
-	var img := Image.create_from_data(w, hgt, false, Image.FORMAT_RG8, data)
-	_path_img = img
-	return ImageTexture.create_from_image(img)
+	return Image.create_from_data(w, hgt, false, Image.FORMAT_RG8, data)
 
 
-var _path_img: Image = null       ## 길 · 칸 자리 그림 (풀을 심을 때 길을 피하려고 보관)
+## 계산해 둔 자료 → 메시. 자료도 붙여 둬서 나중에 합칠 때 그래픽카드에서 되읽지 않게 함
+func _mesh_of(arr: Array) -> ArrayMesh:
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return am
 
 
 func _board_rim() -> void:
@@ -1139,13 +1103,13 @@ func _tile_top_mat(kind: String, on_ship_: bool = false) -> ShaderMaterial:
 		tc = Color(gray, gray, gray).lerp(tc, sat)
 	m.set_shader_parameter("tile_color", tc)
 	m.set_shader_parameter("ink_color", INK_COLORS[kind])
-	m.set_shader_parameter("icon_tex", _mip_tex(ICONS[kind]))
-	m.set_shader_parameter("border_tex", _mip_tex(BORDER_TEX))
+	m.set_shader_parameter("icon_tex", ICONS[kind])
+	m.set_shader_parameter("border_tex", BORDER_TEX)
 	m.set_shader_parameter("icon_scale", 0.8 if kind == "start" else 0.72)
 	if kind in ["plain", "junction", "start"]:
 		m.set_shader_parameter("paint_amt", 0.0)    # 일반 · 갈림길: 칠 안 된 돌판 (색 칸이 도드라지게)
-	m.set_shader_parameter("det_tex", _mip_tex(StoneAlbedo))
-	m.set_shader_parameter("det_nrm", _mip_tex(StoneNormal))
+	m.set_shader_parameter("det_tex", StoneAlbedo)
+	m.set_shader_parameter("det_nrm", StoneNormal)
 	_mats[key] = m
 	return m
 
@@ -3319,9 +3283,9 @@ func _rock_mat(k: int) -> ShaderMaterial:
 		if surface:
 			rc = Color(rc.r * 1.5, rc.g * 1.4, rc.b * 1.25)      # 햇빛에 바랜 밝은 바위 (물속 색 그대로면 시커멓게 보임)
 		m.set_shader_parameter("rock_color", rc)
-		m.set_shader_parameter("rock_tex", _mip_tex(RockAlbedo))
+		m.set_shader_parameter("rock_tex", RockAlbedo)
 		m.set_shader_parameter("moss", float(cfg.get("rock_moss", 1.0)))
-		m.set_shader_parameter("rock_nrm", _mip_tex(RockNormal))
+		m.set_shader_parameter("rock_nrm", RockNormal)
 		_mats[key] = m
 	return _mats[key]
 
@@ -4396,8 +4360,8 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 		rk.rings = 4
 		_mi(rk, stone2, Vector3(cos(a2) * 1.85, 0.05, sin(a2) * 1.65), Basis(Vector3(rr.randf(), 1, rr.randf()).normalized(), rr.randf() * TAU), root)
 	# 몸통 + 머리: 한 덩어리로 깎은 석상
-	var sculpt := _sculpt_statue(STATUE_H, rr)
-	_mi(sculpt[0], stone, Vector3(0, 1.03, 0), b, root)
+	var sculpt: Array = _prep.statue[blue]
+	_mi(_mesh_of(sculpt[0]), stone, Vector3(0, 1.03, 0), b, root)
 	# 눈: 깊은 눈구멍 안쪽의 둥근 돌 (켜지면 빛남)
 	var eye_mat := StandardMaterial3D.new()
 	eye_mat.albedo_color = Color(0.1, 0.1, 0.11)
@@ -4427,10 +4391,9 @@ func _statue_model(at: Vector3, face: float, blue: bool) -> Dictionary:
 ## 몸통은 어깨가 넓은 둥근 기둥, 머리는 길쭉한 얼굴. 앞쪽에 눈썹 · 움푹한 눈 · 긴 콧날 · 콧방울 · 입술 · 턱,
 ## 옆엔 귀, 몸통엔 배 위에 모은 두 손과 팔 부조. 겉면은 비바람에 닳은 울퉁불퉁함.
 ## 돌려줌: [메시, [왼눈 · 오른눈 자리], 가슴 문양 자리]
-func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
+func _sculpt_statue(h: float, ph: float) -> Array:
 	var seg := 128
 	var rows := 150
-	var ph := rr.randf() * 10.0
 	# 네모난 단면은 각도로 나누면 점이 모서리에만 몰림 → 둘레 길이를 따라 고르게 나눈 각도 표를 먼저 만듦
 	var dense := 4000
 	var acc := [0.0]
@@ -4485,7 +4448,7 @@ func _sculpt_statue(h: float, rr: RandomNumberGenerator) -> Array:
 		var sp := _statue_point(lo * signf(ux), ye, h, ph)
 		eyes.append(sp + Vector3(0, 0, 0.02))
 	var chest := _statue_point(0.0, 0.34, h, ph) + Vector3(0, 0, 0.01)
-	return [st.commit(), eyes, chest]
+	return [st.commit_to_arrays(), eyes, chest]
 
 
 func _statue_rx(y: float) -> float:
@@ -5549,32 +5512,10 @@ func outer_height(x: float, z: float) -> float:
 
 
 func _outer_seabed() -> void:
-	var ext := OUTER_EXT
-	var st2 := 2.5
 	var inner_w := half_w + 1.4
 	var inner_d := half_d + 1.4
-	var nx := int((half_w + ext) * 2.0 / st2)
-	var nz := int((half_d + ext) * 2.0 / st2)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var hf := func(x: float, z: float) -> float:
 		return outer_height(x, z)
-	for j in nz:
-		for i in nx:
-			var x0 := -half_w - ext + i * st2
-			var z0 := -half_d - ext + j * st2
-			if x0 > -inner_w - st2 and x0 < inner_w and z0 > -inner_d - st2 and z0 < inner_d:
-				continue
-			var q := [Vector3(x0, 0, z0), Vector3(x0 + st2, 0, z0), Vector3(x0 + st2, 0, z0 + st2), Vector3(x0, 0, z0 + st2)]
-			for v in q.size():
-				var vv: Vector3 = q[v]
-				vv.y = hf.call(vv.x, vv.z)
-				q[v] = vv
-			var n1 := ((q[2] as Vector3) - (q[0] as Vector3)).cross((q[1] as Vector3) - (q[0] as Vector3)).normalized()
-			for v in [q[0], q[1], q[2], q[0], q[2], q[3]]:
-				st.set_normal(n1)
-				st.set_uv(Vector2((v as Vector3).x, (v as Vector3).z) * 0.25)
-				st.add_vertex(v)
 	var m := ShaderMaterial.new()
 	m.shader = FloorShader
 	m.set_shader_parameter("board_rect", Vector4(-half_w, -half_d, half_w * 2.0, half_d * 2.0))
@@ -5582,7 +5523,7 @@ func _outer_seabed() -> void:
 	blank.fill(Color(0, 0, 0))
 	m.set_shader_parameter("path_mask", ImageTexture.create_from_image(blank))
 	_set_sand(m)
-	_mi(st.commit(), m, Vector3.ZERO)
+	_mi(_mesh_of(_prep.outer), m, Vector3.ZERO)
 	# 멀리 보이는 큰 바위 언덕 · 다시마 숲 실루엣
 	for k in 46:
 		var a := _rng.randf() * TAU
@@ -6100,32 +6041,6 @@ func _environment_surface() -> void:
 
 ## 섬 둘레 바다: 섬 바깥 바닥(물속으로 깊어짐) + 넓은 바다 수면 + 먼 섬들
 func _outer_sea() -> void:
-	var ext := 70.0
-	var st2 := 2.5
-	var nx := int((half_w + ext) * 2.0 / st2)
-	var nz := int((half_d + ext) * 2.0 / st2)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hf := func(x: float, z: float) -> float:
-		var out := maxf(absf(x) - half_w, absf(z) - half_d)
-		return minf(_island_height(x, z), WATER_Y - 0.35 - 3.0 * smoothstep(0.0, 30.0, out) - out * 0.12)
-	for j in nz:
-		for i in nx:
-			var x0 := -half_w - ext + i * st2
-			var z0 := -half_d - ext + j * st2
-			if x0 > -half_w - st2 + 0.01 and x0 < half_w - 0.01 and z0 > -half_d - st2 + 0.01 and z0 < half_d - 0.01:
-				continue
-			var q := [Vector3(x0, 0, z0), Vector3(x0 + st2, 0, z0), Vector3(x0 + st2, 0, z0 + st2), Vector3(x0, 0, z0 + st2)]
-			for v in q.size():
-				var vv: Vector3 = q[v]
-				vv.y = hf.call(vv.x, vv.z)
-				q[v] = vv
-			var n1 := ((q[2] as Vector3) - (q[0] as Vector3)).cross((q[1] as Vector3) - (q[0] as Vector3)).normalized()
-			for v in [q[0], q[1], q[2], q[0], q[2], q[3]]:
-				st.set_normal(n1)
-				st.set_color(Color(0, 0, 0))
-				st.set_uv(Vector2((v as Vector3).x, (v as Vector3).z) * 0.25)
-				st.add_vertex(v)
 	var m := ShaderMaterial.new()
 	m.shader = IslandShader
 	m.set_shader_parameter("board_rect", Vector4(-half_w, -half_d, half_w * 2.0, half_d * 2.0))
@@ -6134,7 +6049,7 @@ func _outer_sea() -> void:
 	m.set_shader_parameter("path_mask", ImageTexture.create_from_image(blank))
 	m.set_shader_parameter("water_y", WATER_Y)
 	_set_sand(m)
-	_mi(st.commit(), m, Vector3.ZERO)
+	_mi(_mesh_of(_prep.outer), m, Vector3.ZERO)
 	# 바다 수면
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(420, 420)
@@ -6208,54 +6123,27 @@ func _palms() -> void:
 		_sky_gulls()
 
 
-## 풀밭에 진짜 풀잎을 심음. 12m 구역마다 한 덩어리로 묶어서 화면 밖 · 먼 구역은 안 그림. 그래픽 품질에 따라 촘촘함이 다름
+## 풀밭에 진짜 풀잎을 심음 (심을 자리는 BoardPrep 이 미리 골라 둠)
 func _beach_grass() -> void:
 	var rr := RandomNumberGenerator.new()      # 게임 진행 난수와 따로
 	rr.seed = 77
 	var meshes := [_grass_tuft(rr, 0.3), _grass_tuft(rr, 0.22)]
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/beach_grass.gdshader")
-	var gap: float = [0.95, 0.55, 0.37][Settings.gfx_quality]
-	const CELL := 12.0
-	var cells := {}
-	var x := -half_w
-	while x < half_w:
-		var z := -half_d
-		while z < half_d:
-			var px := x + rr.randf() * gap
-			var pz := z + rr.randf() * gap
-			var big := rr.randf()
-			z += gap
-			if grass_weight(px, pz) < 0.62 or _in_chasm(px, pz) or over_river(px, pz):
-				continue
-			if _path_img:
-				var ix := clampi(int((px + half_w) / (half_w * 2.0) * _path_img.get_width()), 0, _path_img.get_width() - 1)
-				var iz := clampi(int((pz + half_d) / (half_d * 2.0) * _path_img.get_height()), 0, _path_img.get_height() - 1)
-				var pc := _path_img.get_pixel(ix, iz)
-				if maxf(pc.r, pc.g) > 0.22:
-					continue
-			var h := ground_height(px, pz)
-			if absf(ground_height(px + 0.3, pz) - h) + absf(ground_height(px, pz + 0.3) - h) > 0.22:
-				continue      # 절벽 · 비탈
-			var key := Vector3i(floori(px / CELL), floori(pz / CELL), 0 if big < 0.6 else 1)
-			if not cells.has(key):
-				cells[key] = []
-			cells[key].append(Transform3D(Basis(Vector3.UP, rr.randf() * TAU).scaled(Vector3.ONE * rr.randf_range(0.7, 1.25)), Vector3(px, h - 0.03, pz)))
-		x += gap
-	var total := 0
-	for key: Vector3i in cells:
-		var mid := Vector3((key.x + 0.5) * CELL, 0, (key.y + 0.5) * CELL)
-		var xf: Array = cells[key]
-		total += xf.size()
-		mid.y = (xf[0] as Transform3D).origin.y
-		for i in xf.size():
-			xf[i] = Transform3D((xf[i] as Transform3D).basis, (xf[i] as Transform3D).origin - mid)
-		var mmi := _multi(meshes[key.z], m, xf)
-		mmi.position = mid
+	for key: Vector3i in _prep.grass:
+		var buf: PackedFloat32Array = _prep.grass[key][1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[key.z]
+		mm.instance_count = buf.size() / 12
+		mm.buffer = buf
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		mmi.position = _prep.grass[key][0]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = [26.0, 38.0, 52.0][Settings.gfx_quality]
-	if OS.is_debug_build():
-		print("GRASS tufts=", total, " cells=", cells.size())
+		add_child(mmi)
 
 
 ## 풀 한 포기: 가는 잎 7장 (잎마다 삼각형 3개)

@@ -56,6 +56,7 @@ const SHOP_TEX := {
 	"glow": preload("res://textures/ui/shop/glow.png"),
 }
 const MAIN_MENU := "res://scenes/main_menu.tscn"
+const Prewarm := preload("res://scripts/world3d/prewarm.gd")
 const CurtainShader := preload("res://shaders/curtain.gdshader")
 const AUC_NUM_FONT := preload("res://fonts/Poppins-Bold.ttf")   ## 경매 숫자: 또렷한 고딕
 
@@ -190,7 +191,19 @@ func _ready() -> void:
 	_camera.make_current()
 	_build_ui()
 	_pearl_setup()
-	_intro()
+	_warm_then_intro()
+
+
+var warming := false        ## 그래픽 준비 중 (불러오는 화면이 이게 끝날 때까지 가려 줌)
+
+
+## 까만 화면 뒤에서 그래픽 준비를 끝내고 시작 (주사위 · 카드 · 폭발이 처음 나올 때 툭 끊기지 않게)
+func _warm_then_intro() -> void:
+	warming = true
+	await Prewarm.run(self, _camera, [], true)
+	warming = false
+	if is_inside_tree():
+		_intro()
 
 
 func _setup_pawns() -> void:
@@ -4787,8 +4800,7 @@ func _open_shop(p: Dictionary) -> void:
 		var bot := Color(0.015, 0.035, 0.04, 0.98)
 		stall.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([top, top, bot, bot]))
 		# 등불빛 (위 가운데가 따뜻하게)
-		for k in 8:
-			stall.draw_circle(Vector2(r.size.x * 0.5, 60), 520.0 - k * 55.0, Color(0.95, 0.65, 0.3, 0.012 + k * 0.004))
+		HudStyle.glow(stall, Vector2(r.size.x * 0.5, 40), 560.0, Color(0.95, 0.65, 0.3, 0.16))
 		stall.draw_rect(r, Color(HudStyle.BRASS, 0.85), false, 2.0)
 		stall.draw_rect(r.grow(-10), Color(HudStyle.BRASS, 0.3), false, 1.0)
 		for c in [[Vector2(-5, -5), 1.0, 1.0], [Vector2(r.end.x + 5, -5), -1.0, 1.0], [Vector2(-5, r.end.y + 5), 1.0, -1.0], [r.end + Vector2(5, 5), -1.0, -1.0]]:
@@ -4879,8 +4891,7 @@ func _open_shop(p: Dictionary) -> void:
 			var bc := Color(0.02, 0.05, 0.06, 0.98)
 			card.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(0, r.end.y)]), PackedColorArray([tc, tc, bc, bc]))
 			var ctr := Vector2(r.size.x * 0.5, 108)
-			for i in 6:
-				card.draw_circle(ctr, 92.0 - i * 13.0, Color(0.35, 0.6, 0.62, 0.03 + i * 0.012))
+			HudStyle.glow(card, ctr, 118.0, Color(0.4, 0.68, 0.7, 0.34))
 			var line := HudStyle.BRASS_HI if on else Color(HudStyle.BRASS, 0.7)
 			card.draw_rect(r, line, false, 1.5 if on else 1.0)
 			card.draw_rect(r.grow(-6), Color(line, 0.3), false, 1.0)
@@ -4926,7 +4937,7 @@ func _open_shop(p: Dictionary) -> void:
 		buy.set_meta("sfx", "equip")
 		card.add_child(buy)
 		buy.position = Vector2(55, 378)
-		buy.ready.connect(func() -> void: buy.position.x = (260 - buy.size.x) * 0.5, CONNECT_ONE_SHOT)
+		buy.resized.connect(func() -> void: buy.position.x = (260 - buy.size.x) * 0.5)      # 글씨가 바뀌어 폭이 달라져도 가운데
 		_shop_buys.append([buy, gid, cost])
 		if _shop_buy == null:
 			_shop_buy = buy
@@ -4977,6 +4988,7 @@ func _open_shop(p: Dictionary) -> void:
 	bag_ref[0] = bag_l
 	var close := HudStyle.key_button("ESC", tr("CLOSE"))
 	close.set_meta("sfx", "back")
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(close)
 	coins_ref[0] = coins_l
 	refresh.call()

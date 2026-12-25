@@ -32,6 +32,18 @@ var _open := false
 var _connect_t := 0.0
 var _ping_t := 0.0
 
+## 화면을 바꾸는 동안 받은 소식을 모아 뒀다가 새 화면이 준비되면 차례대로 전해 줌
+## (다음 맵을 불러오는 몇 초 사이에 온 방장 소식이 사라지면 서로 어긋남)
+var hold := false:
+	set(v):
+		hold = v
+		if not v:
+			var list := _held
+			_held = []
+			for m in list:
+				_handle(m)
+var _held: Array = []
+
 
 func server_url() -> String:
 	var env := OS.get_environment("DEEP_PARTY_SERVER")
@@ -132,6 +144,8 @@ func _process(delta: float) -> void:
 			_fail("connect")
 		return
 	if st == WebSocketPeer.STATE_CLOSED:
+		if hold:
+			return
 		var was := _open
 		var had_role := role != ""
 		_reset()
@@ -156,7 +170,10 @@ func _process(delta: float) -> void:
 		var m = JSON.parse_string(txt)
 		if typeof(m) != TYPE_DICTIONARY:
 			continue
-		_handle(m)
+		if hold:
+			_held.append(m)
+		else:
+			_handle(m)
 
 
 func _handle(m: Dictionary) -> void:

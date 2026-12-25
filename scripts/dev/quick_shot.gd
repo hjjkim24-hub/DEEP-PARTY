@@ -626,6 +626,100 @@ func _run() -> void:
 			await _mg_shot(wv.split(":")[1], wv.begins_with("mgintro:"))
 			get_tree().quit(0)
 			return
+	# audit: 미니게임마다 여는 시간 · 그리는 양 · 계산 시간 · 끝난 뒤 남는 노드 (AUDIT=id,id 로 일부만)
+	if "audit" in _want:
+		await _audit_mg()
+		get_tree().quit(0)
+		return
+	# leave: 보드 ↔ 메인 메뉴를 여러 번 오가며 튕기거나 오류가 나는지 (나가는 시점을 바꿔 가며)
+	if "leave" in _want:
+		for bd in [["palm_shore", "res://scenes/beach_race.tscn", GameState.Mode.FREE_FOR_ALL], ["sunken_island", "res://scenes/board.tscn", GameState.Mode.TEAM_2V2]]:
+			for wait_s in ([0.3, 9.0] if OS.get_environment("SHORT") != "" else [0.3, 3.0, 9.0, 25.0]):
+				GameState.debug_autoplay = true
+				GameState.selected_board = bd[0]
+				GameState.selected_mode = bd[2]
+				for i in 4:
+					GameState.players[i] = {"kind": "cpu", "level": 1, "color": i, "team": "A" if i % 2 == 0 else "B"}
+				var tg0 := Time.get_ticks_msec()
+				await GameState.goto_scene(bd[1], bd[0])
+				print("LEAVE open took %.1fs" % ((Time.get_ticks_msec() - tg0) / 1000.0))
+				await get_tree().create_timer(wait_s).timeout
+				print("LEAVE %s after %.1fs  tex=%.0f nodes=%d orph=%d" % [bd[0], wait_s, _tex_mb(), int(_mon(Performance.OBJECT_NODE_COUNT)), int(_mon(Performance.OBJECT_ORPHAN_NODE_COUNT))])
+				await GameState.goto_scene("res://scenes/main_menu.tscn")
+				await get_tree().create_timer(1.0).timeout
+				print("LEAVE menu tex=%.0f nodes=%d orph=%d mem=%.0fMB" % [_tex_mb(), int(_mon(Performance.OBJECT_NODE_COUNT)), int(_mon(Performance.OBJECT_ORPHAN_NODE_COUNT)), _mon(Performance.MEMORY_STATIC) / 1048576.0])
+		print("LEAVE DONE")
+		get_tree().quit(0)
+		return
+	# primcheck: 합치기용으로 계산한 상자 · 공 · 원기둥이 엔진이 만든 것과 똑같은지
+	if "primcheck" in _want:
+		var Bat := load("res://scripts/world3d/static_batcher.gd")
+		var rp := RandomNumberGenerator.new()
+		rp.seed = 3
+		var bad := 0
+		var cch := {}
+		for k in 300:
+			var m: Mesh
+			if k % 3 == 0:
+				var b := BoxMesh.new()
+				b.size = Vector3(rp.randf_range(0.1, 5), rp.randf_range(0.1, 5), rp.randf_range(0.1, 5))
+				b.subdivide_width = rp.randi_range(0, 2)
+				m = b
+			elif k % 3 == 1:
+				var b := SphereMesh.new()
+				b.radius = rp.randf_range(0.1, 3)
+				b.height = b.radius * rp.randf_range(0.5, 4)
+				b.radial_segments = rp.randi_range(6, 20)
+				b.rings = rp.randi_range(3, 9)
+				m = b
+			else:
+				var b := CylinderMesh.new()
+				b.top_radius = 0.0 if k % 5 == 0 else rp.randf_range(0.1, 3)
+				b.bottom_radius = 0.0 if k % 7 == 0 and k % 5 != 0 else rp.randf_range(0.1, 3)
+				b.height = rp.randf_range(0.1, 6)
+				b.radial_segments = rp.randi_range(5, 20)
+				b.rings = rp.randi_range(0, 4)
+				b.cap_top = k % 2 == 0
+				m = b
+			var ref := m.surface_get_arrays(0)
+			var got: Array = Bat._resize(Bat._arrays_of(m, 0, cch))
+			for ch in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_INDEX]:
+				var r0 = ref[ch]
+				var g0 = got[ch]
+				if r0.size() != g0.size():
+					bad += 1
+					print("PRIM size differs ", m.get_class(), " ch=", ch, " ", r0.size(), " ", g0.size())
+					continue
+				var worst := 0.0
+				for q in r0.size():
+					var dd: float = (r0[q] - g0[q]).length() if (ch in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]) else absf(r0[q] - g0[q])
+					worst = maxf(worst, dd)
+				if worst > 0.004:
+					bad += 1
+					if bad < 14:
+						print("PRIM differs ", m.get_class(), " ch=", ch, " worst=", worst, " k=", k)
+		print("PRIMCHECK bad=", bad, " unique reads=", cch.size())
+		get_tree().quit(0)
+		return
+	# gpucost: 효과를 하나씩 끄면서 한 프레임 그리는 시간 비교 (AUDIT = palm_shore / sunken_island / 미니게임 id)
+	if "gpucost" in _want:
+		await _gpu_cost(OS.get_environment("AUDIT"))
+		get_tree().quit(0)
+		return
+	# texcost: 보드가 쓰는 그림 메모리 순위 · 뷰포트 목록
+	if "texcost" in _want:
+		await _tex_cost()
+		get_tree().quit(0)
+		return
+	# meshcost: 보드에서 삼각형을 많이 쓰는 모델 순위
+	if "meshcost" in _want:
+		await _mesh_cost()
+		get_tree().quit(0)
+		return
+	if "auditboard" in _want:
+		await _audit_board()
+		get_tree().quit(0)
+		return
 	# diceicons: 해변 레이스 특수 주사위 아이콘 (배경 투명) → textures/ui/dice/<id>.png
 	if "diceicons" in _want:
 		var vp := SubViewport.new()
@@ -3162,3 +3256,378 @@ func _statue_test(gr: Node, wr: Node) -> void:
 		k += 1
 	Engine.time_scale = 1.0
 	print("STATUE end tile=", p["tile"], " trail=", (p["trail"] as Array).size())
+
+
+func _mon(m: int) -> float:
+	return Performance.get_monitor(m)
+
+
+## sec 초 동안 매 프레임 재서 한 줄로
+func _measure(sec: float) -> String:
+	var t0 := Time.get_ticks_msec()
+	var n := 0
+	var ps := 0.0
+	var pm := 0.0
+	var dc := 0.0
+	var pr := 0.0
+	var ob := 0.0
+	var fs := 0.0
+	var last := Time.get_ticks_usec()
+	while Time.get_ticks_msec() - t0 < int(sec * 1000.0):
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		fs += (now - last) / 1000.0
+		last = now
+		n += 1
+		var p := _mon(Performance.TIME_PROCESS) * 1000.0
+		ps += p
+		pm = maxf(pm, p)
+		dc = maxf(dc, _mon(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		pr = maxf(pr, _mon(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		ob = maxf(ob, _mon(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+	n = maxi(n, 1)
+	return "proc=%.2f/%.1fms frame=%.0fms dc=%d obj=%d prim=%dk vram=%dMB tex=%dMB nodes=%d orph=%d" % [ps / n, pm, fs / n, int(dc), int(ob), int(pr / 1000.0), int(_mon(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), int(_mon(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0), int(_mon(Performance.OBJECT_NODE_COUNT)), int(_mon(Performance.OBJECT_ORPHAN_NODE_COUNT))]
+
+
+func _audit_mg() -> void:
+	var Reg := load("res://scripts/minigames/registry.gd")
+	var cols := [Color("ff7a6b"), Color("6bd4ff"), Color("ffd36b"), Color("9dff6b")]
+	var ids: Array = Reg.LIST.keys() if Reg.LIST is Dictionary else Reg.LIST
+	if OS.get_environment("AUDIT") != "":
+		ids = OS.get_environment("AUDIT").split(",")
+	var sec := float(OS.get_environment("AUDITSEC")) if OS.get_environment("AUDITSEC") != "" else 6.0
+	for id in ids:
+		var ps: Array = []
+		for i in 4:
+			ps.append({"slot": i, "name": "CPU %d" % i, "cpu": true, "color": cols[i], "look": {}})
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": i}
+		var layer := CanvasLayer.new()
+		get_tree().root.add_child(layer)
+		await get_tree().process_frame
+		var n0 := int(_mon(Performance.OBJECT_NODE_COUNT))
+		var o0 := int(_mon(Performance.OBJECT_ORPHAN_NODE_COUNT))
+		var m0 := _mon(Performance.MEMORY_STATIC)
+		var rr := RandomNumberGenerator.new()
+		var a := Time.get_ticks_msec()
+		var mg: Control = Reg.create(String(id), rr)
+		mg.setup(ps, true, Callable())
+		layer.add_child(mg)
+		var b := Time.get_ticks_msec()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var c := Time.get_ticks_msec()
+		mg.run()
+		await get_tree().create_timer(5.0).timeout
+		var line: String = await _measure(sec)
+		print("AUDIT %-16s build=%d first=%d %s" % [id, b - a, c - b, line])
+		mg.playing = false
+		layer.queue_free()
+		await get_tree().create_timer(0.6).timeout
+		await get_tree().process_frame
+		print("AUDIT %-16s left nodes=%+d orph=%+d mem=%+.1fMB" % [id, int(_mon(Performance.OBJECT_NODE_COUNT)) - n0, int(_mon(Performance.OBJECT_ORPHAN_NODE_COUNT)) - o0, (_mon(Performance.MEMORY_STATIC) - m0) / 1048576.0])
+
+
+func _audit_board() -> void:
+	for bd in [["palm_shore", "res://scenes/beach_race.tscn", GameState.Mode.FREE_FOR_ALL], ["sunken_island", "res://scenes/board.tscn", GameState.Mode.TEAM_2V2]]:
+		if OS.get_environment("AUDIT") != "" and OS.get_environment("AUDIT") != bd[0]:
+			continue
+		GameState.debug_autoplay = true
+		GameState.selected_board = bd[0]
+		GameState.selected_mode = bd[2]
+		for i in 4:
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": i, "team": "A" if i % 2 == 0 else "B"}
+		var a := Time.get_ticks_msec()
+		get_tree().change_scene_to_file(bd[1])
+		var g: Node = null
+		while g == null or not ("hold_loop" in g):
+			await get_tree().process_frame
+			g = get_tree().current_scene
+		g.hold_loop = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("AUDIT %s load=%dms" % [bd[0], Time.get_ticks_msec() - a])
+		while not bool(g.get("_intro_done")):
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		print("AUDIT %s start  %s" % [bd[0], await _measure(4.0)])
+		var ts: Array = range(g.world.spaces.size())
+		var q: Dictionary = g._pawns[0]
+		for t in ts:
+			if int(t) % 11 != 5 or not g.world.in_play(int(t)):
+				continue
+			q["tile"] = int(t)
+			(q["node"] as Node3D).position = g.world.spaces[int(t)]["pos"]
+			g._follow = q["node"]
+			g._focus = g.world.spaces[int(t)]["pos"]
+			g._zoom = 1.0
+			if "_yaw_key" in g:
+				g._yaw_key = ""
+			await get_tree().create_timer(1.2).timeout
+			print("AUDIT %s tile%d %s" % [bd[0], int(t), await _measure(1.5)])
+
+
+func _mesh_cost() -> void:
+	for bd in [["palm_shore", "res://scenes/beach_race.tscn", GameState.Mode.FREE_FOR_ALL], ["sunken_island", "res://scenes/board.tscn", GameState.Mode.TEAM_2V2]]:
+		GameState.debug_autoplay = true
+		GameState.selected_board = bd[0]
+		GameState.selected_mode = bd[2]
+		for i in 4:
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": i, "team": "A" if i % 2 == 0 else "B"}
+		get_tree().change_scene_to_file(bd[1])
+		var g: Node = null
+		while g == null or not ("hold_loop" in g):
+			await get_tree().process_frame
+			g = get_tree().current_scene
+		g.hold_loop = true
+		for k in 5:
+			await get_tree().process_frame
+		var by := {}
+		var total := 0
+		for n in g.world.find_children("*", "GeometryInstance3D", true, false):
+			var tris := 0
+			var mesh: Mesh = null
+			var cnt := 1
+			if n is MeshInstance3D:
+				mesh = (n as MeshInstance3D).mesh
+			elif n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh:
+				mesh = (n as MultiMeshInstance3D).multimesh.mesh
+				cnt = (n as MultiMeshInstance3D).multimesh.instance_count
+			if mesh == null:
+				continue
+			for s in mesh.get_surface_count():
+				var arr := mesh.surface_get_arrays(s)
+				var idx = arr[Mesh.ARRAY_INDEX]
+				tris += (idx.size() if idx != null and idx.size() > 0 else arr[Mesh.ARRAY_VERTEX].size()) / 3
+			tris *= cnt
+			total += tris
+			var path := String(g.world.get_path_to(n))
+			var top := path.split("/")[0]
+			var mat: Material = (n as GeometryInstance3D).material_override
+			if mat == null and mesh.get_surface_count() > 0:
+				mat = mesh.surface_get_material(0)
+			var mn := ""
+			if mat is ShaderMaterial and (mat as ShaderMaterial).shader:
+				mn = (mat as ShaderMaterial).shader.resource_path.get_file()
+			elif mat is StandardMaterial3D:
+				mn = "std " + (mat as StandardMaterial3D).albedo_color.to_html(false)
+			var ab := mesh.get_aabb().size
+			var sh := (n as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var key := "%s|%s|%d tri|%s|%.1f,%.1f,%.1f" % [mesh.get_class(), mn, tris / cnt, "shadow" if sh else "-", ab.x, ab.y, ab.z]
+			if not by.has(key):
+				by[key] = [0, 0, top]
+			by[key][0] += tris
+			by[key][1] += 1
+		var ks := by.keys()
+		ks.sort_custom(func(x, y): return by[x][0] > by[y][0])
+		print("MESHCOST ", bd[0], " total=", total, " kinds=", ks.size())
+		for k in mini(38, ks.size()):
+			print("MESHCOST %8d x%-4d %s  [%s]" % [by[ks[k]][0], by[ks[k]][1], ks[k], by[ks[k]][2]])
+
+
+func _tex_mb() -> float:
+	return _mon(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+
+
+func _tex_cost() -> void:
+	await get_tree().process_frame
+	print("TEXCOST menu/dev start tex=%.0f vram=%.0f" % [_tex_mb(), _mon(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	for bd in [["palm_shore", "res://scenes/beach_race.tscn", GameState.Mode.FREE_FOR_ALL], ["sunken_island", "res://scenes/board.tscn", GameState.Mode.TEAM_2V2]]:
+		GameState.debug_autoplay = true
+		GameState.selected_board = bd[0]
+		GameState.selected_mode = bd[2]
+		for i in 4:
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": i, "team": "A" if i % 2 == 0 else "B"}
+		get_tree().change_scene_to_file(bd[1])
+		var g: Node = null
+		while g == null or not ("hold_loop" in g):
+			await get_tree().process_frame
+			g = get_tree().current_scene
+		g.hold_loop = true
+		for k in 4:
+			await get_tree().process_frame
+		print("TEXCOST ", bd[0], " tex=%.0f vram=%.0f" % [_tex_mb(), _mon(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+		var seen := {}
+		var add := func(t: Variant, who: String) -> void:
+			if t is ViewportTexture or not (t is Texture2D):
+				return
+			if not seen.has(t):
+				seen[t] = who
+		for n in get_tree().root.find_children("*", "", true, false):
+			if n is SubViewport:
+				var v := n as SubViewport
+				print("TEXCOST viewport %s size=%s msaa=%d upd=%d shadow=%d own=%s  (%s)" % [v.name, v.size, v.msaa_3d, v.render_target_update_mode, v.positional_shadow_atlas_size, v.own_world_3d, String(v.get_path()).right(70)])
+			if n is Light3D and (n as Light3D).shadow_enabled:
+				print("TEXCOST shadowlight ", n.get_class(), " ", (n as Light3D).visible)
+			var mats: Array = []
+			if n is GeometryInstance3D:
+				mats.append((n as GeometryInstance3D).material_override)
+				mats.append((n as GeometryInstance3D).material_overlay)
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+				for s in (n as MeshInstance3D).mesh.get_surface_count():
+					mats.append((n as MeshInstance3D).get_active_material(s))
+			if n is CanvasItem:
+				mats.append((n as CanvasItem).material)
+			for m in mats:
+				if m == null:
+					continue
+				for pr in m.get_property_list():
+					if int(pr["type"]) == TYPE_OBJECT:
+						add.call(m.get(pr["name"]), "mat")
+			for pr in n.get_property_list():
+				if int(pr["type"]) == TYPE_OBJECT and int(pr["usage"]) & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE):
+					add.call(n.get(pr["name"]), n.get_class())
+		var cached := []
+		var csum := 0.0
+		for f in _all_tex("res://textures"):
+			if ResourceLoader.has_cached(f):
+				var ct: Texture2D = load(f)
+				var im := ct.get_image() if ct else null
+				var mb0 := im.get_data_size() / 1048576.0 if im else 0.0
+				csum += mb0
+				cached.append([mb0, f + " fmt=%d used=%s" % [im.get_format() if im else -1, seen.has(ct)]])
+		cached.sort_custom(func(x, y): return x[0] > y[0])
+		print("TEXCOST cached files n=", cached.size(), " total=%.0fMB" % csum)
+		for r in cached.slice(0, 60):
+			print("TEXCOST cached %6.1fMB %s" % r)
+		var rows := []
+		var tot := 0.0
+		for t: Texture2D in seen:
+			var img: Image = t.get_image()
+			var mb := 0.0
+			var fm := -1
+			if img:
+				mb = img.get_data_size() / 1048576.0
+				fm = img.get_format()
+			tot += mb
+			rows.append([mb, "%s %s fmt=%d %s" % [t.get_size(), t.resource_path if t.resource_path != "" else t.get_class(), fm, seen[t]]])
+		rows.sort_custom(func(x, y): return x[0] > y[0])
+		print("TEXCOST textures n=", rows.size(), " total=%.0fMB" % tot)
+		for r in rows.slice(0, 30):
+			print("TEXCOST %6.1fMB %s" % r)
+		for c in g.get_children():
+			if c is Node3D or c is CanvasLayer or c is Control:
+				var before := _tex_mb()
+				var nm := "%s %s" % [c.get_class(), c.name]
+				c.queue_free()
+				g.set_process(false)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				if before - _tex_mb() > 2.0:
+					print("TEXCOST free ", nm, " -%.0fMB" % (before - _tex_mb()))
+		print("TEXCOST left tex=%.0f" % _tex_mb())
+
+
+func _all_tex(dir: String) -> Array:
+	var out := []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".import"):
+			out.append(dir + "/" + f.trim_suffix(".import"))
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_all_tex(dir + "/" + d))
+	return out
+
+
+func _ft(n: int = 2) -> float:
+	for k in 2:
+		await get_tree().process_frame
+	var t0 := Time.get_ticks_usec()
+	for k in n:
+		await get_tree().process_frame
+	return (Time.get_ticks_usec() - t0) / 1000.0 / n
+
+
+func _gpu_cost(id: String) -> void:
+	var vp: Viewport = get_viewport()
+	var env: Environment
+	var root: Node
+	if id == "palm_shore" or id == "sunken_island":
+		GameState.debug_autoplay = true
+		GameState.selected_board = id
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL if id == "palm_shore" else GameState.Mode.TEAM_2V2
+		for i in 4:
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": i, "team": "A" if i % 2 == 0 else "B"}
+		get_tree().change_scene_to_file("res://scenes/beach_race.tscn" if id == "palm_shore" else "res://scenes/board.tscn")
+		var g: Node = null
+		while g == null or not ("hold_loop" in g):
+			await get_tree().process_frame
+			g = get_tree().current_scene
+		g.hold_loop = true
+		while not bool(g.get("_intro_done")):
+			await get_tree().process_frame
+		var t := 38
+		var q: Dictionary = g._pawns[0]
+		q["tile"] = t
+		(q["node"] as Node3D).position = g.world.spaces[t]["pos"]
+		g._follow = q["node"]
+		g._focus = g.world.spaces[t]["pos"]
+		g._zoom = 1.0
+		await get_tree().create_timer(3.0).timeout
+		root = g
+	else:
+		var Reg := load("res://scripts/minigames/registry.gd")
+		var ps: Array = []
+		for i in 4:
+			ps.append({"slot": i, "name": "CPU %d" % i, "cpu": true, "color": Color.WHITE, "look": {}})
+			GameState.players[i] = {"kind": "cpu", "level": 1, "color": i}
+		var layer := CanvasLayer.new()
+		get_tree().root.add_child(layer)
+		var mg: Control = Reg.create(id, RandomNumberGenerator.new())
+		mg.setup(ps, true, Callable())
+		layer.add_child(mg)
+		mg.run()
+		await get_tree().create_timer(6.0).timeout
+		vp = mg.world3.get_viewport()
+		root = mg
+	for w: Node in root.find_children("*", "WorldEnvironment", true, false):
+		if w.get_viewport() == vp:
+			env = (w as WorldEnvironment).environment
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	print("GPUCOST %s env ssao=%s ssil=%s ssr=%s vfog=%s glow=%s msaa=%d size=%s" % [id, env.ssao_enabled, env.ssil_enabled, env.ssr_enabled, env.volumetric_fog_enabled, env.glow_enabled, vp.msaa_3d, vp.get_visible_rect().size])
+	Engine.time_scale = 0.02
+	var base: float = await _ft(3)
+	print("GPUCOST base %.0fms" % base)
+	for f in ["ssao_enabled", "ssil_enabled", "ssr_enabled", "volumetric_fog_enabled", "glow_enabled"]:
+		if bool(env.get(f)):
+			env.set(f, false)
+			print("GPUCOST -%s: %.0fms" % [f, await _ft()])
+			env.set(f, true)
+	var suns := []
+	for l: Node in root.find_children("*", "Light3D", true, false):
+		if (l as Light3D).shadow_enabled:
+			(l as Light3D).shadow_enabled = false
+			suns.append(l)
+	print("GPUCOST -shadow: %.0fms" % (await _ft()))
+	for l in suns:
+		l.shadow_enabled = true
+	var oms := []
+	for l: Node in root.find_children("*", "OmniLight3D", true, false):
+		if (l as OmniLight3D).visible:
+			(l as OmniLight3D).visible = false
+			oms.append(l)
+	print("GPUCOST -omni(%d): %.0fms" % [oms.size(), await _ft()])
+	for l in oms:
+		l.visible = true
+	# 셰이더별: 그 재질로 그리는 것만 숨겨 봄
+	var by := {}
+	for gi: Node in root.find_children("*", "GeometryInstance3D", true, false):
+		var g2 := gi as GeometryInstance3D
+		if not g2.is_visible_in_tree():
+			continue
+		var m: Material = g2.material_override
+		if m == null and g2 is MeshInstance3D and (g2 as MeshInstance3D).mesh and (g2 as MeshInstance3D).mesh.get_surface_count() > 0:
+			m = (g2 as MeshInstance3D).get_active_material(0)
+		var k := "none"
+		if m is ShaderMaterial and (m as ShaderMaterial).shader:
+			k = (m as ShaderMaterial).shader.resource_path.get_file()
+		elif m:
+			k = "std" + ("-alpha" if (m as BaseMaterial3D).transparency != 0 else "")
+		if not by.has(k):
+			by[k] = []
+		by[k].append(g2)
+	for k in by:
+		for x in by[k]:
+			x.visible = false
+		print("GPUCOST hide %s(%d): %.0fms" % [k, by[k].size(), await _ft()])
+		for x in by[k]:
+			x.visible = true
+	print("GPUCOST base again %.0fms" % (await _ft(3)))

@@ -48,8 +48,8 @@ func _build_stage() -> void:
 	pm.size = Vector2(80, 60)
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/mg_sand.gdshader")
-	sm.set_shader_parameter("sand_albedo", kit._mip_tex(load("res://textures/seabed/sand_albedo.png")))
-	sm.set_shader_parameter("sand_normal", kit._mip_tex(load("res://textures/seabed/sand_normal.png")))
+	sm.set_shader_parameter("sand_albedo", load("res://textures/seabed/sand_albedo.png"))
+	sm.set_shader_parameter("sand_normal", load("res://textures/seabed/sand_normal.png"))
 	add_mesh(pm, sm, Vector3.ZERO)
 	var rr := RandomNumberGenerator.new()
 	rr.seed = 17

@@ -2089,8 +2089,8 @@ func _fortune_wheel() -> void:
 	face.size = Vector2(WHEEL_R, WHEEL_R) * 2.0
 	_wheel_mat = ShaderMaterial.new()
 	_wheel_mat.shader = FortuneShader
-	_wheel_mat.set_shader_parameter("chest_tex", w._mip_tex(w.ICONS["treasure"]))
-	_wheel_mat.set_shader_parameter("kraken_tex", w._mip_tex(w.ICONS["boss"]))
+	_wheel_mat.set_shader_parameter("chest_tex", w.ICONS["treasure"])
+	_wheel_mat.set_shader_parameter("kraken_tex", w.ICONS["boss"])
 	_wheel_mat.set_shader_parameter("segs", float(WHEEL_SEGS))
 	_wheel_mat.set_shader_parameter("radius", WHEEL_R)
 	_mi(face, _wheel_mat, Vector3(0, 0, 0.101), Basis(), wheel_disc)
