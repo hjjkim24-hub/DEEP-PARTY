@@ -116,7 +116,7 @@ func _intro() -> void:
 	for hud: Control in [_chips, _voyage, _my_pawn_btn]:      # 컷씬 동안 상태창은 숨김
 		hud.modulate.a = 0.0
 	_board_sound_on()
-	var skip := {"on": false}
+	var skip := {"on": OS.is_debug_build() and OS.get_environment("NOINTRO") != ""}      # 점검할 때 컷씬 건너뛰기
 	var can_skip := not Net.is_online() and not hold_loop
 	var lst := func(ev: InputEvent) -> void:
 		if can_skip and ((ev is InputEventKey and ev.pressed and not ev.echo) or (ev is InputEventMouseButton and ev.pressed)):

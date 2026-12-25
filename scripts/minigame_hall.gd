@@ -334,90 +334,27 @@ var _ranks := {}   ## slot → 순위 (동시에 탈락 · 도착이면 공동 �
 
 ## 결과: 순위 + 다시 하기 / 미니게임 목록
 func _show_results(order: Array, token: int) -> void:
-	var root := Control.new()
-	_layer.add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_current = root
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.05, 0.06, 0.6)
-	root.add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	root.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	var st := _glass(Color(0.02, 0.12, 0.13, 0.9), Color(AQUA, 0.45), 2, 22)
-	st.content_margin_left = 54
-	st.content_margin_right = 54
-	st.content_margin_top = 36
-	st.content_margin_bottom = 36
-	panel.add_theme_stylebox_override("panel", st)
-	center.add_child(panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	panel.add_child(v)
-	var t := _outlined(_title_of(_playing_id), 46)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	var sub := _outlined("RESULTS", 24, TEXT_DIM, 6)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sub)
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 6)
-	v.add_child(sp)
+	var rows := []
 	for k in order.size():
-		v.add_child(_result_row(int(_ranks.get(int(order[k]["slot"]), k)) + 1, order[k]))
-	var sp2 := Control.new()
-	sp2.custom_minimum_size = Vector2(0, 14)
-	v.add_child(sp2)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
+		var q: Dictionary = order[k]
+		rows.append({"rank": int(_ranks.get(int(q["slot"]), k)) + 1, "color": q.get("color", Color.WHITE), "look": q.get("look", {}), "name": tr(String(q.get("name", "?"))),
+			"me": int(q["slot"]) == GameState.my_slot and not bool(q.get("cpu", false)), "cells": []})
+	var root := ResultBoard.new()
+	root.setup(tr(_title_of(_playing_id)), tr("RESULTS"), rows, 620.0)
+	_layer.add_child(root)
+	_current = root
 	if _net == "client":
-		var wl := _outlined("Waiting for the host…", 24, GOLD, 6)
-		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(wl)
+		root.add_note(tr("Waiting for the host…"))
 		_busy = false
 		return
-	var again := _glass_button("PLAY AGAIN", Vector2(250, 66), 22, true)
-	again.pressed.connect(func() -> void:
-		if token != _run_token:
-			return
-		_replay(root))
-	row.add_child(again)
-	var list := _glass_button("ALL MINIGAMES", Vector2(280, 66), 22)
+	root.add_button("SPACE", tr("PLAY AGAIN"), true, func() -> void:
+		if token == _run_token:
+			_replay(root))
+	var list := root.add_button("ESC", tr("ALL MINIGAMES"), false, func() -> void:
+		if token == _run_token:
+			_back_to_picker())
 	list.set_meta("sfx", "back")
-	list.pressed.connect(func() -> void:
-		if token != _run_token:
-			return
-		_back_to_picker())
-	row.add_child(list)
-	again.grab_focus.call_deferred()
 	_busy = false
-
-
-func _result_row(rank: int, q: Dictionary) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	var r := _outlined(str(rank), 34, GOLD if rank == 1 else PEARL, 6)
-	r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	r.custom_minimum_size = Vector2(40, 0)
-	row.add_child(r)
-	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(26, 26)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = q.get("color", Color.WHITE)
-	ds.set_corner_radius_all(13)
-	ds.border_color = Color(1, 1, 1, 0.7)
-	ds.set_border_width_all(2)
-	dot.add_theme_stylebox_override("panel", ds)
-	row.add_child(dot)
-	var n := _outlined(String(q.get("name", "?")), 28, PEARL, 6)
-	n.custom_minimum_size = Vector2(260, 0)
-	row.add_child(n)
-	return row
 
 
 func _replay(results: Control, seed_: int = 0) -> void:

@@ -49,6 +49,7 @@ static func label(text: String, size: int, col: Color, font: Font = SERIF) -> La
 
 static func tex(t: Texture2D, sz: Vector2) -> TextureRect:
 	var r := TextureRect.new()
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # 작게 줄여도 자글거리지 않게
 	r.texture = t
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

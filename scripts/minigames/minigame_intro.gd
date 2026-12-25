@@ -663,7 +663,7 @@ func _player_card(p: Dictionary) -> Control:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.add_theme_font_size_override("font_size", 22)
-		b.add_theme_font_override("font", PirateFonts.title())
+		b.add_theme_font_override("font", PirateFonts.title_for(tr(b.text)))
 		var red := Color(0.55, 0.1, 0.07)
 		b.add_theme_stylebox_override("normal", _box(red, Color(0.85, 0.65, 0.3), 3, 14))
 		b.add_theme_stylebox_override("hover", _box(red.lightened(0.15), Color(1.0, 0.8, 0.4), 3, 14))

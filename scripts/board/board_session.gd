@@ -921,7 +921,8 @@ func _rule_card(title: String, text: String, hold: float) -> void:
 	rc.setup(title, text)
 	_popup_root.add_child(rc)
 	await get_tree().create_timer(hold, false).timeout
-	await rc.fade_out()
+	if is_instance_valid(rc):
+		await rc.fade_out()
 
 
 ## 고르는 창 · 묻는 창 (설명창과 같은 하단 모양)
@@ -2316,27 +2317,59 @@ func _make_vignette() -> Control:
 
 ## 화면 가운데 큰 글씨 (뿅 나타났다 사라짐)
 func _banner(text: String, sub: String, hold: float) -> void:
-	var box := VBoxContainer.new()
+	# 화면을 가로지르는 먹색 띠 (양 끝으로 갈수록 사라짐) + 위아래 가는 놋쇠 선 + 뼈색 명조 — 설명창과 같은 분위기
+	var vs := get_viewport().get_visible_rect().size
+	var h := 190.0 if sub != "" else 146.0
+	var box := Control.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.size = Vector2(vs.x, h)
+	box.position = Vector2(0, (vs.y - h) * 0.5)
+	box.set_meta("k", 0.0)
 	_popup_root.add_child(box)
-	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var l := _outlined_label(text, 76)
+	box.draw.connect(func() -> void:
+		var k: float = box.get_meta("k")
+		var c := vs.x * 0.5
+		var w := vs.x * 0.5 * lerpf(0.55, 1.0, k)
+		for sg: float in [-1.0, 1.0]:
+			box.draw_polygon(PackedVector2Array([Vector2(c, 0), Vector2(c + sg * w, 0), Vector2(c + sg * w, h), Vector2(c, h)]),
+				PackedColorArray([Color(HudStyle.INK, 0.84), Color(HudStyle.INK, 0.0), Color(HudStyle.INK, 0.0), Color(HudStyle.INK, 0.84)]))
+			for y: float in [0.0, h]:
+				box.draw_polyline_colors(PackedVector2Array([Vector2(c, y), Vector2(c + sg * w * 0.62, y)]), PackedColorArray([Color(HudStyle.BRASS_HI, 0.95), Color(HudStyle.BRASS, 0.0)]), 1.5)
+		for y: float in [0.0, h]:
+			box.draw_colored_polygon(PackedVector2Array([Vector2(c, y - 5), Vector2(c + 5, y), Vector2(c, y + 5), Vector2(c - 5, y)]), HudStyle.BRASS_HI))
+	var l := HudStyle.label(text, 60, HudStyle.BONE_HI, HudStyle.SERIF)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.set_meta("pirate_done", true)
+	var fv := FontVariation.new()
+	fv.base_font = HudStyle.SERIF
+	fv.spacing_glyph = 10
+	l.add_theme_font_override("font", fv)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.position = Vector2(0, 0)
+	l.size = Vector2(vs.x, h - (52.0 if sub != "" else 0.0))
 	box.add_child(l)
 	if sub != "":
-		var s := _outlined_label(sub, 28)
+		var s := HudStyle.label(sub, 24, Color(HudStyle.BRASS_HI, 0.95), HudStyle.SERIF)
+		s.set_meta("pirate_done", true)
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		s.position = Vector2(0, h - 66)
+		s.size = Vector2(vs.x, 36)
 		box.add_child(s)
-	box.pivot_offset = get_viewport().get_visible_rect().size * 0.5
-	box.scale = Vector2.ONE * 0.3
 	box.modulate.a = 0.0
+	l.pivot_offset = l.size * 0.5
+	l.scale = Vector2.ONE * 1.08
 	var t := create_tween()
-	t.tween_property(box, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(box, "modulate:a", 1.0, 0.15)
+	t.tween_property(box, "modulate:a", 1.0, 0.18)
+	t.parallel().tween_property(l, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_method(func(k: float) -> void:
+		box.set_meta("k", k)
+		box.queue_redraw(), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_interval(hold)
 	t.tween_property(box, "modulate:a", 0.0, 0.25)
 	await t.finished
-	box.queue_free()
+	if is_instance_valid(box):
+		box.queue_free()
 
 
 # ── 동전 · 트로피 ───────────────────────────────────────────
@@ -4113,32 +4146,17 @@ func _run_minigame(lander: Dictionary) -> void:
 	rig_ranking = []
 	rig_minigame = ""
 	# 결과 창
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(AQUA, 0.7))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	panel.add_child(v)
-	var title := Label.new()
-	title.text = "RESULTS"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
-	v.add_child(title)
+	var rows := []
 	for k in order.size():
 		var q: Dictionary = order[k]
 		var rk := _rank_at(order, k)
 		var reward := int(Rules.MINIGAME_REWARDS[mini(rk, Rules.MINIGAME_REWARDS.size() - 1)])
 		if q == lander:
 			reward += Rules.MINIGAME_LANDER_BONUS
-		v.add_child(_result_row(rk + 1, q, reward))
-	if false:   # 설명 글은 뺌 (보너스는 그대로 들어감)
-		var note := Label.new()
-		note.text = tr("Whoever landed on the space gets +%d bonus coins.") % Rules.MINIGAME_LANDER_BONUS
-		note.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		note.add_theme_font_size_override("font_size", 16)
-		note.add_theme_color_override("font_color", Color(PEARL, 0.6))
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(note)
-	await _show_modal(panel)
+		rows.append(_result_data(rk + 1, q, [[HudStyle.COIN, "+%d" % reward]]))
+	var dim := ResultBoard.new()
+	dim.setup(tr("RESULTS"), "", rows, 620.0)
+	_popup_root.add_child(dim)
 	shot_hint = "43_minigame_results"
 	await get_tree().create_timer(2.4, false).timeout
 	dim.queue_free()
@@ -4263,31 +4281,12 @@ func _fade_black(black: ColorRect, to: float, time: float) -> void:
 	await t.finished
 
 
-func _result_row(rank: int, q: Dictionary, reward: int) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	var r := Label.new()
-	r.text = "%d" % rank
-	r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	r.custom_minimum_size = Vector2(36, 0)
-	r.add_theme_font_size_override("font_size", 30)
-	r.add_theme_color_override("font_color", GOLD if rank == 1 else PEARL)
-	row.add_child(r)
-	row.add_child(_dot(q["color"], 24))
-	var n := Label.new()
-	n.text = q["name"]
-	n.custom_minimum_size = Vector2(170, 0)
-	n.add_theme_font_size_override("font_size", 24)
-	row.add_child(n)
-	if reward > 0:
-		row.add_child(_icon(COIN_TEX, 30))
-		var m := Label.new()
-		m.text = "+%d" % reward
-		m.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		m.add_theme_font_size_override("font_size", 24)
-		m.add_theme_color_override("font_color", GOLD)
-		row.add_child(m)
-	return row
+## 결과 창 한 줄에 들어갈 것들
+func _result_data(rank: int, q: Dictionary, cells: Array) -> Dictionary:
+	var nm := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
+	if String(q.get("team", "")) != "" and _team_mode():
+		nm = "%s · %s" % [q["team"], nm]
+	return {"rank": rank, "color": q["color"], "look": q.get("look", {}), "name": nm, "me": int(q["slot"]) == GameState.my_slot and not bool(q["cpu"]), "cells": cells}
 
 
 # ── 찬스 카드 ────────────────────────────────────────────────
@@ -4444,11 +4443,11 @@ func _card_popup(c: Dictionary) -> void:
 	var id := String(c["id"])
 	var W := size.x
 	# 머리글 · 제목: 짙은 먹색 + 양피지색 테두리 → 얼룩진 종이 위에서도 또렷
-	var head := _card_label("CHANCE CARD", 18, Color(0.5, 0.32, 0.08), PirateFonts.title(), 0)
+	var head := _card_label(tr("CHANCE CARD"), 18, Color(0.5, 0.32, 0.08), PirateFonts.title_for(tr("CHANCE CARD")), 0)
 	head.position = Vector2(30, 40)
 	head.size = Vector2(W - 60, 26)
 	front.add_child(head)
-	var t1 := _card_label(String(c["title"]), 40, ink, PirateFonts.title(), 6)
+	var t1 := _card_label(String(c["title"]), 40, ink, PirateFonts.title_for(tr(String(c["title"]))), 6)
 	t1.position = Vector2(30, 62)
 	t1.size = Vector2(W - 60, 54)
 	front.add_child(t1)
@@ -4937,7 +4936,12 @@ func _open_shop(p: Dictionary) -> void:
 		buy.set_meta("sfx", "equip")
 		card.add_child(buy)
 		buy.position = Vector2(55, 378)
-		buy.resized.connect(func() -> void: buy.position.x = (260 - buy.size.x) * 0.5)      # 글씨가 바뀌어 폭이 달라져도 가운데
+		# 글씨("사기" · "가방 가득")가 바뀌어 폭이 달라져도 늘 카드 한가운데
+		var mid := func() -> void:
+			buy.size = Vector2.ZERO
+			buy.position.x = (260 - buy.size.x) * 0.5
+		buy.minimum_size_changed.connect(mid)
+		mid.call_deferred()
 		_shop_buys.append([buy, gid, cost])
 		if _shop_buy == null:
 			_shop_buy = buy
@@ -5154,6 +5158,7 @@ func _show_modal(panel: Control) -> void:
 
 func _icon(tex: Texture2D, px: int) -> TextureRect:
 	var ic := TextureRect.new()
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	ic.texture = tex
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -5492,53 +5497,24 @@ func _show_results() -> void:
 		head = tr("TEAM %s WINS!") % w["team"]
 	elif int(w["slot"]) == GameState.my_slot and not w["cpu"]:
 		head = tr("YOU WIN!")
-	await _banner(head, "", 1.6)
-	var dim := _modal_dim()
-	var panel := _modal_panel(dim, Color(GOLD, 0.9))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	panel.add_child(v)
-	var t := Label.new()
-	t.text = head
-	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 44)
-	t.add_theme_color_override("font_color", GOLD)
-	v.add_child(t)
+	var rows := []
 	var order := _ranking()
+	var teams: bool = String(w["team"]) != "" and _team_mode()
+	if teams:      # 팀전: 이긴 팀 둘이 1등, 진 팀 둘이 2등
+		order = order.filter(func(q: Dictionary) -> bool: return q["team"] == w["team"]) + order.filter(func(q: Dictionary) -> bool: return q["team"] != w["team"])
 	for k in order.size():
 		var q: Dictionary = order[k]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		var r := Label.new()
-		r.text = str(k + 1)
-		r.custom_minimum_size = Vector2(36, 0)
-		r.add_theme_font_size_override("font_size", 30)
-		row.add_child(r)
-		row.add_child(_dot(q["color"], 24))
-		var n := Label.new()
-		n.text = ("%s · %s" % [q["team"], q["name"]]) if String(q["team"]) != "" else String(q["name"])
-		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		n.custom_minimum_size = Vector2(200, 0)
-		n.add_theme_font_size_override("font_size", 24)
-		row.add_child(n)
+		var cells := []
 		var keys := _stat_keys().duplicate()
 		keys.reverse()
 		for key in keys:
-			row.add_child(_icon(_stat_tex(key), 30))
-			var m := Label.new()
-			m.text = str(q[key])
-			m.custom_minimum_size = Vector2(50, 0)
-			m.add_theme_font_size_override("font_size", 24)
-			m.add_theme_color_override("font_color", GOLD)
-			row.add_child(m)
-		v.add_child(row)
-	var back := _glass_button("BACK TO MENU")
-	back.custom_minimum_size = Vector2(260, 58)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back.pressed.connect(_exit_to_menu)
-	v.add_child(back)
-	await _show_modal(panel)
+			cells.append([HudStyle.HEART if key == "hearts" else _stat_tex(key), str(q[key])])
+		rows.append(_result_data((1 if q["team"] == w["team"] else 2) if teams else k + 1, q, cells))
+	var board := ResultBoard.new()
+	board.setup(head, tr("FINAL RESULTS"), rows, 760.0, 0.66)
+	_popup_root.add_child(board)
+	board.add_button("SPACE", tr("BACK TO MENU"), true, _exit_to_menu)
+	await get_tree().create_timer(0.3, false).timeout
 	shot_hint = "48_results"
 	Audio.play("start")
 	if GameState.debug_autoplay:

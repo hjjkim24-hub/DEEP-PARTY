@@ -706,6 +706,17 @@ func _run() -> void:
 		await _gpu_cost(OS.get_environment("AUDIT"))
 		get_tree().quit(0)
 		return
+	# tour:<맵> — 게임 안 창들을 한 번에 하나씩 (3D 는 첫 장만 그리고 그 위에 창만 바꿔 가며 빠르게)
+	for wv in _want:
+		if wv.begins_with("tour:"):
+			await _tour(wv.split(":")[1])
+			get_tree().quit(0)
+			return
+	# crateart: 화물칸 나무상자 그림 (3D 로 만들어 투명 배경으로 찍음: 몸통 · 뚜껑) → textures/ui/crate_*.png
+	if "crateart" in _want:
+		await _crate_art()
+		get_tree().quit(0)
+		return
 	# texcost: 보드가 쓰는 그림 메모리 순위 · 뷰포트 목록
 	if "texcost" in _want:
 		await _tex_cost()
@@ -3631,3 +3642,267 @@ func _gpu_cost(id: String) -> void:
 		for x in by[k]:
 			x.visible = true
 	print("GPUCOST base again %.0fms" % (await _ft(3)))
+
+
+func _tour(bd: String) -> void:
+	Settings.language = "ko"
+	Settings.apply_language()
+	GameState.debug_autoplay = false
+	GameState.selected_board = bd
+	GameState.selected_mode = GameState.Mode.FREE_FOR_ALL if bd == "palm_shore" else GameState.Mode.TEAM_2V2
+	GameState.players[0] = {"kind": "human", "color": 0, "nick": "해적선장", "hat": "top_hat"}
+	for i in range(1, 4):
+		GameState.players[i] = {"kind": "cpu", "level": 1, "color": [0, 2, 5, 8][i], "hat": ["", "crown", "beanie", "party_hat"][i]}
+	if bd != "palm_shore":
+		for i in 4:
+			GameState.players[i]["team"] = "A" if i % 2 == 0 else "B"
+	get_tree().change_scene_to_file("res://scenes/beach_race.tscn" if bd == "palm_shore" else "res://scenes/board.tscn")
+	var g: Node = null
+	while g == null or not ("hold_loop" in g):
+		await get_tree().process_frame
+		g = get_tree().current_scene
+	g.hold_loop = true
+	while not bool(g.get("_intro_done")):
+		await get_tree().process_frame
+	await get_tree().create_timer(0.8).timeout
+	await _settle()
+	await _shot("t00_board")
+	# 지금 장면을 사진으로 깔고 3D 는 끔 → 창만 빠르게
+	var still := TextureRect.new()
+	still.texture = ImageTexture.create_from_image(get_viewport().get_texture().get_image())
+	var bl := CanvasLayer.new()
+	bl.layer = -10
+	still.size = get_viewport().get_visible_rect().size
+	still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bl.add_child(still)
+	add_child(bl)
+	get_viewport().disable_3d = true
+	var me: Dictionary = g._my_pawn()
+	me["coins"] = 23
+	g._refresh_chip(me)
+	var w := func(t: float) -> void:
+		await get_tree().create_timer(t).timeout
+	var clear := func() -> void:
+		for c in g._popup_root.get_children():
+			c.queue_free()
+		await get_tree().create_timer(0.1).timeout
+	var rows: Array = g._pawns.duplicate()
+	# 묻는 창 · 고르는 창
+	g._ask(me, tr("ROLL OR SHOP"), tr("Roll the dice and move, or spend this turn at the shop.\nIf you shop, you don't move this turn."), [tr("ROLL THE DICE"), tr("SHOP")], 0, null)
+	await w.call(0.8)
+	await _shot("t01_ask")
+	await clear.call()
+	g._pick_player(me, g._others(me) if bd != "palm_shore" else g._rivals(me), tr("Who do you challenge?") if bd == "palm_shore" else tr("Pick a player to harpoon!"), "progress" if bd == "palm_shore" else "hearts")
+	await w.call(0.8)
+	await _shot("t02_pick_player")
+	await clear.call()
+	g._pick_number(me, tr("Pick your roll!"))
+	await w.call(0.8)
+	await _shot("t03_pick_number")
+	await clear.call()
+	g._ask_bet(me, 23)
+	await w.call(0.8)
+	await _shot("t04_bet")
+	await clear.call()
+	g._rule_card(tr("MINIGAME TIME"), tr("Coins by rank.\n1st %d · 2nd %d · 3rd %d · 4th %d") % [10, 6, 3, 1], 9.0)
+	await w.call(0.8)
+	await _shot("t05_rule")
+	await clear.call()
+	if bd == "palm_shore":
+		g._dice_draft([rows[1], rows[0], rows[2], rows[3]])
+		await w.call(1.0)
+		await _shot("t06_draft_cpu")
+		await w.call(2.4)
+		await _shot("t06_draft_me")
+		await clear.call()
+	g.force_shop_stock = ["net", "oxygen", "bear_trap", "kraken_horn"] if bd != "palm_shore" else []
+	g._open_shop(me)
+	await w.call(1.2)
+	await _shot("t07_shop")
+	g._close_shop()
+	await w.call(0.4)
+	await clear.call()
+	me["items"] = (["net", "oxygen", "golden_dice"] if bd != "palm_shore" else ["net", "golden_dice"])
+	g._refresh_chip(me)
+	g._open_bag(me)
+	await w.call(0.8)
+	await _shot("t08_bag")
+	await clear.call()
+	if g.has_method("_open_help"):
+		g._open_help(me)
+		await w.call(0.8)
+		await _shot("t09_help")
+		await clear.call()
+	if bd != "palm_shore":
+		g._cargo(me)
+		await w.call(1.2)
+		await _shot("t10_cargo")
+		await clear.call()
+	var R = load("res://scripts/board/rules.gd")
+	g._card_popup(R.card("coins10"))
+	await w.call(3.6)
+	await _shot("t11_card")
+	await w.call(3.0)
+	await clear.call()
+	# 결과
+	var rb := ResultBoard.new()
+	var data := []
+	for k in 4:
+		data.append(g._result_data(k + 1, rows[[1, 0, 3, 2][k]], [[HudStyle.COIN, "+%d" % [10, 6, 3, 1][k]]]))
+	rb.setup(tr("RESULTS"), "", data, 620.0)
+	g._popup_root.add_child(rb)
+	await w.call(1.4)
+	await _shot("t12_mg_result")
+	await clear.call()
+	g._banner(tr("ROUND %d") % 3, "", 2.0)
+	await w.call(0.8)
+	await _shot("t13_banner")
+	await clear.call()
+	g._winner = me
+	g._show_results()
+	await w.call(5.2)
+	await _shot("t14_final")
+	await clear.call()
+	g._ended = false
+	g._pause.open() if g._pause.has_method("open") else g._open_pause()
+	await get_tree().create_timer(0.7, true).timeout
+	await _shot("t15_pause")
+	g._pause._show_settings()
+	await get_tree().create_timer(0.6, true).timeout
+	await _shot("t16_settings")
+	print("TOUR DONE")
+
+
+func _crate_art() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(720, 720)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_8X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var we := WorldEnvironment.new()
+	var en := Environment.new()
+	en.background_mode = Environment.BG_COLOR
+	en.background_color = Color(0, 0, 0, 0)
+	en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	en.ambient_light_color = Color(0.72, 0.8, 0.86)
+	en.ambient_light_energy = 0.55
+	en.tonemap_mode = Environment.TONE_MAPPER_ACES
+	en.ssao_enabled = true
+	en.ssao_radius = 0.25
+	en.ssao_intensity = 2.5
+	we.environment = en
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, -32, 0)
+	sun.light_color = Color(1.0, 0.92, 0.78)
+	sun.light_energy = 2.1
+	sun.shadow_enabled = true
+	vp.add_child(sun)
+	var cam := Camera3D.new()
+	cam.fov = 20.0
+	vp.add_child(cam)
+	cam.look_at_from_position(Vector3(0, 2.7, 7.0), Vector3(0, 0.02, 0), Vector3.UP)
+	var kit = load("res://scripts/world3d/board_world.gd").new()
+	var body := Node3D.new()
+	vp.add_child(body)
+	var top := Node3D.new()
+	vp.add_child(top)
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 12
+	# 나뭇결: 길게 늘인 잡음 (굵은 결 + 가는 결 + 옹이 비슷한 얼룩)
+	var gi := Image.create(512, 512, true, Image.FORMAT_RGB8)
+	var n1 := FastNoiseLite.new()
+	n1.seed = 4
+	n1.frequency = 0.02
+	n1.fractal_octaves = 4
+	for y in 512:
+		for x in 512:
+			var wob := n1.get_noise_2d(x * 0.25, y * 0.5) * 26.0
+			var a1 := n1.get_noise_2d(x * 0.18 + 900.0, (y + wob) * 3.2)
+			var a2 := n1.get_noise_2d(x * 0.7 + 300.0, (y + wob) * 11.0)
+			var v := clampf(0.74 + a1 * 0.5 + a2 * 0.3, 0.25, 1.0)
+			gi.set_pixel(x, y, Color(v, v * lerpf(0.94, 1.0, v), v * lerpf(0.86, 1.0, v)))
+	gi.generate_mipmaps()
+	var gt := ImageTexture.create_from_image(gi)
+	var mk := func(c: Color, sc: Vector3, off: float) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.albedo_texture = gt
+		m.roughness = 0.82
+		m.metallic_specular = 0.3
+		m.uv1_triplanar = true
+		m.uv1_scale = sc
+		m.uv1_offset = Vector3(off, off * 1.7, off * 2.3)
+		return m
+	var wx: Material = mk.call(Color(0.42, 0.265, 0.15), Vector3(0.55, 0.9, 0.9), 0.1)
+	var wx2: Material = mk.call(Color(0.35, 0.215, 0.12), Vector3(0.55, 0.9, 0.9), 0.47)
+	var wb: Material = mk.call(Color(0.52, 0.35, 0.2), Vector3(0.55, 1.1, 1.1), 0.31)
+	# 세로 각목은 결이 위아래로: 옆으로 누인 그림을 돌려 씀
+	var gr2 := gi.duplicate() as Image
+	gr2.clear_mipmaps()
+	gr2.rotate_90(CLOCKWISE)
+	gr2.generate_mipmaps()
+	var wy := (wb as StandardMaterial3D).duplicate() as StandardMaterial3D
+	wy.albedo_texture = ImageTexture.create_from_image(gr2)
+	wy.uv1_scale = Vector3(1.1, 0.55, 1.1)
+	var iron: Material = kit._mat(Color(0.2, 0.2, 0.22), 0.45, 0.75)
+	var dark: Material = kit._mat(Color(0.03, 0.02, 0.015), 1.0)
+	const S := 1.0            # 반 너비
+	const HH := 0.78          # 반 높이
+	var add := func(par: Node3D, sz: Vector3, m: Material, at: Vector3, b: Basis = Basis(), r := 0.02) -> void:
+		kit._mi(kit._rbox(sz, r), m, at, b, par)
+	# 속 (어두움) + 앞 · 옆 · 뒤 널판
+	add.call(body, Vector3(1.86, 0.08, 1.86), dark, Vector3(0, -HH + 0.1, 0))
+	for sd: Array in [[Basis(), Vector3(0, 0, 0.94)], [Basis(Vector3.UP, PI), Vector3(0, 0, -0.94)], [Basis(Vector3.UP, PI * 0.5), Vector3(0.94, 0, 0)], [Basis(Vector3.UP, -PI * 0.5), Vector3(-0.94, 0, 0)]]:
+		var b: Basis = sd[0]
+		for k in 4:
+			var y := lerpf(-HH + 0.2, HH - 0.2, k / 3.0)
+			add.call(body, Vector3(1.88 + rr.randf_range(-0.02, 0.02), 0.365, 0.07), wx if k % 2 else wx2, (sd[1] as Vector3) + Vector3(0, y, 0), b * Basis(Vector3(0, 0, 1), rr.randf_range(-0.006, 0.006)))
+	# 앞 테두리 각목 · 버팀목
+	for sx: float in [-1.0, 1.0]:
+		add.call(body, Vector3(0.24, HH * 2.0, 0.1), wy, Vector3(sx * 0.87, 0, 1.0), Basis(), 0.03)
+		add.call(body, Vector3(0.1, HH * 2.0, 0.24), wy, Vector3(sx * 1.0, 0, 0.87), Basis(), 0.03)
+		add.call(body, Vector3(0.24, HH * 2.0, 0.1), wy, Vector3(sx * 0.87, 0, -1.0), Basis(), 0.03)
+	for sy: float in [-1.0, 1.0]:
+		add.call(body, Vector3(1.5, 0.2, 0.1), wb, Vector3(0, sy * (HH - 0.1), 1.0), Basis(), 0.03)
+	var ang := atan2(HH * 2.0 - 0.46, 1.44)
+	add.call(body, Vector3(1.86, 0.2, 0.09), wb, Vector3(0, 0, 1.005), Basis(Vector3(0, 0, 1), ang), 0.03)
+	# 쇠 모서리 + 대갈못
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var c := Vector3(sx * 0.9, sy * (HH - 0.11), 1.06)
+			add.call(body, Vector3(0.24, 0.24, 0.035), iron, c, Basis(), 0.012)
+			add.call(body, Vector3(0.36, 0.1, 0.035), iron, c + Vector3(-sx * 0.12, sy * 0.06, 0), Basis(), 0.012)
+			add.call(body, Vector3(0.1, 0.36, 0.035), iron, c + Vector3(sx * 0.06, -sy * 0.12, 0), Basis(), 0.012)
+			for q: Vector2 in [Vector2(0.05, 0.05), Vector2(-0.22, 0.06), Vector2(0.06, -0.22)]:
+				var sp := SphereMesh.new()
+				sp.radius = 0.028
+				sp.height = 0.05
+				kit._mi(sp, iron, c + Vector3(sx * q.x, sy * q.y, 0.02), Basis(), body)
+	# 뚜껑: 널판 5 장 + 가로대 2 개
+	for k in 5:
+		add.call(top, Vector3(2.12, 0.09, 0.415), wx if k % 2 else wx2, Vector3(rr.randf_range(-0.015, 0.015), HH + 0.045, lerpf(-0.86, 0.86, k / 4.0)), Basis(Vector3.UP, rr.randf_range(-0.006, 0.006)))
+	for sx: float in [-1.0, 1.0]:
+		add.call(top, Vector3(0.22, 0.07, 2.12), wy, Vector3(sx * 0.72, HH + 0.12, 0), Basis(), 0.025)
+	var imgs := []
+	for st in [[true, false], [false, true]]:
+		body.visible = st[0]
+		top.visible = st[1]
+		for f in 6:
+			await RenderingServer.frame_post_draw
+		imgs.append(vp.get_texture().get_image())
+	var used: Rect2i = (imgs[0] as Image).get_used_rect().merge((imgs[1] as Image).get_used_rect())
+	used = used.grow(4)
+	for k in 2:
+		var im: Image = (imgs[k] as Image).get_region(used)
+		im.convert(Image.FORMAT_RGBA8)
+		im.resize(420, int(420.0 * used.size.y / used.size.x), Image.INTERPOLATE_LANCZOS)
+		im.save_png(ProjectSettings.globalize_path("res://textures/ui/crate_%s.png" % ["body", "lid"][k]))
+		print("CRATE ", ["body", "lid"][k], " ", im.get_size())
+	# 앞면 가운데가 그림에서 어디쯤인지 (번호 자리)
+	var ct := cam.unproject_position(Vector3(0, 0, 1.05))
+	var tl := cam.unproject_position(Vector3(-1, HH, 1.05))
+	print("CRATE center ", (ct - Vector2(used.position)) / Vector2(used.size), " front top ", (tl - Vector2(used.position)) / Vector2(used.size))
+	kit.free()

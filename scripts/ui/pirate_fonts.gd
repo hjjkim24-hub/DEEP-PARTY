@@ -24,6 +24,15 @@ static func title() -> Font:
 	return f
 
 
+## 한글이 섞인 제목은 숫자 · 영어까지 고운바탕으로 (한 줄 안에서 "동전 +10" 의 +10 만 딴 글씨체가 되지 않게)
+static func title_for(shown: String) -> Font:
+	for i in shown.length():
+		var u := shown.unicode_at(i)
+		if u >= 0xAC00 and u <= 0xD7A3:
+			return KO
+	return title()
+
+
 ## 테마 기본 글씨: 갈색 테두리 + 옅은 그림자
 static func style_theme(th: Theme) -> void:
 	th.default_font = body()
@@ -59,7 +68,7 @@ static func _check(n: Node) -> void:
 	var c := n as Control
 	var big := c.has_theme_font_size_override("font_size") and c.get_theme_font_size("font_size") >= TITLE_SIZE
 	if big and not c.has_theme_font_override("font"):
-		c.add_theme_font_override("font", title())
+		c.add_theme_font_override("font", title_for(c.tr(String(c.get("text")))))
 	if big:
 		var sz := c.get_theme_font_size("font_size")
 		c.add_theme_color_override("font_outline_color", INK)
@@ -83,7 +92,7 @@ static func _check(n: Node) -> void:
 ## 양피지 위에 쓴 잉크 글씨 (테두리 · 그림자 없이, 잉크 결만)
 static func ink(l: Label, col: Color, is_title: bool = false) -> Label:
 	l.set_meta("pirate_done", true)
-	l.add_theme_font_override("font", title() if is_title else body())
+	l.add_theme_font_override("font", title_for(l.tr(l.text)) if is_title else body())
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_constant_override("outline_size", 0)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))

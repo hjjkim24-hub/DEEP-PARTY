@@ -8,7 +8,7 @@ const FRAMES := 8
 
 ## root 아래 모든 물체의 재질 + fx (따로 만든 효과 노드들, 여기로 옮겨 와서 같이 지움)
 static func run(root: Node3D, cam: Camera3D, fx: Array = [], common := false) -> void:
-	if DisplayServer.get_name() == "headless" or not is_instance_valid(root) or not root.is_inside_tree() or not is_instance_valid(cam):
+	if DisplayServer.get_name() == "headless" or OS.get_environment("NOWARM") != "" or not is_instance_valid(root) or not root.is_inside_tree() or not is_instance_valid(cam):
 		return
 	var tree := root.get_tree()
 	var hold := Node3D.new()
