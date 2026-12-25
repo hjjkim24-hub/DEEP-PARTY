@@ -1,6 +1,8 @@
 shader_type canvas_item;
 // 미니게임 소개 화면 배경: 깊은 바닷속. 먹색에 가까운 청록 → 아래로 갈수록 칠흑,
 //   수면에서 비스듬히 내려오는 희미한 빛줄기, 천천히 가라앉는 바다눈(부유물), 강한 가장자리 어둠
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec4 top_color : source_color = vec4(0.03, 0.09, 0.11, 1.0);
 uniform vec4 bottom_color : source_color = vec4(0.005, 0.015, 0.02, 1.0);
 uniform vec4 spot_color : source_color = vec4(0.25, 0.45, 0.42, 1.0);
@@ -10,9 +12,7 @@ uniform bool overlay = false;   // true: 그림 위에 겹칠 때 — 바다눈 
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+	return lut2(p);
 }
 
 void fragment() {

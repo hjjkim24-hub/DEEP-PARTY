@@ -2,6 +2,8 @@ shader_type spatial;
 // 구조물 · 장식품 재질: 풍화된 돌 결(세 방향) 위에 종류별 무늬를 얹고, 이끼 · 물때 · 일렁이는 물빛을 더함
 // kind: 0 통돌, 1 쌓은 돌(줄눈), 2 나무 널, 3 기와, 4 홈 파인 기둥, 5 뼈, 6 벗겨진 칠, 7 산호, 8 토기, 9 녹슨 쇠
 render_mode specular_schlick_ggx;
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 base : source_color = vec3(0.7, 0.68, 0.6);
 uniform int kind = 0;
 uniform float rough = 0.85;
@@ -34,17 +36,10 @@ float hash1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float noise2(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+	return lut2(p);
 }
 float noise3(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-		mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+	return lut3(p);
 }
 float fbm3(vec3 p) {
 	return noise3(p) * 0.5 + noise3(p * 2.1 + 3.0) * 0.3 + noise3(p * 4.3 + 7.0) * 0.2;
@@ -205,7 +200,7 @@ void fragment() {
 		moss_k *= 0.45;
 	} else if (kind == 6) {
 		// 벗겨진 칠: 칠이 떨어진 자리로 돌이 드러남 + 녹물 자국
-		float chip = smoothstep(0.56, 0.62, fbm3(lp * 1.5) + (noise3(lp * 9.0) - 0.5) * 0.12);
+		float chip = smoothstep(0.61, 0.66, fbm3(lp * 1.5) + (noise3(lp * 9.0) - 0.5) * 0.12);
 		vec3 under = vec3(0.56, 0.54, 0.48);
 		c = mix(c, under, chip);
 		float rust = smoothstep(0.55, 0.85, noise2(vec2(ang * 5.0 + lp.x * 2.0, lp.y * 0.35)));

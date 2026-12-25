@@ -46,3 +46,10 @@ textures/default_filters/anisotropic_filtering_level=3
 anti_aliasing/quality/msaa_2d=2
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.01, 0.15, 0.17, 1)
+
+[shader_globals]
+
+noise_lut={
+"type": "sampler2D",
+"value": "res://textures/noise_lut.png"
+}

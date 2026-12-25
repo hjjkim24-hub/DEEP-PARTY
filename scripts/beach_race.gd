@@ -724,10 +724,17 @@ func _victory_moment() -> void:
 	if _winner.is_empty():
 		return
 	var w := _winner
+	# 축하 장면 동안 상태창 · 경주 막대는 치워 둠
+	for hud: Control in [_chips, _voyage, _race_bar, _my_pawn_btn]:
+		if is_instance_valid(hud):
+			create_tween().tween_property(hud, "modulate:a", 0.0, 0.35)
 	if bool(w.get("finished", false)):
 		shot_hint = "71_race_finish"
 		await _finish_ceremony(w)
 		await _serious_banner(tr("FINISH LINE!"), tr("%s REACHED THE LIGHTHOUSE") % tr(String(w["name"])), "", HudStyle.BRASS, 1.6)
+		# 연출이 끝나도 우승한 말을 계속 보게 (안 그러면 마지막에 보던 곳으로 화면이 휙 튐)
+		_focus = (w["node"] as Node3D).position
+		_zoom = 1.6
 		await _end_cine(0.6)
 	elif bool(w.get("coin_win", false)):
 		shot_hint = "72_race_coins"
@@ -758,7 +765,7 @@ func _finish_ceremony(w: Dictionary) -> void:
 	var a0 := atan2(away.z, away.x)
 	_orbit_r = 6.4
 	_orbit_h = 1.2
-	_orbit_set(a0 + 0.9)
+	_orbit_set(a0 + 0.55)
 	_cinematic(_cine_xf.origin, c, 1.0, 0.9)
 	await get_tree().create_timer(0.7, false).timeout
 	# 말이 등대 쪽 반대 (카메라 쪽) 를 봄
@@ -770,7 +777,7 @@ func _finish_ceremony(w: Dictionary) -> void:
 	world.lighthouse_celebrate(1.4)
 	# 카메라: 천천히 돌면서 살짝 올라감
 	var orbit := create_tween().set_parallel(true)
-	orbit.tween_method(_orbit_set, a0 + 0.9, a0 - 0.5, 4.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	orbit.tween_method(_orbit_set, a0 + 0.55, a0 - 0.6, 4.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	orbit.tween_property(self, "_orbit_h", 3.0, 4.6).set_trans(Tween.TRANS_SINE)
 	# 꽃종이
 	_confetti(node.position + Vector3(0, 1.4, 0), _pawn_col(w))

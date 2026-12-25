@@ -4,6 +4,8 @@ shader_type spatial;
 // 풀밭이 될 자리는 꼭짓점 색 COLOR.r (스크립트가 해안에서 떨어진 정도로 계산), 젖음은 높이(water_y) 기준.
 render_mode cull_back, specular_schlick_ggx;
 
+#include "res://shaders/noise.gdshaderinc"
+
 uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sand_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -26,10 +28,7 @@ float hash(vec2 p) {
 }
 
 float noise(vec2 x) {
-	vec2 i = floor(x);
-	vec2 f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+	return lut2(x);
 }
 
 float fbm(vec2 p) {

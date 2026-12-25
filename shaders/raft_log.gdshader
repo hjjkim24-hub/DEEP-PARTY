@@ -5,6 +5,8 @@ shader_type spatial;
 // 젖음만 세계 높이(water_y) 기준.
 render_mode cull_back, specular_schlick_ggx;
 
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 bark_col : source_color = vec3(0.27, 0.2, 0.14);
 uniform vec3 wood_col : source_color = vec3(0.56, 0.47, 0.36);
 uniform vec3 algae_col : source_color = vec3(0.12, 0.2, 0.1);
@@ -25,10 +27,7 @@ float hash2(vec2 p) {
 }
 
 float noise2(vec2 x) {
-	vec2 i = floor(x);
-	vec2 f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+	return lut2(x);
 }
 
 float fbm(vec2 p) {

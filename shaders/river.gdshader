@@ -3,6 +3,8 @@ shader_type spatial;
 // 가장자리는 투명하게 녹아 둑과 이어짐.
 render_mode blend_mix, cull_disabled, depth_draw_opaque, specular_schlick_ggx;
 
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 deep : source_color = vec3(0.08, 0.3, 0.32);
 uniform vec3 shallow : source_color = vec3(0.28, 0.56, 0.52);
 uniform vec3 foam : source_color = vec3(0.9, 0.95, 0.95);
@@ -11,8 +13,7 @@ varying float steep;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 x) {
-	vec2 i = floor(x); vec2 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+	return lut2(x);
 }
 
 void vertex() {

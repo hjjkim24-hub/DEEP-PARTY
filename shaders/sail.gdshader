@@ -3,6 +3,8 @@ render_mode cull_disabled, depth_prepass_alpha;
 // 돛 · 깃발: 바람에 부푼 천 (UV 0..1, 메시는 XY 평면, +Z 로 부풂)
 //   mode 0 사각 돛 (위 가로대에 매달림), 1 세모 돛, 2 깃발 (왼쪽이 깃대, 물결이 오른쪽으로)
 
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 cloth : source_color = vec3(0.42, 0.07, 0.07);
 uniform vec3 hem : source_color = vec3(0.2, 0.04, 0.04);
 uniform sampler2D emblem : source_color, filter_linear_mipmap, repeat_disable;
@@ -24,10 +26,7 @@ float h12(vec2 p) {
 	return fract((p3.x + p3.y) * p3.z);
 }
 float n2(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h12(i), h12(i + vec2(1, 0)), f.x), mix(h12(i + vec2(0, 1)), h12(i + vec2(1, 1)), f.x), f.y);
+	return lut2(p);
 }
 float fbm(vec2 p) {
 	float a = 0.5;

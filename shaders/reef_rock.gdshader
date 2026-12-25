@@ -1,5 +1,7 @@
 shader_type spatial;
 // 바위: 고해상도 바위 결(갈라진 틈 · 광물 알갱이)을 세 방향에서 입힘 + 위쪽엔 이끼, 일렁이는 물빛
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 rock_color : source_color = vec3(0.5, 0.5, 0.46);
 uniform vec3 moss_color : source_color = vec3(0.27, 0.46, 0.24);
 uniform float moss = 1.0;
@@ -11,11 +13,7 @@ varying vec3 wn;
 
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float noise(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+	return lut3(p);
 }
 float caustic(vec2 p, float t) {
 	float a = sin(p.x * 3.1 + sin(p.y * 2.3 + t) * 1.7 + t);

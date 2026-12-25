@@ -4,6 +4,8 @@ shader_type spatial;
 // 최적화: 높이는 한 번만 구하고 범프는 화면 미분(dFdx/dFdy)으로, 보로노이도 한 번만.
 render_mode cull_back, specular_schlick_ggx;
 
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 base_col : source_color = vec3(0.36, 0.33, 0.3);
 uniform vec3 dark_col : source_color = vec3(0.16, 0.15, 0.14);
 uniform vec3 moss_col : source_color = vec3(0.16, 0.24, 0.12);
@@ -24,13 +26,7 @@ float hash(vec3 p) {
 }
 
 float noise(vec3 x) {
-	vec3 i = floor(x);
-	vec3 f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x),
-		mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
-		mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+	return lut3(x);
 }
 
 float fbm3(vec3 p) {

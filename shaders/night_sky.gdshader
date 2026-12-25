@@ -1,6 +1,8 @@
 shader_type sky;
 // 크라켄의 배: 구름 바다 위 밤하늘 (별 · 은하수 · 달 · 달무리)
 
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec3 moon_dir = vec3(-0.5, 0.34, -0.8);
 uniform vec3 zenith : source_color = vec3(0.012, 0.018, 0.06);
 uniform vec3 horizon : source_color = vec3(0.10, 0.09, 0.21);
@@ -17,11 +19,7 @@ vec3 h33(vec3 p) {
 	return fract((p.xxy + p.yxx) * p.zyx);
 }
 float n3(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(h13(i), h13(i + vec3(1, 0, 0)), f.x), mix(h13(i + vec3(0, 1, 0)), h13(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(h13(i + vec3(0, 0, 1)), h13(i + vec3(1, 0, 1)), f.x), mix(h13(i + vec3(0, 1, 1)), h13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+	return lut3(p);
 }
 float fbm(vec3 p) {
 	float a = 0.5;
@@ -63,7 +61,8 @@ void sky() {
 		float up = smoothstep(-0.02, 0.18, h);
 		// 은하수: 하늘을 비스듬히 가로지르는 띠 + 먼지 결
 		vec3 bn = normalize(vec3(0.35, 0.45, 0.82));
-		float band = exp(-pow(dot(d, bn), 2.0) * 18.0);
+		float bd = dot(d, bn);
+		float band = exp(-bd * bd * 18.0);      // pow(음수, 2) 는 그래픽카드에 따라 값이 깨짐
 		float dust = fbm(d * 7.0);
 		float lanes = smoothstep(0.45, 0.75, fbm(d * 14.0 + 4.0));
 		col += vec3(0.16, 0.14, 0.26) * band * (dust * 0.9 - lanes * 0.35) * up;

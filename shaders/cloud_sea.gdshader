@@ -2,7 +2,9 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled;
 // 배 아래로 끝없이 깔린 구름 바다: 달빛 받은 뭉게구름 꼭대기 · 그늘진 골 · 배가 지나가는 쪽으로 흘러감
 
-uniform vec3 top_col : source_color = vec3(0.62, 0.68, 0.92);
+#include "res://shaders/noise.gdshaderinc"
+
+uniform vec3 top_col : source_color = vec3(0.43, 0.49, 0.72);
 uniform vec3 shade_col : source_color = vec3(0.07, 0.08, 0.2);
 uniform vec3 far_col : source_color = vec3(0.10, 0.09, 0.21);
 uniform vec2 flow = vec2(-7.0, 0.6);
@@ -21,16 +23,13 @@ float h12(vec2 p) {
 	return fract((p3.x + p3.y) * p3.z);
 }
 float n2(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h12(i), h12(i + vec2(1, 0)), f.x), mix(h12(i + vec2(0, 1)), h12(i + vec2(1, 1)), f.x), f.y);
+	return lut2(p);
 }
 float fbm(vec2 p) {
 	float a = 0.5;
 	float s = 0.0;
 	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < 5; i++) {
 		s += a * n2(p);
 		p = r * p * 2.02;
 		a *= 0.5;
@@ -50,11 +49,11 @@ void vertex() {
 
 void fragment() {
 	vec2 p = (wpos.xz - flow * TIME) * scale;
-	float e = 0.6;
 	float c = dens(p);
-	float cx = dens(p + vec2(e * scale * 10.0, 0.0));
-	float cz = dens(p + vec2(0.0, e * scale * 10.0));
-	vec3 n = normalize(vec3((c - cx) * 3.0, 1.0, (c - cz) * 3.0));
+	float e = 0.12;
+	float cx = dens(p + vec2(e, 0.0));
+	float cz = dens(p + vec2(0.0, e));
+	vec3 n = normalize(vec3((c - cx) * 1.6, 1.0, (c - cz) * 1.6));      // 달빛 쪽은 밝고 반대쪽은 그늘지게
 	float lit = clamp(dot(n, normalize(moon)) * 0.6 + 0.4, 0.0, 1.0);
 	vec3 col = mix(shade_col, top_col, pow(c, 0.7) * lit);
 	// 뭉게구름 테두리에 달빛이 살짝 번짐

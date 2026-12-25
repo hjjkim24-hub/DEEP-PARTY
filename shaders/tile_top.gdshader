@@ -3,6 +3,8 @@ shader_type spatial;
 //   돌 위에 칠한 안료(칸 색)가 군데군데 벗겨져 돌이 드러나고, 가장자리일수록 많이 닳음
 //   테두리는 청동 상감 (녹청이 슬어 푸르스름) · 그림은 돌에 새겨 판 홈에 조개껍데기 회반죽을 메움
 //   홈 · 구석에는 모래와 펄이 끼고, 가장자리에는 이끼 얼룩과 작은 따개비
+#include "res://shaders/noise.gdshaderinc"
+
 uniform vec4 tile_color : source_color = vec4(0.27, 0.59, 0.9, 1.0);
 uniform vec4 ink_color : source_color = vec4(0.92, 0.96, 1.0, 1.0);
 uniform vec4 border_color : source_color = vec4(0.93, 0.94, 0.9, 1.0);
@@ -25,10 +27,7 @@ varying vec3 az;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	return lut2(p);
 }
 float fbm(vec2 p) {
 	return noise(p) * 0.5 + noise(p * 2.03 + 11.0) * 0.3 + noise(p * 4.1 + 23.0) * 0.2;

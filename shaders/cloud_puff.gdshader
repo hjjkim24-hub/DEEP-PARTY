@@ -2,7 +2,9 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
 // 배 옆을 스쳐 지나가는 뭉게구름 한 덩이 (빌보드)
 
-uniform vec3 top_col : source_color = vec3(0.6, 0.66, 0.9);
+#include "res://shaders/noise.gdshaderinc"
+
+uniform vec3 top_col : source_color = vec3(0.42, 0.48, 0.71);
 uniform vec3 shade_col : source_color = vec3(0.08, 0.09, 0.22);
 uniform float seed = 0.0;
 uniform float opacity = 0.85;
@@ -13,10 +15,7 @@ float h12(vec2 p) {
 	return fract((p3.x + p3.y) * p3.z);
 }
 float n2(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h12(i), h12(i + vec2(1, 0)), f.x), mix(h12(i + vec2(0, 1)), h12(i + vec2(1, 1)), f.x), f.y);
+	return lut2(p);
 }
 float fbm(vec2 p) {
 	float a = 0.5;

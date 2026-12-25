@@ -236,7 +236,7 @@ var _rotors: Array = []       ## 빙글빙글 도는 것 [Node3D, 속도] (등�
 ## 등대 (결승 연출에서 불을 켬)
 var lh_lamp: OmniLight3D = null
 var lh_glass: StandardMaterial3D = null
-var lh_beam: StandardMaterial3D = null
+var lh_beam: ShaderMaterial = null
 var lh_rotor: Array = []
 var lh_top := Vector3.INF
 var _glows: Array = []        ## 깜빡이며 빛나는 재질 [재질, 기본 세기, 위상]
@@ -2719,17 +2719,15 @@ func _lighthouse(at: Vector2) -> void:
 	var rot := Node3D.new()
 	rot.position = Vector3(0, h + 0.9, 0)
 	root.add_child(rot)
-	var beam_m := StandardMaterial3D.new()
-	beam_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_m.albedo_color = Color(1.0, 0.95, 0.7, 0.0 if surface else 0.13)   # 한낮(물 위 섬)엔 불빛 기둥 안 보임
-	beam_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam_m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var beam_m := ShaderMaterial.new()
+	beam_m.shader = preload("res://shaders/light_beam.gdshader")
+	beam_m.set_shader_parameter("strength", 0.0 if surface else 0.2)      # 한낮(물 위 섬)엔 평소에 안 보임
+	beam_m.set_shader_parameter("half_len", 13.0)
 	for sd: float in [-1.0, 1.0]:
-		var beam := _cyl(0.25, 2.2, 16.0, 16)
+		var beam := _cyl(0.25, 3.4, 26.0, 40)
 		beam.cap_top = false
 		beam.cap_bottom = false
-		var bm := _mi(beam, beam_m, Vector3(sd * 8.2, 0, 0), Basis(Vector3(0, 0, 1), sd * PI / 2), rot)
+		var bm := _mi(beam, beam_m, Vector3(sd * 13.2, 0, 0), Basis(Vector3(0, 0, 1), sd * PI / 2), rot)
 		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rotors.append([rot, 0.7])
 	lh_lamp = lamp
@@ -2748,8 +2746,7 @@ func lighthouse_celebrate(time: float = 1.2) -> void:
 	t.tween_property(lh_lamp, "light_energy", 14.0, time)
 	t.tween_property(lh_lamp, "omni_range", 26.0, time)
 	t.tween_property(lh_glass, "emission_energy_multiplier", 9.0, time)
-	var bc := lh_beam.albedo_color
-	t.tween_property(lh_beam, "albedo_color", Color(bc.r, bc.g, bc.b, 0.12), time)
+	t.tween_method(func(v: float) -> void: lh_beam.set_shader_parameter("strength", v), float(lh_beam.get_shader_parameter("strength")), 0.36, time)
 	if not lh_rotor.is_empty():
 		var r := lh_rotor
 		t.tween_method(func(v: float) -> void: r[1] = v, float(r[1]), 2.6, time)
@@ -4053,15 +4050,28 @@ func _effects() -> void:
 		bubbles_at(Vector3(cc.x, -float(c["depth"]) + 0.5, cc.y), 14, 1.5)
 	# 떠다니는 알갱이
 	var snow := CPUParticles3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.025
-	sm.height = 0.05
-	sm.radial_segments = 4
-	sm.rings = 2
+	# 둥글고 가장자리가 흐린 점 (예전엔 각진 구라서 카메라 가까이 오면 네모 종잇조각처럼 보였음)
+	var sm := QuadMesh.new()
+	sm.size = Vector2(0.075, 0.075)
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	gr.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	gt.width = 32
+	gt.height = 32
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
 	var smat := StandardMaterial3D.new()
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = Color(0.85, 1.0, 0.95, 0.5)
+	smat.albedo_color = Color(0.8, 0.97, 0.93, 0.6)
+	smat.albedo_texture = gt
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	smat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA      # 코앞의 알갱이는 사라지게
+	smat.distance_fade_min_distance = 2.0
+	smat.distance_fade_max_distance = 5.5
 	sm.material = smat
 	snow.mesh = sm
 	snow.amount = int(400 * clampf(half_w * half_d / 400.0, 1.0, 5.0))
@@ -5137,9 +5147,14 @@ func _eel_fin(pts: Array[Vector3], rad: Array[float], k0: int, k1: int) -> Array
 ## 곰덫 (쇠 받침 + 톱니 턱 두 개). jaws[0] · [1] 의 rotation:x 로 열고 닫음 (열림 0 · 닫힘 ±1.45)
 func bear_trap() -> Dictionary:
 	var root := Node3D.new()
-	var iron := _mat(Color(0.3, 0.29, 0.28), 0.55, 0.8)
-	var rust := _mat(Color(0.42, 0.24, 0.14), 0.85, 0.3)
+	# 금속 성분이 크면 물속에선 새까맣게 보여서 낮춤. 이빨은 갈린 쇠처럼 밝게
+	var iron := _mat(Color(0.4, 0.36, 0.32), 0.5, 0.35)
+	var rust := _mat(Color(0.5, 0.27, 0.15), 0.85, 0.15)
+	var tooth := _mat(Color(0.78, 0.75, 0.68), 0.35, 0.3)
 	_mi(_cyl(0.16, 0.18, 0.05, 14), rust, Vector3(0, 0.03, 0), Basis(), root)
+	for sx: float in [-1.0, 1.0]:      # 양옆 용수철 판
+		_mi(_box(Vector3(0.34, 0.035, 0.1)), rust, Vector3(sx * 0.58, 0.03, 0), Basis(), root)
+		_mi(_cyl(0.05, 0.05, 0.1, 10), iron, Vector3(sx * 0.46, 0.05, 0), Basis(), root)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.4
 	ring.outer_radius = 0.46
@@ -5154,8 +5169,8 @@ func bear_trap() -> Dictionary:
 		for k in 11:
 			var a := PI * (k + 0.5) / 11
 			var p := Vector3(cos(a) * 0.43, 0, sgn * sin(a) * 0.43)
-			_mi(_box(Vector3(0.13, 0.04, 0.05)), iron, p, Basis(Vector3.UP, -sgn * a + PI / 2), pv)
-			_mi(_cyl(0.0, 0.032, 0.11, 5), iron, p + Vector3(0, 0.07, 0) - p.normalized() * 0.02, Basis(), pv)
+			_mi(_box(Vector3(0.135, 0.075, 0.05)), rust if k % 4 == 1 else iron, p, Basis(Vector3.UP, -sgn * a + PI / 2), pv)
+			_mi(_cyl(0.0, 0.05, 0.17, 4), tooth, p + Vector3(0, 0.11, 0) - p.normalized() * 0.02, Basis(Vector3.UP, -sgn * a), pv)
 		jaws.append(pv)
 	return {"root": root, "jaws": jaws}
 
@@ -5421,6 +5436,8 @@ func _chance_card(i: int, parent: Node3D = null) -> void:
 	glow.omni_range = 3.0
 	pivot.add_child(glow)
 	_spinners.append({"node": pivot, "base_y": pivot.position.y, "phase": float(i) * 0.7})
+	if surface:      # 길 따라 도는 카메라 코앞에 오면 잠깐 숨김
+		occluders.append([pivot, pivot.position])
 
 
 ## 칸에서 길이 나가는 방향 (yaw)
@@ -5996,7 +6013,7 @@ func _environment_surface() -> void:
 	sm.sky_horizon_color = Color(0.68, 0.79, 0.88)
 	sm.sky_curve = 0.15
 	sm.ground_bottom_color = Color(0.02, 0.1, 0.16)
-	sm.ground_horizon_color = Color(0.55, 0.68, 0.76)
+	sm.ground_horizon_color = Color(0.68, 0.79, 0.88)      # 하늘 지평선 색과 같게 → 수평선에 가로줄이 안 보임
 	sm.ground_curve = 0.35      # 수평선 바로 아래가 검은 띠로 보이지 않게 천천히 어두워짐
 	sm.sun_angle_max = 20.0
 	sky.sky_material = sm

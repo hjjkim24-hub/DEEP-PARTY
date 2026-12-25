@@ -91,62 +91,93 @@ func _build_stage() -> void:
 	sky_clouds(10, 90.0, 26.0, Vector3.ZERO, Vector2(-PI * 0.9, -PI * 0.1))
 
 
-## 앵무새: 초록 몸 · 붉은 날개 끝 · 노란 부리 · 작은 해적 모자
+## 앵무새: 붉은 금강앵무 — 겹겹이 노랑 · 파랑 날개깃, 흰 뺨, 굽은 부리, 긴 꼬리깃, 금테 두른 해적 모자
 func _make_parrot() -> Node3D:
 	var root := Node3D.new()
 	world3.add_child(root)
-	var green := std_mat(Color(0.18, 0.62, 0.25), 0.6)
-	var red := std_mat(Color(0.85, 0.18, 0.12), 0.6)
-	var yellow := std_mat(Color(1.0, 0.78, 0.2), 0.4)
-	var black := std_mat(Color(0.05, 0.05, 0.06), 0.5)
-	var white := std_mat(Color(0.97, 0.97, 0.95), 0.4)
-	var body := SphereMesh.new()
-	body.radius = 0.22
-	body.height = 0.56
-	add_mesh(body, green, Vector3(0, 0.3, 0), Basis(Vector3.RIGHT, 0.25), root)
-	var head := SphereMesh.new()
-	head.radius = 0.15
-	head.height = 0.3
-	add_mesh(head, green, Vector3(0, 0.66, 0.05), Basis(), root)
-	var beak := CylinderMesh.new()
-	beak.top_radius = 0.0
-	beak.bottom_radius = 0.06
-	beak.height = 0.14
-	add_mesh(beak, yellow, Vector3(0, 0.62, 0.21), Basis(Vector3.RIGHT, PI / 2 + 0.5), root)
+	var red := std_mat(Color(0.86, 0.12, 0.09), 0.62)
+	var red2 := std_mat(Color(0.68, 0.07, 0.07), 0.7)
+	var yellow := std_mat(Color(1.0, 0.74, 0.12), 0.6)
+	var blue := std_mat(Color(0.08, 0.34, 0.8), 0.6)
+	var bone := std_mat(Color(0.96, 0.93, 0.84), 0.45)
+	var black := std_mat(Color(0.06, 0.06, 0.07), 0.4)
+	var white := std_mat(Color(0.98, 0.96, 0.92), 0.6)
+	var gold := std_mat(Color(0.95, 0.72, 0.25), 0.35)
+	var foot := std_mat(Color(0.35, 0.33, 0.32), 0.7)
+	# 노을을 등지고 있어서 앞에서 살짝 비춰 줌
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.9, 0.75)
+	lamp.light_energy = 1.6
+	lamp.omni_range = 3.2
+	lamp.position = Vector3(0.35, 1.0, 1.3)
+	root.add_child(lamp)
+	var egg := func(m: Material, at: Vector3, sz: Vector3, par: Node3D, b: Basis = Basis()) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 0.5
+		sp.height = 1.0
+		sp.radial_segments = 28
+		sp.rings = 16
+		add_mesh(sp, m, at, b * Basis.from_scale(sz), par)
+	# 몸통 · 배 · 목
+	egg.call(red, Vector3(0, 0.3, 0), Vector3(0.42, 0.62, 0.4), root, Basis(Vector3.RIGHT, 0.2))
+	egg.call(red, Vector3(0, 0.5, 0.03), Vector3(0.33, 0.36, 0.33), root)
+	for k in 5:      # 가슴 깃털 결
+		egg.call(red2, Vector3((k - 2) * 0.062, 0.27 - absf(k - 2) * 0.02, 0.185), Vector3(0.075, 0.13, 0.03), root)
+	# 머리 + 흰 뺨 + 눈
+	egg.call(red, Vector3(0, 0.7, 0.05), Vector3(0.32, 0.31, 0.32), root)
 	for sd: float in [-1.0, 1.0]:
-		var eye := SphereMesh.new()
-		eye.radius = 0.04
-		eye.height = 0.08
-		add_mesh(eye, white, Vector3(sd * 0.08, 0.7, 0.14), Basis(), root)
-		add_mesh(eye, black, Vector3(sd * 0.09, 0.7, 0.17), Basis().scaled(Vector3.ONE * 0.55), root)
-	var tail := BoxMesh.new()
-	tail.size = Vector3(0.12, 0.42, 0.04)
-	add_mesh(tail, red, Vector3(0, 0.02, -0.18), Basis(Vector3.RIGHT, 0.5), root)
+		egg.call(white, Vector3(sd * 0.1, 0.685, 0.13), Vector3(0.13, 0.15, 0.13), root)
+		egg.call(yellow, Vector3(sd * 0.115, 0.725, 0.178), Vector3(0.07, 0.07, 0.035), root)
+		egg.call(black, Vector3(sd * 0.118, 0.725, 0.19), Vector3(0.042, 0.042, 0.03), root)
+		egg.call(white, Vector3(sd * 0.112, 0.738, 0.204), Vector3(0.013, 0.013, 0.01), root)
+	# 부리: 크게 굽은 윗부리 (밝은 뼈색 → 끝은 검정) + 작은 아랫부리
+	egg.call(bone, Vector3(0, 0.675, 0.215), Vector3(0.13, 0.13, 0.15), root)
+	egg.call(bone, Vector3(0, 0.63, 0.265), Vector3(0.095, 0.12, 0.09), root, Basis(Vector3.RIGHT, 0.35))
+	egg.call(black, Vector3(0, 0.575, 0.268), Vector3(0.055, 0.085, 0.05), root, Basis(Vector3.RIGHT, 0.1))
+	egg.call(black, Vector3(0, 0.6, 0.205), Vector3(0.09, 0.06, 0.09), root)
+	# 꼬리깃: 길게 늘어진 붉은 · 파란 깃
+	for k in 5:
+		var x := (k - 2) * 0.045
+		egg.call([blue, red, red, red, blue][k], Vector3(x, -0.16 - (0.1 if k == 2 else 0.0), -0.17), Vector3(0.06, 0.62 + (0.16 if k == 2 else 0.0), 0.03), root, Basis(Vector3.RIGHT, 0.22) * Basis(Vector3(0, 0, 1), x * 0.9))
+	# 날개: 위 붉은 덮깃 → 가운데 노랑 → 끝 파란 깃 여러 장
 	for sd: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
-		wing.position = Vector3(sd * 0.2, 0.42, 0)
+		wing.position = Vector3(sd * 0.2, 0.47, 0)
 		root.add_child(wing)
-		var wm := BoxMesh.new()
-		wm.size = Vector3(0.05, 0.34, 0.24)
-		add_mesh(wm, green, Vector3(0, -0.14, 0), Basis(), wing)
-		var tip := BoxMesh.new()
-		tip.size = Vector3(0.05, 0.12, 0.2)
-		add_mesh(tip, red, Vector3(0, -0.32, -0.02), Basis(), wing)
+		for k in 4:
+			var z := lerpf(0.07, -0.12, k / 3.0)
+			egg.call(blue, Vector3(sd * 0.02, -0.33 - k * 0.025, z - 0.03), Vector3(0.05, 0.34, 0.075), wing, Basis(Vector3.RIGHT, 0.18 + k * 0.05))
+		for k in 4:
+			var z := lerpf(0.08, -0.1, k / 3.0)
+			egg.call(yellow, Vector3(sd * 0.03, -0.2 - k * 0.012, z), Vector3(0.055, 0.2, 0.08), wing, Basis(Vector3.RIGHT, 0.15))
+		egg.call(red, Vector3(sd * 0.02, -0.07, 0.0), Vector3(0.11, 0.27, 0.27), wing)
 		if sd < 0:
 			_wing_l = wing
 		else:
 			_wing_r = wing
-	# 작은 삼각 해적 모자
-	var hat := CylinderMesh.new()
-	hat.top_radius = 0.1
-	hat.bottom_radius = 0.2
-	hat.height = 0.1
-	hat.radial_segments = 3
-	add_mesh(hat, black, Vector3(0, 0.83, 0.02), Basis(), root)
-	var skull := SphereMesh.new()
-	skull.radius = 0.025
-	skull.height = 0.05
-	add_mesh(skull, white, Vector3(0, 0.85, 0.15), Basis(), root)
+	# 발가락: 횃대를 쥔 발
+	for sd: float in [-1.0, 1.0]:
+		for t in 3:
+			egg.call(foot, Vector3(sd * 0.09 + (t - 1) * 0.03, 0.0, 0.07), Vector3(0.028, 0.07, 0.06), root)
+	# 해적 모자: 검은 챙 + 솟은 앞면 + 금테 + 해골
+	var brim := CylinderMesh.new()
+	brim.top_radius = 0.23
+	brim.bottom_radius = 0.2
+	brim.height = 0.035
+	brim.radial_segments = 28
+	add_mesh(brim, black, Vector3(0, 0.845, 0.02), Basis(), root)
+	var trim := TorusMesh.new()
+	trim.inner_radius = 0.215
+	trim.outer_radius = 0.24
+	trim.rings = 28
+	trim.ring_segments = 8
+	add_mesh(trim, gold, Vector3(0, 0.862, 0.02), Basis(), root)
+	egg.call(black, Vector3(0, 0.88, 0.0), Vector3(0.3, 0.22, 0.28), root)
+	egg.call(black, Vector3(0, 0.92, 0.12), Vector3(0.36, 0.2, 0.05), root, Basis(Vector3.RIGHT, -0.25))
+	egg.call(white, Vector3(0, 0.935, 0.155), Vector3(0.07, 0.065, 0.03), root)
+	egg.call(white, Vector3(0, 0.905, 0.152), Vector3(0.04, 0.03, 0.025), root)
+	for sd: float in [-1.0, 1.0]:
+		egg.call(black, Vector3(sd * 0.015, 0.937, 0.172), Vector3(0.017, 0.02, 0.01), root)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root

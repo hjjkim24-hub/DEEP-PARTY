@@ -1725,8 +1725,12 @@ func _lights_decor() -> void:
 	bm.height = 2.0
 	bm.radial_segments = 8
 	bm.rings = 4
-	_multi(bm, _glow(Color(1.0, 0.72, 0.36), 4.5), bulbs)
-	_multi(bm, _glow(Color(0.5, 1.0, 0.45), 4.0), bulbs_g)
+	for q in [[Color(1.0, 0.72, 0.36), 2.6, bulbs], [Color(0.5, 1.0, 0.45), 2.4, bulbs_g]]:
+		var gm := _glow(q[0], q[1])
+		gm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER      # 카메라 코앞의 전구가 큰 흰 덩어리로 화면을 가리지 않게
+		gm.distance_fade_min_distance = 4.0
+		gm.distance_fade_max_distance = 9.0
+		_multi(bm, gm, q[2])
 	# 갑판 가장자리 등불 기둥 (뱃전 길 칸 사이, 바깥쪽)
 	var post_m := smat(Color(0.25, 0.16, 0.1), "wood", 0.0, Vector3(0, 1, 0))
 	for sd: float in [-1.0, 1.0]:
