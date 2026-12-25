@@ -39,6 +39,9 @@ var _ready_state := {}       ## slot → bool
 var _cards := {}             ## slot → {status: Label, panel}
 var _demo_vp: SubViewport
 var _demo: Control
+## 보상 안내 줄: "auto" = 등수별 동전 · "" = 안 보임 · 그 밖엔 그 글 그대로 (해변 레이스는 동전이 아니라 주사위 고르는 순서)
+var reward_text := "auto"
+
 var _info: Control           ## 제목 등을 읽으려고 잠깐 만든 미니게임
 var _t := 0.0
 var _rec_dot: Control
@@ -425,11 +428,15 @@ func _build() -> void:
 		hv.add_child(row)
 		desc = lt
 	# 보상 안내
-	var rw := Rules.MINIGAME_REWARDS
-	var reward := HudStyle.label(tr("Rewards: 1st +%d · 2nd +%d · 3rd +%d · 4th +%d coins") % [rw[0], rw[1], rw[2], rw[3]], 19, Color(0.45, 0.28, 0.08), HudStyle.SERIF)
-	reward.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	reward.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	hv.add_child(reward)
+	if reward_text != "":
+		var rw := Rules.MINIGAME_REWARDS
+		var rt := reward_text
+		if rt == "auto":
+			rt = tr("Rewards: 1st +%d · 2nd +%d · 3rd +%d · 4th +%d coins") % [rw[0], rw[1], rw[2], rw[3]]
+		var reward := HudStyle.label(rt, 19, Color(0.45, 0.28, 0.08), HudStyle.SERIF)
+		reward.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+		reward.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		hv.add_child(reward)
 	if desc:
 		_fit_desc.call_deferred(desc, side)
 	var ctrl := PanelContainer.new()
@@ -662,7 +669,7 @@ func _player_card(p: Dictionary) -> Control:
 		b.custom_minimum_size = Vector2(104, 62)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.add_theme_font_size_override("font_size", 22)
+		b.add_theme_font_size_override("font_size", 19)
 		b.add_theme_font_override("font", PirateFonts.title_for(tr(b.text)))
 		var red := Color(0.55, 0.1, 0.07)
 		b.add_theme_stylebox_override("normal", _box(red, Color(0.85, 0.65, 0.3), 3, 14))

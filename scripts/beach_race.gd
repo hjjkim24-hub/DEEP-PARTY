@@ -332,7 +332,9 @@ func _round_minigame() -> Array:
 		order = rig_ranking.duplicate()
 		_mg_ranks = {}
 	else:
+		_mg_reward_text = tr("The higher you finish, the sooner you pick this round's special die.")
 		order = await _play_minigame(rig_minigame)
+		_mg_reward_text = "auto"
 	rig_ranking = []
 	rig_minigame = ""
 	await _dice_draft(order)

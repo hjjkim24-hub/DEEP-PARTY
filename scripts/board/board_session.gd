@@ -4175,6 +4175,7 @@ func _run_minigame(lander: Dictionary) -> void:
 	await get_tree().create_timer(0.8, false).timeout
 
 
+var _mg_reward_text := "auto"     ## 소개 화면의 보상 안내 줄 (MinigameIntro.reward_text)
 var _mg_deck: Array = []     ## 아직 안 나온 미니게임 (다 돌면 다시 섞음 → 한 판 안에서 겹치지 않게)
 var _mg_last := ""
 
@@ -4225,6 +4226,7 @@ func _play_minigame(id: String) -> Array:
 	var net_mode := ("host" if Net.is_host() else "client") if _online else ""
 	var mg_seed := _rng.randi() % 2000000000 + 1
 	var intro := MinigameIntro.new()
+	intro.reward_text = _mg_reward_text
 	intro.setup(id, _pawns, auto, hint_cb)
 	intro.net_setup(net_mode, GameState.my_slot)
 	layer.add_child(intro)

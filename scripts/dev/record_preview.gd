@@ -59,6 +59,13 @@ func _ready() -> void:
 	var t := 0.0
 	var lim := float(OS.get_environment("PREVIEW_SECS")) if OS.get_environment("PREVIEW_SECS") != "" else 12.0
 	while t < lim:
+		if OS.get_environment("REC_CLEAN") != "":      # 글씨 없는 영상 (어느 언어에서나 쓰게)
+			_hide_hud(mg)
+			if mg.get("vp") is SubViewport:      # 영상은 720p 로 줄여 저장하므로 3D 도 그만큼만 (녹화 시간 절반)
+				(mg.get("vp") as SubViewport).scaling_3d_scale = 0.667
+			for k in ["_overlay", "_chips"]:
+				if mg.get(k) is CanvasItem:
+					(mg.get(k) as CanvasItem).visible = false
 		await get_tree().process_frame
 		t += get_process_delta_time()
 		if done[0]:
@@ -71,3 +78,7 @@ func _hide_hud(mg: Node) -> void:
 		var c = mg.get(k)
 		if c is CanvasItem:
 			(c as CanvasItem).visible = false
+			if k == "_timer_label" and (c as Node).get_parent() is CanvasItem and (c as Node).get_parent() != mg:
+				((c as Node).get_parent() as CanvasItem).modulate.a = 0.0      # 시간 판째로 (visible 은 게임이 매 프레임 다시 켬)
+	for l in mg.find_children("*", "Label", true, false) + mg.find_children("*", "Label3D", true, false):
+		l.modulate.a = 0.0

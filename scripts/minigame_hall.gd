@@ -14,11 +14,12 @@ const MAIN_MENU := "res://scenes/main_menu.tscn"
 const THUMB_DIR := "res://textures/ui/minigames/"
 
 const PER_PAGE := 9
-const PEARL := Color("eafffa")
-const AQUA := Color("5ff2d6")
-const GOLD := Color("ffcf4a")
-const TEXT_DIM := Color(0.75, 0.95, 0.9, 0.78)
-const DEEP := Color(0.0, 0.1, 0.1)
+# 메인 메뉴 · 보드와 같은 먹색 · 놋쇠 · 뼈색
+const PEARL := HudStyle.BONE_HI
+const AQUA := HudStyle.BRASS_HI
+const GOLD := HudStyle.BRASS_HI
+const TEXT_DIM := Color(0.914, 0.875, 0.784, 0.8)
+const DEEP := HudStyle.INK
 const THUMB_SIZE := Vector2(360, 202)
 
 var _ids: Array = []
@@ -210,10 +211,10 @@ func _card(id: String) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = THUMB_SIZE + Vector2(20, 66)
-	b.add_theme_stylebox_override("normal", _glass(Color(0.02, 0.13, 0.13, 0.72), Color(PEARL, 0.22), 1, 16))
-	b.add_theme_stylebox_override("hover", _glass(Color(0.05, 0.3, 0.28, 0.82), Color(AQUA, 0.85), 2, 16))
-	b.add_theme_stylebox_override("pressed", _glass(Color(0.03, 0.22, 0.2, 0.85), AQUA, 2, 16))
-	b.add_theme_stylebox_override("focus", _glass(Color(0, 0, 0, 0), Color(AQUA, 0.9), 2, 16))
+	b.add_theme_stylebox_override("normal", _glass(Color(HudStyle.INK, 0.84), Color(HudStyle.BRASS, 0.38), 1, 3))
+	b.add_theme_stylebox_override("hover", _glass(Color(0.14, 0.105, 0.045, 0.92), Color(HudStyle.BRASS_HI, 0.95), 2, 3))
+	b.add_theme_stylebox_override("pressed", _glass(Color(0.2, 0.14, 0.05, 0.95), HudStyle.BRASS_HI, 2, 3))
+	b.add_theme_stylebox_override("focus", _glass(Color(0, 0, 0, 0), Color(HudStyle.BRASS_HI, 0.9), 2, 3))
 	b.set_meta("sfx", "click")
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -231,7 +232,7 @@ func _card(id: String) -> Button:
 	clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 	var cs := StyleBoxFlat.new()
 	cs.bg_color = Color.WHITE
-	cs.set_corner_radius_all(10)
+	cs.set_corner_radius_all(2)
 	clip.add_theme_stylebox_override("panel", cs)
 	v.add_child(clip)
 	var tr_ := TextureRect.new()
@@ -258,7 +259,7 @@ func _card(id: String) -> Button:
 	if _net == "client":
 		b.disabled = true
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_theme_stylebox_override("disabled", _glass(Color(0.02, 0.13, 0.13, 0.72), Color(PEARL, 0.22), 1, 16))
+		b.add_theme_stylebox_override("disabled", _glass(Color(HudStyle.INK, 0.84), Color(HudStyle.BRASS, 0.38), 1, 3))
 	else:
 		b.pressed.connect(_play.bind(id))
 	return b
@@ -292,6 +293,7 @@ func _play(id: String, seed_: int = 0) -> void:
 	_ui.visible = false
 	# 소개 화면 (설명 · 조작 · 준비 버튼)
 	var intro := MinigameIntro.new()
+	intro.reward_text = ""      # 여기선 동전을 주지 않음
 	intro.setup(id, _players, GameState.debug_auto_minigames, Callable())
 	intro.net_setup(_net, GameState.my_slot)
 	_layer.add_child(intro)
@@ -483,7 +485,7 @@ func _outlined(text: String, size_: int, col: Color = PEARL, outline: int = 12) 
 	return l
 
 
-func _glass(bg: Color, border: Color, bw: int, radius: int = 14) -> StyleBoxFlat:
+func _glass(bg: Color, border: Color, bw: int, radius: int = 3) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
@@ -505,19 +507,18 @@ func _glass_button(text: String, min_size: Vector2, font_size: int, primary: boo
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", font_size)
-	b.add_theme_color_override("font_color", DEEP if primary else PEARL)
-	b.add_theme_color_override("font_hover_color", DEEP if primary else PEARL)
-	b.add_theme_color_override("font_focus_color", DEEP if primary else PEARL)
-	b.add_theme_color_override("font_pressed_color", DEEP if primary else PEARL)
+	b.add_theme_color_override("font_color", HudStyle.BRASS_HI if primary else PEARL)
+	b.add_theme_color_override("font_hover_color", HudStyle.BRASS_HI if primary else PEARL)
+	b.add_theme_color_override("font_focus_color", HudStyle.BRASS_HI if primary else PEARL)
+	b.add_theme_color_override("font_pressed_color", HudStyle.BRASS_HI if primary else PEARL)
 	b.add_theme_color_override("font_disabled_color", Color(PEARL, 0.3))
-	if primary:
-		b.add_theme_stylebox_override("normal", _glass(Color(AQUA, 0.92), Color(PEARL, 0.7), 1))
-		b.add_theme_stylebox_override("hover", _glass(Color(0.6, 1.0, 0.9), PEARL, 2))
-		b.add_theme_stylebox_override("pressed", _glass(Color(0.3, 0.8, 0.7), PEARL, 2))
-	else:
-		b.add_theme_stylebox_override("normal", _glass(Color(0.01, 0.13, 0.13, 0.7), Color(PEARL, 0.26), 1))
-		b.add_theme_stylebox_override("hover", _glass(Color(0.05, 0.3, 0.28, 0.8), Color(AQUA, 0.7), 1))
-		b.add_theme_stylebox_override("pressed", _glass(Color(0.03, 0.22, 0.2, 0.85), AQUA, 1))
-	b.add_theme_stylebox_override("disabled", _glass(Color(0.01, 0.1, 0.1, 0.4), Color(PEARL, 0.1), 1))
-	b.add_theme_stylebox_override("focus", _glass(Color(0, 0, 0, 0), Color(AQUA, 0.9), 2))
+	var pairs := {"normal": 0.0, "hover": 1.0, "pressed": 1.0}
+	for k: String in pairs:
+		var hot: bool = pairs[k] > 0.5
+		if primary:
+			b.add_theme_stylebox_override(k, _glass(Color(0.3, 0.21, 0.08, 0.95) if hot else Color(0.2, 0.14, 0.05, 0.92), Color(HudStyle.BRASS_HI, 0.95 if hot else 0.75), 1))
+		else:
+			b.add_theme_stylebox_override(k, _glass(Color(0.14, 0.105, 0.045, 0.92) if hot else Color(HudStyle.INK, 0.84), Color(HudStyle.BRASS, 0.9 if hot else 0.42), 1))
+	b.add_theme_stylebox_override("disabled", _glass(Color(HudStyle.INK, 0.45), Color(HudStyle.BRASS, 0.15), 1))
+	b.add_theme_stylebox_override("focus", _glass(Color(0, 0, 0, 0), Color(HudStyle.BRASS_HI, 0.9), 1))
 	return b
