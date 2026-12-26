@@ -84,6 +84,12 @@ var _roll := 0.0              ## 화면 기울기 (급회전 때 배가 기우�
 var _follow: Node3D = null    ## 이 말을 카메라가 따라감
 var _yaw := 0.0               ## 카메라가 말 둘레를 돈 각도 (0 = 남쪽에서 북쪽을 봄)
 var _yaw_goal := 0.0
+var _yaw_vel := 0.0           ## 자동 회전 속도 (갑자기 돌거나 멈추지 않게)
+var _yaw_user := 0.0          ## 오른쪽 버튼으로 더 돌려 본 각도 (좌우)
+var _pitch_user := 0.0        ## 오른쪽 버튼으로 더 기울여 본 각도 (위아래)
+var _look_hold := 0.0         ## 손으로 돌린 뒤 이 시간 동안은 그대로 둠
+var _wheel_zoom := false      ## 지금 거리가 휠로 맞춘 것인지
+var _pref_zoom := -1.0        ## 휠로 맞춘 거리 (다음 차례에도 이어 씀, 해변 레이스)
 var _yaw_key := ""            ## 마지막으로 방향을 잰 칸 (칸이 바뀔 때만 다시 잼)
 var _cam_tween: Tween
 var _ui: CanvasLayer
@@ -490,11 +496,22 @@ func _my_pawn() -> Dictionary:
 func _apply_camera() -> void:
 	# 멀어질수록 더 위에서 내려다보게 (아주 멀면 보드판 전체가 보임)
 	var off := Vector3(0, CLOSE.y * _zoom * (1.0 + 0.35 * maxf(_zoom - 1.0, 0.0)), CLOSE.z * _zoom)
-	off = off.rotated(Vector3.UP, _yaw)
+	var yaw := _view_yaw()
+	var look := _focus + Vector3(0, 0.9, 0)
+	if _cam_turns():
+		# 길을 따라가는 맵: 조금 더 위에서, 말보다 살짝 앞을 봐서 갈 길이 보이게 (섬 전체를 볼 땐 원래대로)
+		var near := 1.0 - smoothstep(1.7, 2.6, _zoom)
+		var d := off.length()
+		var pit := clampf(atan2(off.y, off.z) + 0.15 * near + _pitch_user, 0.2, 1.35)
+		off = Vector3(0, sin(pit) * d, cos(pit) * d)
+		look += Vector3(0, 0, -1.4 * near).rotated(Vector3.UP, yaw)
+	off = off.rotated(Vector3.UP, yaw)
 	if _dice:
-		_dice.view_yaw = _yaw
+		_dice.view_yaw = yaw
 	_camera.position = _focus + off
-	_camera.look_at(_focus + Vector3(0, 0.9, 0), Vector3.UP)
+	if _cam_turns():      # 언덕 속으로 파묻히지 않게
+		_camera.position.y = maxf(_camera.position.y, world.ground_height(_camera.position.x, _camera.position.z) + 1.0)
+	_camera.look_at(look, Vector3.UP)
 	if _cine > 0.001:
 		_camera.transform = _camera.transform.interpolate_with(_cine_xf, _cine)
 	if absf(_roll) > 0.0001:
@@ -506,7 +523,12 @@ func _apply_camera() -> void:
 
 func _process(delta: float) -> void:
 	if _follow and is_instance_valid(_follow):
-		_focus = _focus.lerp(_follow.position, 1.0 - exp(-delta * 7.0))
+		if _cam_turns():      # 콩콩 뛸 때 화면까지 위아래로 출렁이지 않게 높이는 천천히
+			var fp := _follow.position
+			var a := 1.0 - exp(-delta * 5.5)
+			_focus = Vector3(lerpf(_focus.x, fp.x, a), lerpf(_focus.y, fp.y, 1.0 - exp(-delta * 2.4)), lerpf(_focus.z, fp.z, a))
+		else:
+			_focus = _focus.lerp(_follow.position, 1.0 - exp(-delta * 7.0))
 	if _cam_turns():
 		_turn_camera(delta)
 	_smooth_zoom(delta)
@@ -543,20 +565,50 @@ func _cam_turns() -> bool:
 ## 따라가는 말이 앞으로 갈 길 쪽을 보도록 카메라를 천천히 돌림.
 ##   멀리서 보는 중(전체 보기)이면 원래 방향(남쪽)으로 돌아옴
 func _turn_camera(delta: float) -> void:
-	if _zoom > 2.2:
+	if _zoom > 2.2 and not _wheel_zoom:      # 섬 전체를 비추는 연출만 북쪽 고정 (휠로 멀리 볼 땐 보던 방향 그대로)
 		_yaw_goal = 0.0
 		_yaw_key = ""
+		_yaw_user = lerpf(_yaw_user, 0.0, 1.0 - exp(-delta * 3.0))
+		_pitch_user = lerpf(_pitch_user, 0.0, 1.0 - exp(-delta * 3.0))
 	elif _follow and is_instance_valid(_follow):
 		for q in _pawns:
 			if q["node"] == _follow:
-				var key := "%d" % int(q["tile"])
+				var key := "%d:%d" % [int(q["slot"]), int(q["tile"])]
 				if key != _yaw_key:
 					_yaw_key = key
 					var f := _path_heading(int(q["tile"]))
 					if f.length() > 0.5:
 						_yaw_goal = atan2(-f.x, -f.z)
 				break
-	_yaw = lerp_angle(_yaw, _yaw_goal, 1.0 - exp(-delta * 1.7))
+		# 손으로 돌려 본 각도는 잠깐 그대로 두고, 말이 움직이면 천천히 뒤로 돌아옴
+		_look_hold = maxf(0.0, _look_hold - delta)
+		if _look_hold <= 0.0 and Vector2(_follow.position.x - _focus.x, _follow.position.z - _focus.z).length() > 0.25:
+			var k := 1.0 - exp(-delta * 1.4)
+			_yaw_user = lerp_angle(_yaw_user, 0.0, k)
+			_pitch_user = lerpf(_pitch_user, 0.0, k)
+	# 용수철처럼: 천천히 돌기 시작해서 천천히 멈춤
+	var dt := minf(delta, 0.05)
+	const W := 2.6
+	var diff := angle_difference(_yaw, _yaw_goal)
+	_yaw_vel += (diff * W * W - _yaw_vel * 2.0 * W) * dt
+	_yaw = wrapf(_yaw + _yaw_vel * dt, -PI, PI)
+
+
+## 지금 화면이 보는 방향 (자동 회전 + 손으로 돌린 만큼)
+func _view_yaw() -> float:
+	return _yaw + _yaw_user
+
+
+## 오른쪽 버튼 끌기: 말 둘레로 돌려 보기 (좌우) · 위에서 / 낮게 보기 (위아래)
+func _cam_orbit(rel: Vector2) -> void:
+	_yaw_user = wrapf(_yaw_user - rel.x * 0.005, -PI, PI)
+	_pitch_user = clampf(_pitch_user + rel.y * 0.004, -0.45, 0.8)
+	_look_hold = 2.5
+
+
+## 차례마다 다가가는 거리: 휠로 맞춰 둔 거리가 있으면 그걸 씀
+func _turn_zoom(z: float) -> float:
+	return clampf(_pref_zoom, ZOOM_MIN, 2.6) if _cam_turns() and _pref_zoom > 0.0 else z
 
 
 ## 카메라와 말 사이(또는 카메라 바로 옆)에 있는 야자수 · 덤불은 숨김 (잎이 화면을 덮지 않게)
@@ -588,7 +640,7 @@ func _path_heading(t: int) -> Vector3:
 	var nx: Array = world.spaces[t]["next"]
 	for first in nx:
 		var cur := int(first)
-		for i in 2:
+		for i in 3:
 			var nn: Array = world.spaces[cur]["next"]
 			if nn.is_empty():
 				break
@@ -639,6 +691,7 @@ func _cinematic(from: Vector3, at: Vector3, to: float, time: float) -> void:
 func _move_camera(focus: Vector3, zoom: float, time: float) -> void:
 	if _cam_tween:
 		_cam_tween.kill()
+	_wheel_zoom = false
 	_zoom_goal = -1.0   # 연출 카메라가 줌을 잡으면 휠 줌 따라가기는 멈춤
 	_cam_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_cam_tween.tween_property(self, "_focus", focus, time)
@@ -650,7 +703,7 @@ func focus_on(p: Dictionary, time: float = 0.9) -> void:
 	if not _cam_follow_ok(p):
 		return
 	_follow = null
-	_move_camera((p["node"] as Node3D).position, 1.0, time)
+	_move_camera((p["node"] as Node3D).position, _turn_zoom(1.0), time)
 
 
 ## 남의 말 차례에 카메라를 그 말로 데려갈지.
@@ -668,6 +721,18 @@ func _focus_my_pawn() -> void:
 	if me.is_empty():
 		return
 	_follow = null
+	if _cam_turns():      # 해변 레이스: 내 말 바로 뒤로, 앞길을 보며
+		var f := _path_heading(int(me["tile"]))
+		if f.length() > 0.5:
+			_yaw_goal = atan2(-f.x, -f.z)
+		_look_hold = 0.0
+		var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		t.tween_property(self, "_yaw_user", 0.0, 0.7)
+		t.tween_property(self, "_pitch_user", 0.0, 0.7)
+		_pref_zoom = -1.0
+		_move_camera((me["node"] as Node3D).position, 1.6, 0.7)
+		_focused = true
+		return
 	_move_camera((me["node"] as Node3D).position, clampf(ZOOM_MIN * pow(1.0 / 0.88, 14), ZOOM_MIN, world.zoom_max), 0.8)
 	_focused = true
 
@@ -716,7 +781,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_cam_wheel(mb)
 	var mm := event as InputEventMouseMotion
-	if mm and _dragging:
+	if mm and _cam_turns() and mm.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		_cam_orbit(mm.relative)
+	elif mm and _dragging:
 		_cam_pan(mm.relative)
 
 
@@ -726,10 +793,13 @@ func _cam_wheel(mb: InputEventMouseButton) -> bool:
 		return false
 	if _cam_tween:
 		_cam_tween.kill()
-	_free_view = true
+	_wheel_zoom = true
+	if not _cam_turns():      # 해변 레이스는 거리만 바꾼 걸로 따라가기가 풀리지 않음
+		_free_view = true
 	# 바로 바꾸지 않고 목표만 옮김 → _smooth_zoom 이 부드럽게 따라감 (휠을 여러 번 굴리면 목표가 쌓임)
 	var base := _zoom_goal if _zoom_goal > 0.0 else _zoom
 	_zoom_goal = clampf(base * (0.88 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88), ZOOM_MIN, world.zoom_max)
+	_pref_zoom = _zoom_goal
 	return true
 
 
@@ -751,7 +821,7 @@ func _cam_pan(rel: Vector2) -> void:
 	_follow = null
 	_free_view = true
 	var k := 0.02 * _zoom
-	_focus += Vector3(-rel.x * k, 0, -rel.y * k).rotated(Vector3.UP, _yaw)   # 카메라가 돌아가 있어도 끈 방향대로
+	_focus += Vector3(-rel.x * k, 0, -rel.y * k).rotated(Vector3.UP, _view_yaw())   # 카메라가 돌아가 있어도 끈 방향대로
 	_focus.x = clampf(_focus.x, world.view_center.x - world.half_w, world.view_center.x + world.half_w)
 	_focus.z = clampf(_focus.z, world.view_center.z - world.half_d, world.view_center.z + world.half_d)
 
@@ -890,6 +960,17 @@ func _build_ui() -> void:
 	_my_pawn_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_my_pawn_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_my_pawn_btn.visible = false
+	if _cam_turns():      # 시점 돌리기 안내 (내 말 버튼 바로 위에 같이 붙어 다님)
+		var look := HudStyle.key_button("RIGHT DRAG", "LOOK AROUND")
+		look.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for lb in look.find_children("*", "Label", true, false):      # 언어를 바꿔도 따라 바뀌게
+			(lb as Label).auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+		look.focus_mode = Control.FOCUS_NONE
+		_my_pawn_btn.add_child(look)
+		var put := func() -> void: look.position = Vector2(_my_pawn_btn.size.x - look.size.x, -look.size.y - 8.0)
+		look.resized.connect(put)
+		_my_pawn_btn.resized.connect(put)
+		put.call_deferred()
 
 	_popup_root = Control.new()
 	_popup_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1489,12 +1570,13 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_follow = null
 		if _cam_follow_ok(p):
 			# 내 차례는 조금 물러서서 (주변 칸과 갈림길이 보이게)
-			_move_camera(node.position + Vector3(0, 1.3, 0), 1.6 if _ctl(p) == "me" else 1.25, 0.6)
+			_move_camera(node.position + Vector3(0, 1.3, 0), _turn_zoom(1.6 if _ctl(p) == "me" else 1.25), 0.6)
 	await get_tree().create_timer(0.6, false).timeout
 	# 보드마다: 주사위 대신 다른 걸 할 수 있음 (해변 레이스: 상점). true 면 이번 차례는 이동 없이 끝
 	if await _pre_turn(p):
 		_landed = true
 		return
+	_turn_dice(p)
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	# 주사위 굴리기 전: 아이템을 쓸 수 있음 (순간이동서를 쓰면 이번 차례는 이동으로 끝)
 	if _is_remote(p):
@@ -1572,6 +1654,7 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	_pawn_bump(node)
 	await _roll_show(p, n)
 	Audio.play("dice_land")
+	n = await _bonus_sum(p, n)
 	if netted:
 		_free_net(p)
 	# 추가 주사위 (1~3) 를 한 번 더 굴려 더함
@@ -1591,10 +1674,12 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	n = await _after_roll(p, n)
 	_last_roll = n
 	_steps_left = n
-	_steps_label.text = str(n)
-	_steps_label.visible = true
-	_pop(_steps_label)
-	await get_tree().create_timer(0.45, false).timeout
+	if not bool(p.get("moved_back", false)):
+		_steps_label.text = str(n)
+		_steps_label.visible = true
+		_pop(_steps_label)
+		await get_tree().create_timer(0.45, false).timeout
+	p.erase("moved_back")
 	_dice.hide_dice()
 	if _cam_follow_ok(p):
 		_follow = node
@@ -1656,6 +1741,16 @@ static func _keep_words(t: String) -> String:
 ## 주사위 숫자 (보드마다: 해변 레이스는 고른 특수 주사위)
 func _roll_value(_p: Dictionary) -> int:
 	return _rng.randi_range(1, 6)
+
+
+## 차례 주사위를 띄우기 직전 (해변 레이스: 미니게임 주사위를 옆에 같이 띄움)
+func _turn_dice(_p: Dictionary) -> void:
+	pass
+
+
+## 같이 굴린 다른 주사위 더하기 (기본: 없음)
+func _bonus_sum(_p: Dictionary, n: int) -> int:
+	return n
 
 
 ## 주사위가 굴러 숫자가 보이는 연출 (기본: 보통 주사위)

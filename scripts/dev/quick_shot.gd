@@ -815,7 +815,7 @@ func _run() -> void:
 		die.set_process(false)
 		var body: MeshInstance3D = die.get_child(0)
 		DirAccess.make_dir_recursive_absolute("res://textures/ui/dice")
-		for id in ["normal", "big", "gamble", "even", "odd", "small"]:
+		for id in ["big", "gamble", "even", "odd", "small", "golden", "skull"]:
 			die.set_skin("" if id == "normal" else id)
 			die.scale = Vector3.ONE * (0.72 if id == "small" else 1.0)     # 작은 주사위는 작게
 			# 칸 1 (위) · 2 · 3 이 보이게: 위 · 앞 · 오른쪽
@@ -825,6 +825,15 @@ func _run() -> void:
 			var img := vp.get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://textures/ui/dice/%s.png" % id))
 			print("DICEICON ", id)
+		if OS.get_environment("DICEFACE") != "":      # 숫자 면이 똑바로 서서 멈추는지
+			die.set_skin(OS.get_environment("DICEFACE"))
+			die.scale = Vector3.ONE
+			camn.look_at_from_position(Vector3(0, 3.0, 3.6), Vector3.ZERO, Vector3.UP)
+			for f in range(1, 7):
+				body.basis = die.landing(f)
+				for z in 6:
+					await RenderingServer.frame_post_draw
+				vp.get_texture().get_image().save_png("/tmp/face_%d.png" % f)
 		get_tree().quit(0)
 		return
 	# tutmap: 튜토리얼 보드 전체 모습 (안내창 · UI 없이 위에서 · 비스듬히)
@@ -1630,6 +1639,11 @@ func _run() -> void:
 			Engine.time_scale = float(OS.get_environment("SIM_SPEED")) if OS.get_environment("SIM_SPEED") != "" else 8.0
 			var last_r := -1
 			while not bool(gr.get("_ended")) and not bool(gr._game_over):
+				if OS.get_environment("NO_MG") != "":      # 미니게임은 건너뛰고 무작위 등수로 (보드 규칙만 빠르게)
+					Engine.time_scale = float(OS.get_environment("SIM_SPEED"))
+					if gr.rig_ranking.is_empty():
+						gr.rig_ranking = gr._pawns.duplicate()
+						gr.rig_ranking.shuffle()
 				if int(gr._round) != last_r:
 					last_r = int(gr._round)
 					var st := []
@@ -1700,28 +1714,64 @@ func _run() -> void:
 				await get_tree().create_timer(2.5, false).timeout
 				# 도박 주사위로 10
 				var p0: Dictionary = gr._pawns[0]
-				p0["rdie"] = "gamble"
+				p0["rdie"] = "skull"
+				gr.rig_bonus_face = 0
 				var nd: Node3D = p0["node"]
 				gr._follow = null
 				gr._move_camera(nd.position + Vector3(0, 1.3, 0), 1.0, 0.3)
 				await get_tree().create_timer(0.5, false).timeout
-				gr._pre_turn(p0)
+				gr._turn_dice(p0)
 				gr._dice.show_at(nd.position + Vector3(0, gr.DICE_H, 0))
 				await get_tree().create_timer(0.6, false).timeout
-				await gr._roll_show(p0, 10)
+				await gr._roll_show(p0, 4)
+				gr._bonus_sum(p0, 4)
 				await get_tree().create_timer(0.2, false).timeout
 				await _shot("dice_gamble_10")
-			else:
+			elif not "turnshot" in _want:
 				await gr._dice_draft(order)
 			var got := []
 			for q in order:
 				got.append(String(q.get("rdie", "?")))
 			print("DRAFT ", got)
 			var hist := {}
-			for k in 300:
-				var v: int = gr._roll_value(order[0])
-				hist[v] = int(hist.get(v, 0)) + 1
-			print("DRAFT roll hist ", order[0]["rdie"], " ", hist)
+			var dup := 0
+			for k in 5000:
+				var off: Array = gr._draw_dice(4)
+				for id in off:
+					hist[id] = int(hist.get(id, 0)) + 1
+				if off.any(func(x: String) -> bool: return off.count(x) > 1):
+					dup += 1
+			for id in hist:
+				print("DRAFT 확률 ", id, " %.1f%%" % (hist[id] / 200.0))
+			print("DRAFT 같은 게 섞인 비율 %.0f%%" % (dup / 50.0))
+			# 특수 주사위 실제 차례: 해골 -3 (합 -2) · 황금 (합만큼 동전)
+			for tc in [["skull", 1, 1], ["skull", 3, 1], ["skull", 5, 4], ["golden", 4, 2], ["gamble", 3, 0]]:
+				var tp: Dictionary = gr._pawns[1]
+				var tk: int = wr.start_index
+				var trl := [tk]
+				for z in 14:
+					tk = int(wr.spaces[tk]["next"][0])
+					trl.append(tk)
+				tp["tile"] = tk
+				tp["trail"] = trl
+				tp["rdie"] = tc[0]
+				tp["coins"] = 10
+				(tp["node"] as Node3D).position = gr._spot_on(tk, tp)
+				gr._update_togo(tp)
+				var before: int = gr.to_goal(tp)
+				gr.rig_bonus_face = tc[2]
+				if "turnshot" in _want:      # 실제 차례에서 두 주사위가 도는 모습 · 합 · 동전 · 뒤로
+					if tc[0] == "gamble" or tc[1] in [1, 3]:
+						continue
+					gr._play_turn(tp, tc[1])
+					for z in 9:
+						await get_tree().create_timer(0.55, false).timeout
+						await _shot("turn_%s%d_%d" % [tc[0], tc[1], z])
+					await get_tree().create_timer(5.0, false).timeout
+					continue
+				await gr._play_turn(tp, tc[1])
+				print("DICETEST %s 기본 %d 면 %d -> 이동 %d 동전 %+d fail=%s" % [tc[0], tc[1], tc[2], before - gr.to_goal(tp), int(tp["coins"]) - 10, tp.get("gate_fail", false)])
+				tp.erase("gate_fail")
 			get_tree().quit(0)
 			return
 		if "shoptest" in _want:
@@ -1792,6 +1842,26 @@ func _run() -> void:
 				gr._yaw_key = ""
 				await get_tree().create_timer(4.0).timeout
 				await _shot("chase_%02d" % k)
+				if k == 18:      # 오른쪽 버튼으로 돌려 보기 · 휠로 멀리 보기
+					var me2 := InputEventMouseMotion.new()
+					me2.button_mask = MOUSE_BUTTON_MASK_RIGHT
+					me2.relative = Vector2(220, 60)
+					gr._unhandled_input(me2)
+					await get_tree().create_timer(0.5).timeout
+					await _shot("orbit")
+					print("CAM user yaw %.2f pitch %.2f" % [gr._yaw_user, gr._pitch_user])
+					var y0: float = gr._view_yaw()
+					for z in 9:
+						var wh := InputEventMouseButton.new()
+						wh.button_index = MOUSE_BUTTON_WHEEL_DOWN
+						wh.pressed = true
+						gr._unhandled_input(wh)
+					await get_tree().create_timer(3.0).timeout
+					await _shot("wheel_far")
+					print("CAM zoom %.2f yaw change %.3f free=%s" % [gr._zoom, angle_difference(y0, gr._view_yaw()), gr._free_view])
+					gr._focus_my_pawn()
+					await get_tree().create_timer(3.0).timeout
+					print("CAM after TAB user %.3f zoom %.2f" % [gr._yaw_user, gr._zoom])
 			get_tree().quit(0)
 			return
 		if "pauseshot" in _want:
@@ -1921,7 +1991,7 @@ func _run() -> void:
 				for f in 6:
 					await get_tree().process_frame
 				await get_tree().create_timer(1.0).timeout
-				gr._rule_card(tr("LIGHTHOUSE STAIRS"), tr("You need the exact number to enter the lighthouse.\nRoll too high and you stay where you are this turn."), 60.0)
+				gr._rule_card(tr("LIGHTHOUSE STAIRS"), tr("Your total, or either die on its own, must match the tiles left.\nRoll too high and you stay where you are this turn."), 60.0)
 				for f in 4:
 					await get_tree().process_frame
 				await _settle()

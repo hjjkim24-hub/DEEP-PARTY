@@ -80,19 +80,20 @@ func set_skin(skin: String) -> void:
 	m.normal_texture = t[1]
 	m.roughness_texture = t[2]
 	# 상아 빛(에미션)은 상아 주사위에만 (검붉은 도박 주사위가 뿌옇게 뜨지 않게)
-	m.emission = Color(0.14, 0.11, 0.07) if skin in ["", "even", "odd", "small", "big"] else Color(0.03, 0.01, 0.01)
+	m.emission = Color(0.14, 0.11, 0.07) if skin in ["", "even", "odd", "small", "big", "golden"] else Color(0.03, 0.01, 0.01)
 
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
 	_bob += delta
-	position = _anchor + Vector3(0, sin(_bob * 2.4) * 0.12, 0)
+	position = _anchor + side + Vector3(0, sin(_bob * 2.4) * 0.12, 0)
 	if spinning:
 		_body.basis = (Basis(_spin_axis, delta * _spin_speed) * _body.basis).orthonormalized()
 		_spin_axis = _spin_axis.rotated(Vector3.UP, delta * 0.7).normalized()
 
 
+var side := Vector3.ZERO   ## 두 개를 나란히 띄울 때 옆으로 비킨 만큼
 var view_yaw := 0.0   ## 보드 카메라가 돈 각도 (숫자 면이 카메라 쪽으로 기울게)
 
 
@@ -111,6 +112,15 @@ func move_anchor(p: Vector3) -> void:
 	_anchor = p
 
 
+## 면마다 글자가 카메라에서 똑바로 보이게 돌릴 각도 (숫자가 적힌 주사위: 9 가 6 으로 보이지 않게)
+const UPRIGHT := {1: 0.0, 2: 0.0, 3: -PI / 2, 4: PI / 2, 5: PI, 6: 0.0}
+
+
+func landing(n: int) -> Basis:
+	n = clampi(n, 1, 6)
+	return Basis(Vector3.UP, view_yaw) * Basis(Vector3(1, 0, 0), 0.42) * Basis(Vector3.UP, 0.35 + float(UPRIGHT[n])) * face_up(n)
+
+
 ## n 이 위로 오게 멈추기. 멈추는 순간 살짝 통통.
 func roll_to(n: int) -> void:
 	_spin_speed = 16.0
@@ -120,7 +130,7 @@ func roll_to(n: int) -> void:
 	await get_tree().create_timer(0.55, false).timeout
 	spinning = false
 	# 위로 온 면이 카메라 쪽으로 살짝 기울어 보이게 (카메라가 돌아가 있으면 그쪽으로)
-	var target := Basis(Vector3.UP, view_yaw) * Basis(Vector3(1, 0, 0), 0.42) * Basis(Vector3.UP, 0.35) * face_up(clampi(n, 1, 6))
+	var target := landing(n)
 	var from := _body.basis.get_rotation_quaternion()
 	var to := target.get_rotation_quaternion()
 	var tw := create_tween()

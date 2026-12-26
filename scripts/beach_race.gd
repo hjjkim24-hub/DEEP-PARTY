@@ -14,17 +14,21 @@ extends "res://scripts/board/board_session.gd"
 
 const BOARD_TITLES := {"palm_shore": "PALM SHORE"}
 ## 미니게임 등수 → 탈것 (이름 · 보너스 주사위 최대값)
-## 라운드 시작 미니게임 등수대로 고르는 특수 주사위 (매 라운드 6가지 중 4가지가 깔림)
-##   id: [이름, 나오는 숫자들]
+## 미니게임 주사위: 등수대로 고르고, 차례마다 기본 주사위(1~6)와 같이 굴려 합침
+##   id: [이름, 면에 적힌 숫자들, 설명, 짧은 설명]
 const RACE_DICE := {
-	"big": ["BIG DIE", [4, 5, 6], "Rolls 4, 5 or 6. Great for covering ground.", "Goes far"],
-	"gamble": ["GAMBLE DIE", [0, 10], "All or nothing: 10 spaces, or 0 and you stay put.", "All or nothing"],
-	"normal": ["NORMAL DIE", [1, 2, 3, 4, 5, 6], "An ordinary die: 1 to 6.", "Ordinary die"],
-	"small": ["SMALL DIE", [1, 2, 3], "Rolls 1, 2 or 3. Handy for landing exactly on the lighthouse stairs.", "Good for exact landings"],
-	"even": ["EVEN DIE", [2, 4, 6], "Rolls 2, 4 or 6.", "Even numbers only"],
-	"odd": ["ODD DIE", [1, 3, 5], "Rolls 1, 3 or 5.", "Odd numbers only"],
+	"big": ["BIG DIE", [4, 5, 6], "Adds 4, 5 or 6. Great for covering ground.", "Goes far"],
+	"gamble": ["GAMBLE DIE", [0, 10], "All or nothing: adds 10, or adds nothing.", "+10 or nothing"],
+	"skull": ["SKULL DIE", [7, -3, 8, -3, 9, -3], "Half the time it adds 7, 8 or 9. The other half takes away 3. Go below zero and you move back.", "Huge, or a setback"],
+	"golden": ["GOLDEN DIE", [1, 2, 3], "Adds 1, 2 or 3. You also gain coins equal to your dice total.", "Coins equal to your total"],
+	"even": ["EVEN DIE", [2, 4, 6], "Adds 2, 4 or 6.", "Even numbers only"],
+	"odd": ["ODD DIE", [1, 3, 5], "Adds 1, 3 or 5.", "Odd numbers only"],
+	"small": ["SMALL DIE", [1, 2, 3], "Adds 1, 2 or 3. Handy for landing exactly on the lighthouse stairs.", "Good for exact landings"],
 }
-const DICE_ORDER := ["big", "gamble", "even", "normal", "odd", "small"]
+const DICE_ORDER := ["big", "gamble", "skull", "golden", "even", "odd", "small"]
+## 깔릴 확률 (합 100). 센 주사위일수록 드물게. 같은 주사위가 여러 개 나올 수 있음 (한 번에 최대 DICE_SAME 개)
+const DICE_WEIGHT := {"even": 20, "odd": 20, "small": 17, "big": 12, "golden": 12, "gamble": 10, "skull": 9}
+const DICE_SAME := 2
 ## 관문: 이름 · 조건 설명 · 검사
 const GATES := {
 	"gate_tide": ["TIDE BRIDGE", "Roll 4 or more to cross"],
@@ -49,8 +53,17 @@ func _init() -> void:
 var _gull_t := 9.0
 
 
+var _dice2: Node3D = null      ## 미니게임 주사위 (기본 주사위 옆에 나란히)
+var _pair := false             ## 지금 두 개를 같이 띄우는 중인지
+
+
 func _process(delta: float) -> void:
 	super(delta)
+	_pair_dice()
+	# 두 주사위를 같이 굴린 뒤의 "4 + 3" · 합: 주사위에 가려지지 않게 그 위에
+	if _pair and _dice.visible and _steps_label.visible:
+		var r: Rect2 = _dice.screen_rect(_camera).merge(_dice2.screen_rect(_camera))
+		_steps_label.position = Vector2(r.get_center().x, r.position.y - 34.0) - _steps_label.size * 0.5
 	if not _intro_done or _ended or not world.visible:
 		return
 	_gull_t -= delta / maxf(Engine.time_scale, 1.0)
@@ -341,13 +354,62 @@ func _round_minigame() -> Array:
 	return order
 
 
-## 주사위 고르기: 6가지 중 4가지가 깔리고, 미니게임 1등부터 하나씩 고름 (꼴찌는 남은 것)
+## 두 번째 주사위는 첫 번째 옆에 붙어서 같이 나타나고 · 튀고 · 사라짐
+func _pair_dice() -> void:
+	if _dice2 == null:
+		return
+	if not _pair or not _dice.visible:
+		_dice2.visible = false
+		_dice.side = Vector3.ZERO
+		return
+	var rt := _camera.global_basis.x
+	rt.y = 0.0
+	rt = rt.normalized() * 0.95
+	_dice.side = -rt
+	_dice2.side = rt
+	_dice2.view_yaw = _dice.view_yaw
+	_dice2._anchor = _dice._anchor
+	_dice2._bob = _dice._bob
+	_dice2.scale = _dice.scale
+	_dice2.visible = true
+
+
+func _turn_dice(p: Dictionary) -> void:
+	_dice.set_skin("")
+	var id := String(p.get("rdie", ""))
+	_pair = RACE_DICE.has(id)
+	if not _pair:
+		return
+	if _dice2 == null:
+		_dice2 = Dice3D.new()
+		add_child(_dice2)
+	_dice2.set_skin(id)
+	_dice2.spinning = true
+	_dice2._spin_speed = 4.0
+
+
+## 확률대로 4개 뽑기 (같은 주사위가 또 나올 수 있음)
+func _draw_dice(cnt: int) -> Array:
+	var out: Array = []
+	while out.size() < cnt:
+		var pool: Array = DICE_ORDER.filter(func(id: String) -> bool: return out.count(id) < DICE_SAME)
+		var sum := 0
+		for id: String in pool:
+			sum += int(DICE_WEIGHT[id])
+		var x := _rng.randi() % sum
+		for id: String in pool:
+			x -= int(DICE_WEIGHT[id])
+			if x < 0:
+				out.append(id)
+				break
+	out.sort_custom(func(a: String, b: String) -> bool: return DICE_ORDER.find(a) < DICE_ORDER.find(b))
+	return out
+
+
+## 주사위 고르기: 확률대로 4개가 깔리고, 미니게임 1등부터 하나씩 고름 (꼴찌는 남은 것)
 ##   가방처럼 화면 아래에서 올라오는 서랍(DiceDrawer)을 열어 두고 차례대로 고름. 가져간 카드에는 가져간 사람 이름
 func _dice_draft(order: Array) -> void:
-	var pool: Array = DICE_ORDER.duplicate()
-	_shuffle(pool)
-	var offer: Array = pool.slice(0, 4)
-	offer.sort_custom(func(a: String, b: String) -> bool: return DICE_ORDER.find(a) < DICE_ORDER.find(b))
+	var offer := _draw_dice(4)
 	var nms := []
 	var vls := []
 	var shs := []
@@ -367,36 +429,41 @@ func _dice_draft(order: Array) -> void:
 	shot_hint = "77_dice_draft"
 	for k in order.size():
 		var q: Dictionary = order[k]
-		var left: Array = offer.filter(func(id: String) -> bool: return not taken.has(id))
+		var left: Array = range(offer.size()).filter(func(i: int) -> bool: return not taken.has(i))
 		var who := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
 		var mine := _ctl(q) == "me" and not _is_auto(q) and left.size() > 1
 		dr.set_turn(tr("%s is picking (%d)") % [who, _rank_at(order, k) + 1], mine)
-		var pick: String = left[0]
+		var pick: int = left[0]
 		if left.size() > 1:
 			var keep := _use_aux(q)
-			var want := _cpu_pick_die(q, left)
+			var want_id := _cpu_pick_die(q, left.map(func(i: int) -> String: return offer[i]))
 			_rng = keep
+			var want: int = left[0]
+			for i: int in left:
+				if offer[i] == want_id:
+					want = i
+					break
 			var c := -1
 			if _is_remote(q):
 				c = int(await _get_dec(q))
 			elif _is_auto(q):
 				await get_tree().create_timer(0.9, false).timeout
-				dr.show_pick(offer.find(want))
+				dr.show_pick(want)
 				await get_tree().create_timer(0.6, false).timeout
-				c = offer.find(want)
+				c = want
 			else:
 				c = int(await dr.picked)
-			if c < 0 or c >= offer.size() or taken.has(offer[c]):
-				c = offer.find(left[0])
+			if c < 0 or c >= offer.size() or taken.has(c):
+				c = left[0]
 			if not _is_remote(q):
 				_put_dec(q, c)
-			pick = offer[c]
+			pick = c
 		else:
-			dr.show_pick(offer.find(pick))
+			dr.show_pick(pick)
 			await get_tree().create_timer(0.6, false).timeout
 		taken[pick] = q
-		q["rdie"] = pick
-		dr.mark_taken(offer.find(pick), who, _pawn_col(q))
+		q["rdie"] = offer[pick]
+		dr.mark_taken(pick, who, _pawn_col(q))
 		await get_tree().create_timer(0.45, false).timeout
 	dr.set_turn(tr("Everyone has a die - roll on!"), false)
 	shot_hint = "77_dice_this_round"
@@ -414,7 +481,9 @@ func _die_icon(id: String) -> Texture2D:
 func _die_label(id: String) -> String:
 	var vals: Array = RACE_DICE[id][1]
 	var txt := ""
-	if id == "normal" or id == "big" or id == "small":
+	if id == "skull":
+		txt = "7·8·9 / -3"
+	elif id in ["big", "small", "golden"]:
 		txt = "%d~%d" % [vals[0], vals[-1]]
 	elif id == "gamble":
 		txt = "0 / 10"
@@ -438,18 +507,22 @@ func _cpu_pick_die(p: Dictionary, left_ids: Array) -> String:
 	for id: String in left_ids:
 		var vals: Array = RACE_DICE[id][1]
 		var sc := 0.0
+		# 기본 주사위 1~6 과 합친 값으로 따짐
 		for v: int in vals:
-			if togo <= 12:
-				if v == togo:
+			for b in range(1, 7):
+				var t := v + b
+				if togo > 12:
+					sc += t
+				elif t == togo or b == togo or v == togo:
 					sc += togo + 8.0
-				elif v < togo:
-					sc += v
-			else:
-				sc += v
-		sc /= float(vals.size())
-		# 어려움: 앞서면 고르게 나오는 쪽, 뒤처지면 도박도 좋아함
-		if lv == 2 and id == "gamble":
-			sc += -1.0 if lead else 1.0
+				elif t < togo:
+					sc += t
+				if id == "golden":
+					sc += 0.45 * t      # 동전도 받음
+		sc /= float(vals.size() * 6)
+		# 어려움: 앞서면 고르게 나오는 쪽, 뒤처지면 도박 · 해골도 좋아함
+		if lv == 2 and id in ["gamble", "skull"]:
+			sc += -1.0 if lead else 1.5
 		if lv == 1:
 			sc += _rng.randf_range(-0.8, 0.8)
 		if sc > bs:
@@ -458,29 +531,67 @@ func _cpu_pick_die(p: Dictionary, left_ids: Array) -> String:
 	return best
 
 
-## 해변 레이스: 고른 특수 주사위로 숫자
-func _roll_value(p: Dictionary) -> int:
-	var vals: Array = RACE_DICE.get(String(p.get("rdie", "normal")), RACE_DICE["normal"])[1]
-	return int(vals[_rng.randi() % vals.size()])
-
-
-## 고른 특수 주사위의 면으로 멈춤 (칸 k 에 숫자 vals[(k-1) % 개수] 가 그려져 있음 · tools/make_race_dice.py)
-##   그물 · 황금 주사위처럼 그 주사위에 없는 숫자가 나오면 보통 주사위로
+## 기본 주사위와 미니게임 주사위를 같이 굴림 (면 k 에 숫자 vals[(k-1) % 개수] · tools/make_race_dice.py)
+##   그물 · 황금 주사위 아이템은 기본 주사위에만 걸림
 func _roll_show(p: Dictionary, n: int) -> void:
-	var id := String(p.get("rdie", "normal"))
-	var vals: Array = RACE_DICE.get(id, RACE_DICE["normal"])[1]
-	if id != "normal" and n in vals:
-		_dice.set_skin(id)
-		await _dice.roll_to(vals.find(n) + 1)
-	else:
-		_dice.set_skin("")
+	p.erase("bonus")
+	p.erase("pair_roll")
+	if not _pair:
 		await _dice.roll_to(clampi(n, 1, 6))
+		return
+	var vals: Array = RACE_DICE[String(p["rdie"])][1]
+	var k := _rng.randi() % vals.size()
+	if rig_bonus_face >= 0:
+		k = rig_bonus_face % vals.size()
+	p["bonus"] = int(vals[k])
+	_dice2.roll_to(k + 1)
+	await _dice.roll_to(clampi(n, 1, 6))
+
+
+var rig_bonus_face := -1      ## 점검용: 0 이상이면 미니게임 주사위가 이 면으로
+
+
+## 두 주사위 합치기: "4 + 9" 를 잠깐 보여 준 뒤 합
+func _bonus_sum(p: Dictionary, n: int) -> int:
+	if not p.has("bonus"):
+		return n
+	var b := int(p["bonus"])
+	p.erase("bonus")
+	p["pair_roll"] = [n, b]
+	_steps_label.text = "%d %s %d" % [n, "-" if b < 0 else "+", absi(b)]
+	_steps_label.visible = true
+	_pop(_steps_label)
+	shot_hint = "78_two_dice"
+	await get_tree().create_timer(0.8, false).timeout
+	return n + b
 
 
 ## 주사위 뒤: 관문 검사 (못 건너면 0칸) · 등대 계단
 func _after_roll(p: Dictionary, n: int) -> int:
-	if n <= 0:
-		p["gate_fail"] = true      # 도박 주사위 0: 제자리 (칸 효과도 없음)
+	# 황금 주사위: 주사위 합만큼 동전
+	if String(p.get("rdie", "")) == "golden" and n > 0:
+		_steps_label.text = str(n)
+		await _coin_fx(p, n)
+		_add_coins(p, n)
+	# 등대 앞: 합이 안 맞아도 주사위 하나가 남은 칸과 딱 맞으면 그걸로 들어감 (합은 최소 2 라 1칸 앞에서 갇히지 않게)
+	var pr: Array = p.get("pair_roll", [])
+	p.erase("pair_roll")
+	if n != int(_dist.get(int(p["tile"]), 9999)) and int(_dist.get(int(p["tile"]), 9999)) in pr:
+		n = int(_dist[int(p["tile"])])
+	if n == 0:
+		p["gate_fail"] = true      # 합이 0: 제자리 (칸 효과도 없음)
+		return 0
+	if n < 0:      # 해골 주사위: 합이 마이너스면 그만큼 뒤로
+		_steps_label.text = str(n)
+		_steps_label.visible = true
+		_pop(_steps_label)
+		Audio.play("remove")
+		await get_tree().create_timer(0.6, false).timeout
+		_dice.hide_dice()
+		_steps_label.visible = false
+		p["moved_back"] = true
+		if await _push_back(p, -n) == 0:
+			p["gate_fail"] = true      # 출발 칸이라 더 못 물러남
 		return 0
 	if p.has("at_gate"):
 		var g := int(p["at_gate"])
@@ -509,7 +620,7 @@ func _after_roll(p: Dictionary, n: int) -> int:
 		_steps_label.visible = true
 		shot_hint = "82_lighthouse_stairs"
 		Audio.play("remove")
-		await _rule_card(tr("LIGHTHOUSE STAIRS"), tr("You need the exact number to enter the lighthouse.\nRoll too high and you stay where you are this turn."), 2.6)
+		await _rule_card(tr("LIGHTHOUSE STAIRS"), tr("Your total, or either die on its own, must match the tiles left.\nRoll too high and you stay where you are this turn."), 2.6)
 		return 0
 	return n
 
@@ -534,6 +645,7 @@ func _before_step(p: Dictionary, nxt: int) -> bool:
 	await get_tree().create_timer(0.45, false).timeout
 	shot_hint = "81_bridge_check"
 	await _rule_card(tr("HANGING BRIDGE"), tr("Roll the die once more: 5 or more to pass. No extra moves."), 2.8)      # 굴리기 전에 규칙 안내 (아이템 카드 모양)
+	_pair = false
 	_dice.set_skin("")
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	await get_tree().create_timer(0.35, false).timeout
@@ -903,9 +1015,6 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 ## CPU 갈림길: 대개 도착점에 가까운 쪽 (가끔은 동전 · 상점이 많은 쪽으로)
 ## 차례 시작: 주사위를 굴릴지, 이번 차례를 상점에 쓸지 고름 (상점을 고르면 이동 없음)
 func _pre_turn(p: Dictionary) -> bool:
-	# 머리 위에서 도는 주사위도 고른 특수 주사위 모습으로
-	var rd := String(p.get("rdie", "normal"))
-	_dice.set_skin("" if rd == "normal" else rd)
 	if not _can_shop(p):
 		return false      # 살 수 있는 게 없으면 묻지 않고 바로 주사위
 	var keep := _use_aux(p)
@@ -1051,6 +1160,7 @@ func _duel(p: Dictionary) -> void:
 		_follow = null
 		_move_camera(node.position + Vector3(0, 1.0, 0), 1.2, 0.5)
 		await get_tree().create_timer(0.5, false).timeout
+		_pair = false
 		_dice.set_skin("")
 		_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 		await get_tree().create_timer(0.3, false).timeout
@@ -1118,6 +1228,7 @@ func _coconut(p: Dictionary) -> void:
 	await get_tree().create_timer(0.45, false).timeout
 	shot_hint = "86_coconut"
 	await _rule_card(tr("COCONUT TREE"), tr("Roll the die once more and get that many coins."), 2.4)
+	_pair = false
 	_dice.set_skin("")
 	_dice.show_at(node.position + Vector3(0, DICE_H, 0))
 	await get_tree().create_timer(0.35, false).timeout

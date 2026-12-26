@@ -27,6 +27,8 @@ DICE = {
     "small": {"vals": [1, 2, 3], "body": [0.95, 0.94, 0.9], "ink": [0.32, 0.31, 0.3], "pip": 0.062},
     "even": {"vals": [2, 4, 6], "body": [0.92, 0.88, 0.78], "ink": [0.06, 0.12, 0.38], "pip": 0.08},
     "odd": {"vals": [1, 3, 5], "body": [0.92, 0.88, 0.78], "ink": [0.05, 0.3, 0.14], "pip": 0.08},
+    "golden": {"vals": [1, 2, 3], "body": [0.93, 0.68, 0.2], "ink": [0.3, 0.13, 0.02], "pip": 0.08},
+    "skull": {"vals": [7, -3, 8, -3, 9, -3], "body": [0.1, 0.095, 0.11], "ink": [0.93, 0.9, 0.8], "neg": [0.86, 0.1, 0.07], "pip": 0.0},
     "gamble": {"vals": [0, 10], "body": [0.36, 0.06, 0.06], "ink": [0.93, 0.74, 0.34], "pip": 0.0},
 }
 
@@ -55,7 +57,7 @@ def face(spec, v, seed):
         height[py[ok], px[ok]] -= rng.uniform(0.15, 0.35)
         col[py[ok], px[ok]] *= 0.96
     height = ndimage.gaussian_filter(height, 0.7)
-    ink = np.array(spec["ink"])
+    ink = np.array(spec["neg"] if v < 0 and "neg" in spec else spec["ink"])
     if spec["pip"] > 0:
         r = spec["pip"]
         for (sx, sy) in SPOTS[v]:
@@ -77,6 +79,8 @@ def face(spec, v, seed):
         font = ImageFont.truetype(FONT, size)
         bb = dr.textbbox((0, 0), txt, font=font)
         dr.text(((C - (bb[2] - bb[0])) / 2 - bb[0], (C - (bb[3] - bb[1])) / 2 - bb[1]), txt, fill=255, font=font)
+        if v in (6, 9):      # 6 과 9 구분: 밑줄
+            dr.line([(C * 0.36, C * 0.8), (C * 0.64, C * 0.8)], fill=255, width=int(C * 0.035))
         m = np.asarray(img).astype(np.float32) / 255.0
         m = ndimage.gaussian_filter(m, 0.8)
         height -= m * 4.0
@@ -89,6 +93,8 @@ def face(spec, v, seed):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for did, spec in DICE.items():
+        if len(sys.argv) > 1 and did not in sys.argv[1:]:
+            continue
         col = np.zeros((C * 2, C * 3, 3))
         hgt = np.zeros((C * 2, C * 3))
         rgh = np.zeros((C * 2, C * 3))
