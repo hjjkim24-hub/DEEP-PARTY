@@ -748,17 +748,18 @@ func _net_state() -> Dictionary:
 	if _grid_acc < 1.5:
 		return {}
 	_grid_acc = 0.0
+	if net != "host":
+		return {}
 	var b := PackedByteArray()
 	b.resize(_owner.size())
 	for i in _owner.size():
 		b[i] = _owner[i] + 1
-	return {"grid": b.compress(FileAccess.COMPRESSION_DEFLATE)}
+	net_tell("_grid_sync", [b.compress(FileAccess.COMPRESSION_DEFLATE)])
+	return {}
 
 
-func _net_apply(st: Dictionary) -> void:
-	if not st.has("grid"):
-		return
-	var b: PackedByteArray = (st["grid"] as PackedByteArray).decompress(GRID * GRID, FileAccess.COMPRESSION_DEFLATE)
+func _grid_sync(z: PackedByteArray) -> void:
+	var b := z.decompress(GRID * GRID, FileAccess.COMPRESSION_DEFLATE)
 	if b.size() != GRID * GRID:
 		return
 	for i in b.size():
@@ -774,6 +775,12 @@ func _net_apply(st: Dictionary) -> void:
 			_img.set_pixel(x, y, Color(col.r * k, col.g * k, col.b * k, 0.93))
 		else:
 			_img.set_pixel(x, y, Color(0.05, 0.04, 0.07, 0.75))   # 칠했던 칸이 비었으면 먹물에 지워진 것
+	# 칸 수도 다시 셈 (예전엔 칸만 맞추고 수는 그대로라 친구 화면의 점수가 점점 틀어져 마이너스까지 갔음)
+	for k in _count:
+		_count[k] = 0
+	for o in _owner:
+		if int(o) >= 0 and _count.has(int(o)):
+			_count[int(o)] = int(_count[int(o)]) + 1
 	_dirty = true
 
 

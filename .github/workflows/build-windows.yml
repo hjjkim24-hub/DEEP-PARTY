@@ -51,6 +51,13 @@ jobs:
           "GODOT=C:\godot\Godot_v$v-stable_win64_console.exe" >> $env:GITHUB_ENV
           Get-ChildItem C:\godot, $tplDir | Format-Table Name, Length
 
+      - name: Write build number
+        run: |
+          # 온라인에서 서로 버전이 다르면 막으려고 빌드 번호를 게임 안에 적어 둠
+          $f = "scripts/autoload/build_id.gd"
+          (Get-Content $f -Raw) -replace 'const ID := "dev"', 'const ID := "${{ github.run_number }}"' | Set-Content $f -NoNewline
+          Select-String -Path $f -Pattern "const ID"
+
       - name: Import assets
         run: |
           # 에디터를 한 번 열었다 닫으면서 그림·폰트를 가져오기(import)

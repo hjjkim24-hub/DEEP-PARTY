@@ -2634,7 +2634,7 @@ func _on_net_hosted(code: String) -> void:
 func _on_net_joined(_code: String, _id: int) -> void:
 	_join_status.text = tr("Joined! Waiting for the host…")
 	# 내 말 꾸미기를 방장에게 (자리는 방장이 정해서 로비 정보로 알려 줌)
-	Net.to_host({"k": "hello", "profile": GameState.my_profile})
+	Net.to_host({"k": "hello", "ver": Net.BUILD, "profile": GameState.my_profile})
 
 
 func _on_net_failed(reason: String) -> void:
@@ -2680,13 +2680,25 @@ func _on_net_peer_left(id: int) -> void:
 func _on_net_message(from: int, d: Dictionary) -> void:
 	var k := String(d.get("k", ""))
 	if Net.is_host():
+		if k == "hello" and String(d.get("ver", "")) != Net.BUILD:
+			# 버전이 다르면 칸 · 규칙이 서로 달라 어긋남 → 같이 시작하지 못하게 하고 이유를 알려 줌
+			Net.send_to(from, {"k": "old_ver", "ver": Net.BUILD})
+			Net.send_plain(from, {"k": "full"})       # 옛 버전 게임은 이 말만 알아들음
+			_toast(tr("Your friend has a different version of the game. You both need the same DeepParty.exe."))
+			return
 		match k:
 			"hello", "profile":
 				for i in GameState.MAX_PLAYERS:
 					var p: Dictionary = GameState.players[i]
 					if int(p.get("peer", -1)) == from:
 						var prof: Dictionary = GameState.clean_slot(d.get("profile", {}))
-						var np := {"kind": "friend", "peer": from, "color": int(prof.get("color", p.get("color", 0)))}
+						var col := int(prof.get("color", p.get("color", 0)))
+						var own := GameState.color_owner(col)
+						if own >= 0 and own != i:       # 이미 누가 쓰는 색이면 (둘 다 처음 색 그대로일 때 등) 남는 색으로
+							col = int(p.get("color", GameState.first_free_color()))
+							if GameState.color_owner(col) != i:
+								col = GameState.first_free_color()
+						var np := {"kind": "friend", "peer": from, "color": col}
 						for c in GameState.COSMETIC_CATEGORIES:
 							if prof.has(c):
 								np[c] = String(prof[c])
@@ -2703,7 +2715,12 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 		return
 	match k:
 		"lobby":
+			if String(d.get("ver", "")) != Net.BUILD:
+				_wrong_version()
+				return
 			_apply_lobby(d)
+		"old_ver":
+			_wrong_version()
 		"full":
 			Net.leave()
 			_on_net_failed("full")
@@ -2721,9 +2738,21 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 			t.tween_callback(func() -> void: GameState.goto_scene(String(d.get("scene", GAME_SCENE)), GameState.selected_board))
 
 
+## 손님: 방장과 게임 버전이 다름 → 방에서 나오고 이유를 알려 줌
+func _wrong_version() -> void:
+	if not Net.is_guest():
+		return
+	Net.leave()
+	if _current == "join":
+		_join_status.text = tr("The host has a different version of the game. You both need the same DeepParty.exe.")
+		_join_btn.disabled = false
+	else:
+		_on_net_lost("The host has a different version of the game. You both need the same DeepParty.exe.")
+
+
 ## 방장 → 모두: 지금 로비 상태
 func _net_send_lobby() -> void:
-	Net.broadcast({"k": "lobby", "mode": GameState.selected_mode, "mg": _mg_lobby, "players": GameState.players})
+	Net.broadcast({"k": "lobby", "ver": Net.BUILD, "mode": GameState.selected_mode, "mg": _mg_lobby, "players": GameState.players})
 
 
 ## 손님: 방장이 보낸 로비 상태를 그대로

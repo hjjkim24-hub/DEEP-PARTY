@@ -29,7 +29,7 @@ func fire() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	keep = 0.0 if get_tree().paused else maxf(keep - delta, 0.0)
+	keep = 0.0 if get_tree().paused or Net.menu_open else maxf(keep - delta, 0.0)
 	visible = keep > 0.0
 	if visible != _hidden_mouse:
 		_hidden_mouse = visible

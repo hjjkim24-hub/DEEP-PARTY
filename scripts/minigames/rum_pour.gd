@@ -230,6 +230,9 @@ func _stop(s: int) -> void:
 
 
 func _rp_state(s: int, st: String) -> void:
+	# 손님: 내 잔은 이미 내 화면에서 바꿨으니 늦게 온 같은 소식은 무시
+	if is_client() and s == net_me and (String(_state.get(s, "")) == st or (st == "pouring" and String(_state.get(s, "")) == "stopped")):
+		return
 	_state[s] = st
 	if not _rows.has(s):
 		return
@@ -265,7 +268,18 @@ func _hold(on: bool) -> void:
 	if on == _hold_local:
 		return
 	_hold_local = on
-	net_input("hold", [_round, 1 if on else 0])
+	var me := local_slot()
+	if is_client():
+		# 손님: 방장 답을 기다리지 않고 내 화면에서 바로 따르고, 손을 뗀 순간까지 누른 시간을 보냄 (인터넷이 느려도 넘치지 않게)
+		if on:
+			if _phase != "pour" or String(_state.get(me, "")) != "ready":
+				return
+			_rp_state(me, "pouring")
+		elif String(_state.get(me, "")) != "pouring":
+			return
+		else:
+			_rp_state(me, "stopped")
+	net_input("hold", [_round, 1 if on else 0, float(_held.get(me, 0.0))])
 
 
 func _net_input(slot: int, action: String, args: Array) -> void:
@@ -273,8 +287,29 @@ func _net_input(slot: int, action: String, args: Array) -> void:
 		return
 	if int(args[1]) == 1:
 		_start(slot)
-	else:
-		_stop(slot)
+		return
+	if _far(slot) and args.size() > 2 and String(_state.get(slot, "")) == "pouring":
+		# 손님이 실제로 누른 시간만큼 다시 계산 (방장 화면에서 흐른 시간은 소식이 오가는 만큼 길어서)
+		var want := clampf(float(args[2]), 0.0, 6.0)
+		_held[slot] = 0.0
+		_fill[slot] = 0.0
+		_foam[slot] = 0.0
+		while float(_held[slot]) < want:
+			_pour(slot, minf(1.0 / 60.0, want - float(_held[slot]) + 0.00001))
+	_stop(slot)
+
+
+## 다른 PC 에서 하는 사람인지 (방장 쪽에서 볼 때)
+func _far(s: int) -> bool:
+	return net == "host" and s != net_me and not bool(player_by_slot(s).get("cpu", true))
+
+
+## 한 순간만큼 따름. 오래 누를수록 콸콸 (처음엔 졸졸)
+func _pour(s: int, delta: float) -> void:
+	_held[s] = float(_held[s]) + delta
+	var rate := 0.08 + 0.42 * pow(float(_held[s]), 1.35)
+	_fill[s] = float(_fill[s]) + rate * delta
+	_foam[s] = lerpf(float(_foam[s]), 0.03 + rate * 0.11, 1.0 - exp(-delta * 4.0))
 
 
 # ── 흐름 (방장이 계산, 손님은 상태를 받음) ───────────────────
@@ -287,18 +322,22 @@ func _tick(delta: float) -> void:
 		for s in _state.keys():
 			match String(_state[s]):
 				"pouring":
-					# 오래 누를수록 콸콸 (처음엔 졸졸)
-					_held[s] = float(_held[s]) + delta
-					var rate := 0.08 + 0.42 * pow(float(_held[s]), 1.35)
-					_fill[s] = float(_fill[s]) + rate * delta
-					_foam[s] = lerpf(float(_foam[s]), 0.03 + rate * 0.11, 1.0 - exp(-delta * 4.0))
+					_pour(int(s), delta)
 				"stopped":
 					# 멈춘 뒤 거품이 정해진 만큼 조금 더 부풂
 					var tgt := 0.03 + float(_surge[s])
 					_foam[s] = lerpf(float(_foam[s]), maxf(float(_foam[s]), tgt), 1.0 - exp(-delta * 3.0))
-			if String(_state[s]) in ["pouring", "stopped"] and float(_fill[s]) + float(_foam[s]) > 1.0:
+			# 손님이 따르는 중엔 "손 뗐다"는 소식이 오는 중일 수 있어서 조금 더 기다려 줌
+			var spare := 1.6 if _far(int(s)) and String(_state[s]) == "pouring" else 1.0
+			if String(_state[s]) in ["pouring", "stopped"] and float(_fill[s]) + float(_foam[s]) > spare:
 				_fill[s] = minf(float(_fill[s]), 1.0)
 				net_call("_rp_state", [int(s), "over"])
+	elif _state.get(net_me, "") == "pouring":
+		_pour(net_me, delta)
+		if float(_fill[net_me]) + float(_foam[net_me]) > 1.03:      # 넘침: 방장에게 알려서 판정받음
+			_hold(false)
+	elif _state.get(net_me, "") == "stopped" and _phase != "result":
+		_foam[net_me] = lerpf(float(_foam[net_me]), maxf(float(_foam[net_me]), 0.03 + float(_surge[net_me])), 1.0 - exp(-delta * 3.0))
 	for s in _rows:
 		_draw_mug(int(s))
 
@@ -406,6 +445,8 @@ func _net_state() -> Dictionary:
 func _net_apply(st: Dictionary) -> void:
 	var g: Dictionary = st.get("g", {})
 	for s in g:
+		if int(s) == net_me and is_client():
+			continue       # 내 잔은 내 화면이 정확함
 		_fill[s] = float(g[s][0])
 		_foam[s] = float(g[s][1])
 		_held[s] = float(g[s][2])

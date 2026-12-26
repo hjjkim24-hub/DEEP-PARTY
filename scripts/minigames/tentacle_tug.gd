@@ -250,7 +250,7 @@ func _net_apply(st: Dictionary) -> void:
 			if float(lp[s]) > float(L["p"]) + 0.004:
 				L["pulse"] = 1.0
 			L["p"] = float(lp[s])
-	_elapsed = float(st.get("el", _elapsed))
+	_elapsed = net_clock(_elapsed, float(st.get("el", _elapsed)))
 
 
 func _win(s: int) -> void:

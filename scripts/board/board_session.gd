@@ -346,13 +346,22 @@ func _put_dec(p: Dictionary, v: Variant) -> void:
 		Net.broadcast({"k": "bd", "s": int(p["slot"]), "v": Marshalls.variant_to_base64(v)})
 
 
-## 다른 PC 사람이 고를 때까지 기다림
-func _get_dec(p: Dictionary) -> Variant:
+## 다른 PC 사람이 고를 때까지 기다림.
+##   고르는 도중에 그 친구가 나가면 방장이 instead 로 대신 정함 (예전엔 영원히 기다려서 게임이 멈췄음).
+##   tell: 대신 정한 걸 여기서 바로 다른 손님들에게 알릴지 (부른 쪽이 나중에 _put_dec 하는 곳은 false)
+func _get_dec(p: Dictionary, instead: Variant, tell: bool = true) -> Variant:
 	var s := int(p["slot"])
 	_waiting_label(p, true)
 	while (not _dec_q.has(s) or (_dec_q[s] as Array).is_empty()) and is_inside_tree():
+		if not _is_remote(p):
+			_waiting_label(p, false)
+			if tell:
+				_put_dec(p, instead)
+			return instead
 		await get_tree().process_frame
 	_waiting_label(p, false)
+	if not _dec_q.has(s) or (_dec_q[s] as Array).is_empty():
+		return instead
 	return (_dec_q[s] as Array).pop_front()
 
 
@@ -1581,7 +1590,7 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	# 주사위 굴리기 전: 아이템을 쓸 수 있음 (순간이동서를 쓰면 이번 차례는 이동으로 끝)
 	if _is_remote(p):
 		while true:
-			var d = await _get_dec(p)
+			var d = await _get_dec(p, "roll")
 			if typeof(d) == TYPE_STRING and String(d).begins_with("help:"):
 				await _do_help(p, String(d).substr(5))
 				await _back_to_dice(p)
@@ -1690,7 +1699,7 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		var nxt: int = opts[0]
 		if opts.size() > 1:
 			if _is_remote(p):
-				nxt = int(await _get_dec(p))
+				nxt = int(await _get_dec(p, opts[0]))
 			elif _is_auto(p):
 				await get_tree().create_timer(0.5, false).timeout
 				var keep := _use_aux(p)
@@ -3356,7 +3365,7 @@ func _cargo(p: Dictionary) -> void:
 	if _ctl(p) != "me":
 		_block(dlg, p)
 	if _is_remote(p):
-		_dialog_choice = int(await _get_dec(p))
+		_dialog_choice = int(await _get_dec(p, 0, false))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
 		await get_tree().create_timer(1.4, false).timeout
@@ -3582,7 +3591,7 @@ func _ask_bet(p: Dictionary, coins: int) -> int:
 	if _ctl(p) != "me":
 		_block(dlg, p)
 	if _is_remote(p):
-		st["bet"] = int(await _get_dec(p))
+		st["bet"] = int(await _get_dec(p, 1, false))
 		refresh.call()
 		await get_tree().create_timer(0.5, false).timeout
 		st["done"] = true
@@ -5139,7 +5148,7 @@ func _open_shop(p: Dictionary) -> void:
 		# 다른 PC 사람의 쇼핑을 그대로 따라 보여줌
 		_block(_shop_panel, p)
 		while _shop_open:
-			var d = await _get_dec(p)
+			var d = await _get_dec(p, "close", false)
 			if String(d) == "close":
 				_close_shop()
 			else:
@@ -5298,7 +5307,7 @@ func _ask(p: Dictionary, title: String, body: String, options: Array, auto_choic
 	if _ctl(p) != "me":
 		_block(dlg, p)
 	if _is_remote(p):
-		_dialog_choice = int(await _get_dec(p))
+		_dialog_choice = int(await _get_dec(p, maxi(auto_choice, 0), false))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
 		await get_tree().create_timer(1.5, false).timeout
@@ -5395,7 +5404,7 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 	if _ctl(p) != "me":
 		_block(dlg, p)
 	if _is_remote(p):
-		_dialog_choice = int(await _get_dec(p))
+		_dialog_choice = int(await _get_dec(p, _cpu_target(p, cands, by), false))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
 		await get_tree().create_timer(1.5, false).timeout
@@ -5466,7 +5475,7 @@ func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: Str
 	_hover_tile = -1
 	shot_hint = shot
 	if _is_remote(p):
-		var rt := int(await _get_dec(p))
+		var rt := int(await _get_dec(p, auto_tile if auto_tile >= 0 and not auto_tile in _pick_block else int(world.regular_tiles()[0]), false))
 		if not hide:
 			_show_pick_marker(rt)
 		await get_tree().create_timer(0.6, false).timeout
@@ -6169,7 +6178,7 @@ func _auction(p: Dictionary) -> void:
 				_put_dec(q, b)
 			_:
 				status.text = tr("Waiting for the others…")
-				b = int(await _get_dec(q))
+				b = int(await _get_dec(q, 0))
 		bids[slot] = clampi(b, 0, int(q["coins"])) if not full else 0
 		_auction_card_sealed(slots[slot])
 		Audio.play("snap")
@@ -6250,7 +6259,7 @@ func _auction(p: Dictionary) -> void:
 					_put_dec(q, b3)
 				_:
 					status.text = tr("Waiting for the others…")
-					b3 = int(await _get_dec(q))
+					b3 = int(await _get_dec(q, 0))
 			bids[slot2] = clampi(b3, 0, int(q["coins"]))
 			_auction_card_sealed(slots[slot2])
 			Audio.play("snap")
@@ -6918,7 +6927,7 @@ func _pick_number(p: Dictionary, prompt: String) -> int:
 	if _ctl(p) != "me":
 		_block(dlg, p)
 	if _is_remote(p):
-		_dialog_choice = int(await _get_dec(p))
+		_dialog_choice = int(await _get_dec(p, 3, false))
 	elif _is_auto(p):
 		await get_tree().create_timer(1.0, false).timeout
 		var keep := _use_aux(p)

@@ -852,7 +852,7 @@ func _net_state() -> Dictionary:
 
 
 func _net_apply(st: Dictionary) -> void:
-	_elapsed = float(st.get("el", _elapsed))
+	_elapsed = net_clock(_elapsed, float(st.get("el", _elapsed)))
 	_net_r = float(st.get("r", _net_r))
 	_net_p = float(st.get("p", _net_p))
 

@@ -383,6 +383,9 @@ func _turn_dice(p: Dictionary) -> void:
 	if _dice2 == null:
 		_dice2 = Dice3D.new()
 		add_child(_dice2)
+		_dice.visibility_changed.connect(func() -> void:
+			if not _dice.visible:
+				_dice2.visible = false)
 	_dice2.set_skin(id)
 	_dice2.spinning = true
 	_dice2._spin_speed = 4.0
@@ -445,7 +448,7 @@ func _dice_draft(order: Array) -> void:
 					break
 			var c := -1
 			if _is_remote(q):
-				c = int(await _get_dec(q))
+				c = int(await _get_dec(q, want, false))
 			elif _is_auto(q):
 				await get_tree().create_timer(0.9, false).timeout
 				dr.show_pick(want)
@@ -1450,7 +1453,7 @@ func _race_move(p: Dictionary, n: int) -> void:
 		var nxt: int = opts[0]
 		if opts.size() > 1:
 			if _is_remote(p):
-				nxt = int(await _get_dec(p))
+				nxt = int(await _get_dec(p, opts[0]))
 			elif _is_auto(p):
 				await get_tree().create_timer(0.4, false).timeout
 				var keep := _use_aux(p)

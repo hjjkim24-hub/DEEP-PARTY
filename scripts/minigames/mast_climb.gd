@@ -756,7 +756,7 @@ func _net_apply(st: Dictionary) -> void:
 			L["stun"] = float(v[1])
 			if v.size() >= 3:
 				L["grip"] = int(v[2]) == 1
-	_elapsed = float(st.get("el", _elapsed))
+	_elapsed = net_clock(_elapsed, float(st.get("el", _elapsed)))
 
 
 func _score_text(p: Dictionary) -> String:

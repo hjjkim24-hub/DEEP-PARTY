@@ -1063,7 +1063,7 @@ func _net_state() -> Dictionary:
 
 
 func _net_apply(st: Dictionary) -> void:
-	_elapsed = float(st.get("el", _elapsed))
+	_elapsed = net_clock(_elapsed, float(st.get("el", _elapsed)))
 	var sc: Dictionary = st.get("sc", {})
 	for s in sc:
 		scores[int(s)] = int(sc[s])

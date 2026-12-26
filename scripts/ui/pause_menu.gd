@@ -1,7 +1,7 @@
 extends Control
 ## 게임 중 ESC → 일시정지 메뉴.
 ##   게임으로 돌아가기 / 설정 (볼륨 · 화면 · 그래픽 · 언어 · 카메라) / 게임 나가기
-## 열려 있는 동안 게임은 멈춤 (get_tree().paused). 이 메뉴만 계속 움직임.
+## 혼자 할 때는 열려 있는 동안 게임이 멈춤. 온라인에서는 멈추지 않음 (한 사람이 멈추면 모두가 같이 멈춰 버려서).
 ## 모양은 게임 안 설명창과 같음: 먹색 판 · 가는 놋쇠 테 · 모서리 꺾쇠 · 명조 글씨 (2026-12-16)
 
 signal leave_requested
@@ -12,6 +12,8 @@ var leave_text := "LEAVE GAME"
 var _main: PanelContainer
 var _settings: PanelContainer
 var _vol_labels := {}
+var _link_row: Control        ## 온라인: 연결 상태 (직접 연결인지 · 왕복 시간)
+var _link_lbl: Label
 
 
 func _ready() -> void:
@@ -35,13 +37,19 @@ func _ready() -> void:
 	visible = false
 
 
+func _exit_tree() -> void:
+	Net.menu_open = false
+
+
 func open() -> void:
 	if visible:
 		return
 	visible = true
 	_main.visible = true
 	_settings.visible = false
-	get_tree().paused = true
+	get_tree().paused = not Net.is_online()
+	Net.menu_open = true
+	_link_row.visible = Net.is_online()
 	Audio.play("tab")
 	_center(_main)
 
@@ -56,12 +64,23 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
+	Net.menu_open = false
 	get_tree().paused = false
 	Audio.play("back")
 
 
 func is_open() -> bool:
 	return visible
+
+
+func _process(_delta: float) -> void:
+	if not visible or not _main.visible or not Net.is_online():
+		return
+	var q := Net.quality()
+	if int(q["ms"]) < 0:
+		_link_lbl.text = tr("Checking…")
+	else:
+		_link_lbl.text = (tr("Direct  ·  %d ms") if q["direct"] else tr("Through server  ·  %d ms")) % int(q["ms"])
 
 
 func _input(event: InputEvent) -> void:
@@ -73,9 +92,12 @@ func _input(event: InputEvent) -> void:
 			_show_main()
 		else:
 			close()
+	elif event is InputEventKey and Net.is_online():      # 메뉴 뒤에서 게임이 계속 움직이므로 키가 새어 나가지 않게
+		get_viewport().set_input_as_handled()
 
 
 func _center(p: Control) -> void:
+	p.modulate.a = 0.0      # 자리를 잡기 전 한순간 왼쪽 위 구석에 번쩍 보이던 것 막기
 	await get_tree().process_frame
 	p.reset_size()
 	p.position = (get_viewport().get_visible_rect().size - p.size) * 0.5
@@ -152,9 +174,19 @@ func _build_main() -> PanelContainer:
 	leave.set_meta("sfx", "back")
 	leave.pressed.connect(func() -> void:
 		get_tree().paused = false
+		Net.menu_open = false
 		visible = false
 		leave_requested.emit())
 	v.add_child(leave)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	row.add_child(HudStyle.label("CONNECTION", 17, Color(HudStyle.BONE, 0.6), HudStyle.SERIF))
+	_link_lbl = HudStyle.label("", 17, Color(HudStyle.BONE, 0.9), HudStyle.SERIF)
+	_link_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	row.add_child(_link_lbl)
+	_link_row = row
+	v.add_child(row)
 	return p
 
 

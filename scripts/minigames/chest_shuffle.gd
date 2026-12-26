@@ -300,6 +300,8 @@ func _cs_reveal(idx: int) -> void:
 	_pearl_in = idx
 	var win: Dictionary = _chests[_pearl_in]
 	await _open(win, true)
+	if not is_instance_valid(win["node"]):
+		return
 	_pearl.visible = true
 	_pearl.position = (win["node"] as Node3D).position + Vector3(0, float(win.get("floor", 0.15)) + 0.28, 0)
 	var up := create_tween()
@@ -321,6 +323,8 @@ func _big_text_safe(text: String) -> void:
 
 
 func _open(c: Dictionary, open: bool) -> void:
+	if not is_instance_valid(c.get("lid")):      # 느린 PC: 닫는 사이 다음 판이 시작돼 상자가 새로 바뀜
+		return
 	var lid: Node3D = c["lid"]
 	var t := create_tween()
 	t.tween_property(lid, "rotation:x", -1.85 if open else 0.0, 0.3).set_trans(Tween.TRANS_BACK if open else Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -335,6 +339,8 @@ func _open(c: Dictionary, open: bool) -> void:
 func _swap(a: int, b: int, time: float) -> void:
 	var ca: Dictionary = _chests[a]
 	var cb: Dictionary = _chests[b]
+	if not is_instance_valid(ca["node"]) or not is_instance_valid(cb["node"]):
+		return
 	var na: Node3D = ca["node"]
 	var nb: Node3D = cb["node"]
 	var pa := na.position
@@ -344,6 +350,8 @@ func _swap(a: int, b: int, time: float) -> void:
 	_sand_puff(pb)
 	var t := create_tween().set_parallel(true)
 	t.tween_method(func(f: float) -> void:
+		if not is_instance_valid(na) or not is_instance_valid(nb):
+			return
 		var e := smoothstep(0.0, 1.0, f)
 		na.position = pa.lerp(pb, e) + Vector3(0, sin(e * PI) * 0.5, sin(e * PI) * 1.3)
 		nb.position = pb.lerp(pa, e) + Vector3(0, sin(e * PI) * 0.25, -sin(e * PI) * 1.3)

@@ -523,6 +523,12 @@ func _tick(delta: float) -> void:
 	_keep_on_deck()
 	if not is_client():
 		_items_sim(delta)
+	else:
+		for it: Dictionary in _items:
+			if it.has("smooth"):
+				var sv: Array = (it["smooth"] as NetSmooth).at()
+				it["pos"] = sv[0]
+				it["yaw"] = float(sv[1])
 	_show_items(delta)
 	_show_crane(delta)
 	_score_all()
@@ -864,14 +870,17 @@ func _net_state() -> Dictionary:
 
 
 func _net_apply(st: Dictionary) -> void:
-	_elapsed = float(st.get("el", _elapsed))
+	_elapsed = net_clock(_elapsed, float(st.get("el", _elapsed)))
 	for v: Array in st.get("it", []):
 		var it := _item(int(v[0]))
 		if it.is_empty():
 			continue
-		it["pos"] = Vector3(float(v[1]), float(v[2]), float(v[3]))
 		it["carrier"] = int(v[4])
-		it["yaw"] = float(v[5])
+		if not it.has("smooth"):
+			var sm := NetSmooth.new()
+			sm.ang = 1
+			it["smooth"] = sm
+		(it["smooth"] as NetSmooth).push(_st_ts, [Vector3(float(v[1]), float(v[2]), float(v[3])), float(v[5])])
 		it["in_net"] = int(v[6]) == 1
 	var ca: Dictionary = st.get("ca", {})
 	for s in ca:

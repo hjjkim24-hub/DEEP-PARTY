@@ -679,8 +679,8 @@ func _local_aim(delta: float) -> void:
 	_aim[s] = yaw
 	_aim_send -= delta
 	if _aim_send <= 0.0:
-		_aim_send = 0.1
-		net_input("aim", [yaw])
+		_aim_send = 0.05
+		net_input_now("aim", [yaw])
 
 
 ## 모두: 물총알 하나 띄움 (물방울 덩어리 + 뒤따르는 작은 방울들)

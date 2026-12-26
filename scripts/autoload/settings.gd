@@ -127,10 +127,16 @@ func apply_video() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			var screen := DisplayServer.window_get_current_screen()
-			var screen_size := DisplayServer.screen_get_size(screen)
-			var win := Vector2i(mini(resolution.x, screen_size.x), mini(resolution.y, screen_size.y))
+			# 작업 표시줄 · 창 제목 줄을 뺀 만큼 안에 들어가게 (모니터와 같은 크기면 아래쪽이 가려져 안 보임)
+			var area := DisplayServer.screen_get_usable_rect(screen)
+			if area.size.x < 640 or area.size.y < 360:
+				area = Rect2i(DisplayServer.screen_get_position(screen), DisplayServer.screen_get_size(screen))
+			var bar := 40
+			var win := resolution
+			var k := minf(1.0, minf(float(area.size.x) / win.x, float(area.size.y - bar) / win.y))
+			win = Vector2i(Vector2(win) * k)
 			DisplayServer.window_set_size(win)
-			DisplayServer.window_set_position(DisplayServer.screen_get_position(screen) + (screen_size - win) / 2)
+			DisplayServer.window_set_position(area.position + Vector2i((area.size.x - win.x) / 2, bar * 3 / 4 + (area.size.y - bar - win.y) / 2))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = max_fps
 

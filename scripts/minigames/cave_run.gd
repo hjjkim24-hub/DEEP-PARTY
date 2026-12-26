@@ -983,6 +983,8 @@ func _input(e: InputEvent) -> void:
 
 
 func _local_dir() -> float:
+	if Net.menu_open:
+		return 0.0
 	var d := 0.0
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
 		d -= 1.0
@@ -991,11 +993,18 @@ func _local_dir() -> float:
 	return d
 
 
+func _cave_push(P: Dictionary, ts: int, x: float, y: float) -> void:
+	P["tx"] = x
+	P["ty"] = y
+	if not P.has("smooth"):
+		P["smooth"] = NetSmooth.new()
+	(P["smooth"] as NetSmooth).push(ts, [Vector3(x, y, 0)])
+
+
 func _net_input(slot: int, action: String, args: Array) -> void:
 	if action == "me" and _P.has(slot) and args.size() >= 4:
 		var P: Dictionary = _P[slot]
-		P["tx"] = float(args[0])
-		P["ty"] = float(args[1])
+		_cave_push(P, int(args[4]) if args.size() > 4 else Time.get_ticks_msec(), float(args[0]), float(args[1]))
 		P["face"] = float(args[2])
 		P["fall"] = float(args[3])
 
@@ -1039,7 +1048,10 @@ func _step_world(delta: float) -> void:
 			# 남이 움직이는 말: 받은 자리로 부드럽게
 			var goal := Vector2(float(P["tx"]), float(P["ty"]))
 			var cur := Vector2(float(P["x"]), float(P["y"]))
-			var np := goal if cur.distance_to(goal) > 3.0 else cur.lerp(goal, clampf(delta * 14.0, 0.0, 1.0))
+			var np := goal
+			if P.has("smooth"):
+				var sv: Vector3 = (P["smooth"] as NetSmooth).at()[0]
+				np = Vector2(sv.x, sv.y)
 			P["vx"] = (np.x - cur.x) / maxf(delta, 0.001)
 			P["vy"] = (np.y - cur.y) / maxf(delta, 0.001)
 			P["x"] = np.x
@@ -1068,11 +1080,11 @@ func _send_me(delta: float) -> void:
 	_send -= delta
 	if _send > 0.0:
 		return
-	_send = 0.066
+	_send = NET_DT
 	var me := local_slot()
 	if _P.has(me):
 		var P: Dictionary = _P[me]
-		net_input("me", [float(P["x"]), float(P["y"]), float(P["face"]), float(P["fall"])])
+		net_input_now("me", [float(P["x"]), float(P["y"]), float(P["face"]), float(P["fall"])])
 
 
 ## 말 하나 움직이기 (가속 · 중력 · 점프 · 발판 위에 서기 · 벽에 막히기 · 물에 빠지기)
@@ -1680,7 +1692,7 @@ func _net_state() -> Dictionary:
 
 
 func _net_apply(st: Dictionary) -> void:
-	_el = float(st.get("el", _el))
+	_el = net_clock(_el, float(st.get("el", _el)))
 	var ps: Dictionary = st.get("ps", {})
 	for s in ps:
 		var si := int(s)
@@ -1689,8 +1701,7 @@ func _net_apply(st: Dictionary) -> void:
 		var P: Dictionary = _P[si]
 		var v: Array = ps[s]
 		if si != net_me:
-			P["tx"] = float(v[0])
-			P["ty"] = float(v[1])
+			_cave_push(P, _st_ts, float(v[0]), float(v[1]))
 			P["face"] = float(v[2])
 			P["fall"] = float(v[3])
 			P["stun"] = float(v[4])

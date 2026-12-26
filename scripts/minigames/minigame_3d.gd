@@ -527,6 +527,8 @@ func human_target(w: Dictionary) -> void:
 
 ## 키보드 방향 (월드 바닥 기준, 화면 위 = 카메라 앞쪽)
 func key_dir() -> Vector3:
+	if Net.menu_open:
+		return Vector3.ZERO
 	var v := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 		v.y -= 1.0
@@ -626,18 +628,21 @@ func _step_puppet(w: Dictionary, delta: float) -> void:
 	var goal: Vector3 = w["net_pos"]
 	goal.y = walk_y
 	var pos: Vector3 = w.get("vis", w["pos"])
-	var np := pos.lerp(goal, clampf(delta * 18.0, 0.0, 1.0))
-	if pos.distance_to(goal) > 4.0:
-		np = goal   # 너무 멀면 순간이동 (밀려남 · 부활 등)
+	var show: Array = (w["smooth"] as NetSmooth).at() if w.has("smooth") else [goal, float(w.get("net_face", w["face"])), float(w.get("net_jy", 0.0))]
+	var np: Vector3 = show[0]
+	np.y = walk_y
 	var vel := (np - pos) / maxf(delta, 0.001)
 	vel.y = 0.0
+	if pos.distance_to(np) > 3.0:      # 순간이동 (밀려남 · 부활 등): 달린 걸로 치지 않음
+		vel = Vector3.ZERO
 	w["vis"] = np
 	w["pos"] = goal
+	vel = (w["vel"] as Vector3).lerp(vel, clampf(delta * 14.0, 0.0, 1.0))
 	w["vel"] = vel
-	w["face"] = lerp_angle(float(w["face"]), float(w.get("net_face", w["face"])), clampf(delta * 12.0, 0.0, 1.0))
+	w["face"] = float(show[1])
 	var spd := vel.length()
 	w["bob"] = float(w["bob"]) + delta * (6.0 + spd * 2.2)
-	var jy := lerpf(float(w.get("jy", 0.0)), float(w.get("net_jy", 0.0)), clampf(delta * 15.0, 0.0, 1.0))
+	var jy := maxf(0.0, float(show[2]))
 	w["jy"] = jy
 	var hop := 0.0 if jy > 0.02 else absf(sin(float(w["bob"]))) * clampf(spd / 4.0, 0.0, 1.0) * 0.22
 	var n: Node3D = w["node"]
@@ -669,11 +674,21 @@ func _net_apply_common(st: Dictionary) -> void:
 		w["net_face"] = v[1]
 		if v.size() > 3:
 			w["net_jy"] = float(v[3])
+		_puppet_push(w, _st_ts)
 		if bool(v[2]) and not bool(w["out"]):
 			w["out"] = true
 
 
-## 손님: 내 말 자리를 방장에게 (초당 15번)
+## 받은 자리를 시각과 함께 쌓아 둠 (net_smooth.gd)
+func _puppet_push(w: Dictionary, ts: int) -> void:
+	if not w.has("smooth"):
+		var sm := NetSmooth.new()
+		sm.ang = 1
+		w["smooth"] = sm
+	(w["smooth"] as NetSmooth).push(ts, [w["net_pos"], float(w["net_face"]), float(w.get("net_jy", 0.0))])
+
+
+## 손님: 내 말 자리를 방장에게
 var _me_acc := 0.0
 
 
@@ -683,11 +698,11 @@ func _net_send_me(delta: float) -> void:
 	_me_acc += delta
 	if _me_acc < NET_DT:
 		return
-	_me_acc = 0.0
+	_me_acc = fmod(_me_acc, NET_DT)
 	var w: Dictionary = walkers.get(net_me, {})
 	if w.is_empty() or w["out"]:
 		return
-	Net.to_host({"k": "mg_me", "p": [w["pos"].x, w["pos"].z, float(w["face"]), float(w.get("jy", 0.0))]})
+	Net.state_to_host({"k": "mg_me", "p": [w["pos"].x, w["pos"].z, float(w["face"]), float(w.get("jy", 0.0))]})
 
 
 ## 방장: 손님 말 자리 받기
@@ -701,6 +716,7 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 			w["net_face"] = float(a[2])
 			if a.size() > 3:
 				w["net_jy"] = float(a[3])
+			_puppet_push(w, int(d.get("ts", Time.get_ticks_msec())))
 		return
 	super._on_net_msg(from, d)
 

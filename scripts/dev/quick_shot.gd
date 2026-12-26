@@ -52,6 +52,9 @@ func _mg_close(id: String) -> void:
 
 
 func _mg_shot(id: String, intro_only: bool) -> void:
+	if OS.get_environment("GFX") != "":      # 화질 낮음 · 중간 · 높음 (0 · 1 · 2)
+		Settings.gfx_quality = int(OS.get_environment("GFX"))
+		Settings.apply_graphics()
 	if OS.get_environment("QS_LANG") != "":
 		Settings.language = OS.get_environment("QS_LANG")
 		Settings.apply_language()
@@ -238,6 +241,10 @@ func _menus(lang: String) -> void:
 	await _shot("m_%s_07_tutorial" % lang)
 
 
+var _netshot_t := 0
+var _netshot_n := 0
+
+
 func _wait_idle(m: Node, page: String, extra: float = 2.0) -> void:
 	var waited := 0.0
 	while (m._current != page or m._busy) and waited < 20.0:
@@ -301,6 +308,17 @@ func _run() -> void:
 			if is_instance_valid(b) and String(b.shot_hint) != last_h:
 				last_h = String(b.shot_hint)
 				print("BOARD %s %.1fs hint=%s" % [tag, (Time.get_ticks_msec() - t0) / 1000.0, last_h])
+			if OS.get_environment("ESCSHOT") != "" and not host and last_h == "39_round_1":      # 온라인 ESC 메뉴: 게임이 안 멈추는지 · 연결 상태 줄
+				b._pause.open()
+				await get_tree().create_timer(2.5).timeout
+				await _shot("esc_" + tag)
+				print("ESC paused=", get_tree().paused, " quality=", Net.quality())
+				get_tree().quit(0)
+				return
+			if OS.get_environment("NETSHOTS") != "" and Time.get_ticks_msec() - _netshot_t > 12000:
+				_netshot_t = Time.get_ticks_msec()
+				_netshot_n += 1
+				await _shot("nb_%s_%03d_%s" % [tag, _netshot_n, last_h])
 		print("BOARD %s back in %s, online=%s room=%s" % [tag, get_tree().current_scene.name if get_tree().current_scene else "?", Net.is_online(), Net.code])
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit(0)
@@ -343,6 +361,12 @@ func _run() -> void:
 			await _wait_idle(m, "join")
 			m._join_edit.text = FileAccess.get_file_as_string(room_file).strip_edges()
 			m._on_join_pressed()
+		if OS.get_environment("VERTEST") != "":
+			await get_tree().create_timer(6.0).timeout
+			print("VERTEST ", tag, " online=", Net.is_online(), " page=", m._current, " msg=", m._join_status.text, " players=", GameState.players.map(func(q): return q.get("kind", "-") + str(q.get("color", ""))))
+			await _shot("ver_" + tag)
+			get_tree().quit(0)
+			return
 		while get_tree().current_scene == null or get_tree().current_scene.name != "MinigameHall":
 			await get_tree().process_frame
 		var h: Node = get_tree().current_scene
@@ -358,6 +382,17 @@ func _run() -> void:
 			await get_tree().process_frame
 		var k := 0
 		var t0 := Time.get_ticks_msec()
+		if OS.get_environment("NETMEASURE") != "":      # 남이 움직이는 말이 화면에서 얼마나 매끈한지 (프레임마다 자리 기록)
+			Engine.max_fps = 60
+			while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < 60000:
+				await get_tree().process_frame
+				if h._current != null and h._current.get_script() != null and "walkers" in h._current and h._current.playing:
+					for ws in h._current.walkers:
+						if int(ws) != GameState.my_slot and not h._current.walkers[ws]["out"]:
+							var wp: Vector3 = (h._current.walkers[ws]["node"] as Node3D).position
+							print("PUP %d %d %.4f %.4f" % [ws, Time.get_ticks_usec(), wp.x, wp.z])
+			get_tree().quit(0)
+			return
 		while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < 240000:
 			await get_tree().create_timer(5.0).timeout
 			if h._current != null and h._current.get_script() != null:

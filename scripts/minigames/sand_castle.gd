@@ -591,7 +591,16 @@ func _net_state() -> Dictionary:
 func _net_apply(st: Dictionary) -> void:
 	var g: Dictionary = st.get("g", {})
 	for s in g:
-		if _slider.has(s):
-			_slider[s]["x"] = float(g[s][0])
-			_slider[s]["dir"] = float(g[s][1])
-	_clock = float(st.get("c", _clock))
+		# 내 틀은 내 화면에서 움직인 그대로 (떨어뜨릴 때 그 자리를 방장에게 보냄). 남의 틀은 많이 어긋났을 때만 맞춤
+		#   (소식이 올 때마다 자리를 바꾸면 틀이 덜덜 떨려서 맞춰 떨어뜨리기 어려웠음)
+		if not _slider.has(s) or int(s) == net_me or float(_slider[s]["wait"]) > 0.0:
+			continue
+		var hx := float(g[s][0])
+		var hd := float(g[s][1])
+		var gap := hx - float(_slider[s]["x"])
+		if hd == float(_slider[s]["dir"]):
+			_slider[s]["x"] = float(_slider[s]["x"]) + gap * (1.0 if absf(gap) > 1.2 else 0.08)
+		elif absf(gap) > 1.2:
+			_slider[s]["x"] = hx
+			_slider[s]["dir"] = hd
+	_clock = net_clock(_clock, float(st.get("c", _clock)))

@@ -305,6 +305,11 @@ func _tick(delta: float) -> void:
 			if z <= -LENGTH:
 				net_call("_rr_finish", [ti, _elapsed])
 	for t: Dictionary in _teams:
+		if t.has("smooth"):      # 손님: 방장이 보낸 자리를 매끈하게
+			var sv: Array = (t["smooth"] as NetSmooth).at()
+			t["x"] = (sv[0] as Vector3).x
+			t["z"] = (sv[0] as Vector3).z
+			t["yaw"] = float(sv[1])
 		var boat: Node3D = t["boat"]
 		var tt := Time.get_ticks_msec() / 1000.0
 		boat.position = boat.position.lerp(Vector3(float(t["x"]), FREEBOARD + sin(tt * 1.6 + float(t["x"])) * 0.05, float(t["z"])), 1.0 - exp(-delta * 18.0))
@@ -422,9 +427,9 @@ func _net_apply(st: Dictionary) -> void:
 	var b: Array = st.get("b", [])
 	for i in mini(b.size(), _teams.size()):
 		var t: Dictionary = _teams[i]
-		t["x"] = float(b[i][0])
-		t["z"] = float(b[i][1])
-		t["yaw"] = float(b[i][2])
+		if not t.has("smooth"):
+			t["smooth"] = NetSmooth.new()
+		(t["smooth"] as NetSmooth).push(_st_ts, [Vector3(float(b[i][0]), 0, float(b[i][1])), float(b[i][2])])
 		t["v"] = float(b[i][3])
 		t["done"] = bool(b[i][4])
-	_elapsed = float(st.get("el", _elapsed))
+	_elapsed = net_clock(_elapsed, float(st.get("el", _elapsed)))

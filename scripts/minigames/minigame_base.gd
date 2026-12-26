@@ -89,7 +89,14 @@ var _net_done := false
 var _net_rank: Array = []
 var _net_ranks: Array = []      ## 방장이 보낸 공동 순위 (순서대로)
 var final_ranks := {}           ## slot → 순위 (0 = 1등). 동시에 탈락 · 도착하면 같은 순위 → 같은 동전
-const NET_DT := 1.0 / 15.0
+const NET_DT := 1.0 / 30.0      ## 상태를 보내는 간격 (중계 서버로만 이어졌을 땐 Net 이 초당 15번쯤으로 줄임)
+const NetSmooth := preload("res://scripts/minigames/net_smooth.gd")
+var _st_ts := 0                 ## 지금 적용 중인 상태를 방장이 보낸 시각
+
+
+## 손님: 방장이 보낸 시계(지난 시간)에 맞추기. 소식이 올 때마다 확 바꾸면 시계로 움직이는 것들(통 · 파도 …)이 덜덜 떨려서 천천히 맞춤
+func net_clock(mine: float, got: float) -> float:
+	return got if absf(got - mine) > 0.5 else lerpf(mine, got, 0.06)
 
 
 func net_setup(mode: String, me: int) -> void:
@@ -124,6 +131,14 @@ func net_input(action: String, args: Array = []) -> void:
 		Net.to_host({"k": "mg_i", "a": action, "v": Marshalls.variant_to_base64(args)})
 	else:
 		_net_input(local_slot(), action, args)
+
+
+## 자주 보내는 내 조작 (자리 · 겨누는 방향처럼 최신 것만 있으면 되는 것) → 방장. 방장 쪽 _net_input 에는 보낸 시각이 맨 뒤에 붙어 옴
+func net_input_now(action: String, args: Array) -> void:
+	if net == "client":
+		Net.state_to_host({"k": "mg_n_" + action, "a": action, "n": args})
+	else:
+		_net_input(local_slot(), action, args + [Time.get_ticks_msec()])
 
 
 ## 게임마다: 조작 처리 (방장 PC 에서 그 자리 사람의 조작으로)
@@ -165,6 +180,10 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 		print("NETDBG ", net, " got ", d.get("k"), " ", d.get("m", ""), " inside=", is_inside_tree())
 	if not is_inside_tree():
 		return
+	if d.has("n") and String(d.get("k", "")).begins_with("mg_n_"):
+		if net == "host" and _peer_slot(from) >= 0:
+			_net_input(_peer_slot(from), String(d.get("a", "")), (d["n"] as Array) + [int(d.get("ts", Time.get_ticks_msec()))])
+		return
 	match String(d.get("k", "")):
 		"mg_e":
 			if net == "client":
@@ -174,14 +193,22 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 					callv(m, args)
 		"mg_s":
 			if net == "client":
-				var st = Marshalls.base64_to_variant(String(d.get("v", "")))
+				var st = d["st"] if d.has("st") else Marshalls.base64_to_variant(String(d.get("v", "")))
 				if typeof(st) == TYPE_DICTIONARY:
-					time_left = float(st.get("tl", time_left))
+					_st_ts = int(d.get("ts", Time.get_ticks_msec()))
+					time_left = net_clock(time_left, float(st.get("tl", time_left)))
 					var sc: Dictionary = st.get("sc", {})
 					for k in sc:
 						scores[int(k)] = sc[k]
 					_net_apply_common(st)
 					_net_apply(st)
+		"mg_rdy":
+			if net == "host":
+				_rdy[from] = true
+				if _go:
+					Net.send_to(from, {"k": "mg_go"})
+		"mg_go":
+			_go = true
 		"mg_i":
 			if net == "host":
 				var slot := _peer_slot(from)
@@ -195,11 +222,14 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 				_net_done = true
 
 
-func _net_send_state() -> void:
+func _net_send_state(sure: bool = false) -> void:
 	var st := {"tl": time_left, "sc": scores}
 	st.merge(_net_state_common(), true)
 	st.merge(_net_state(), true)
-	Net.broadcast({"k": "mg_s", "v": Marshalls.variant_to_base64(st)})
+	if sure:      # 마지막 점수처럼 꼭 도착해야 하는 것
+		Net.broadcast({"k": "mg_s", "v": Marshalls.variant_to_base64(st)})
+	else:
+		Net.state_all({"k": "mg_s", "st": st})
 
 
 func hint(name_: String) -> void:
@@ -270,8 +300,39 @@ func run_demo() -> void:
 	demo_done.emit()
 
 
+## 온라인: 느린 PC 가 늦게 들어와 손해 보지 않게, 모두 화면이 준비되면 같이 3 · 2 · 1 (방장은 최대 12초만 기다림)
+var _rdy := {}             ## 방장: 준비된 손님 peer → true
+var _go := false
+
+
+func _wait_everyone() -> void:
+	if net == "":
+		return
+	var t0 := Time.get_ticks_msec()
+	var told := -1000
+	while is_inside_tree() and not _go:
+		var now := Time.get_ticks_msec()
+		if net == "host":
+			var all := true
+			for peer in Net.peers:
+				if _peer_slot(int(peer)) >= 0 and not _rdy.has(int(peer)):
+					all = false
+			if all or now - t0 > 12000:
+				_go = true
+				Net.broadcast({"k": "mg_go"})
+				return
+		else:
+			if now - told > 400:      # 방장 화면이 아직 안 바뀌었으면 놓칠 수 있어서 답이 올 때까지 되풀이
+				told = now
+				Net.to_host({"k": "mg_rdy"})
+			if now - t0 > 20000 or not Net.is_online():
+				return
+		await get_tree().process_frame
+
+
 ## 처음부터 끝까지 (await 하면 순위가 나옴). 소개는 미니게임 소개 화면이 따로 해요
 func run() -> Array:
+	await _wait_everyone()
 	await _countdown()
 	time_left = duration
 	playing = true
@@ -296,10 +357,12 @@ func run() -> Array:
 		r = _ranking()
 		_make_ranks(r)
 		if net == "host":
-			_net_send_state()
+			_net_send_state(true)
 			_make_ranks(r)
 			Net.broadcast({"k": "mg_end", "r": r.map(func(p: Dictionary) -> int: return int(p["slot"])),
 				"rk": r.map(func(p: Dictionary) -> int: return int(final_ranks[int(p["slot"])]))})
+	if OS.is_debug_build() and OS.get_environment("NET_DROP") != "":      # 온라인 점검: 두 PC 의 결과가 같은지
+		print("MGEND %s ranks %s scores %s" % [net, r.map(func(p: Dictionary) -> int: return int(p["slot"])), str(scores)])
 	playing = false
 	Audio.play("mg_end")
 	await _big_text("FINISH!", 1.2)
@@ -321,7 +384,7 @@ func _process(delta: float) -> void:
 		if net == "host":
 			_net_acc += delta
 			if _net_acc >= NET_DT:
-				_net_acc = 0.0
+				_net_acc = fmod(_net_acc, NET_DT)
 				_net_send_state()
 	_spec_step()
 	if _timer_label:

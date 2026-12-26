@@ -105,6 +105,10 @@ func _net_repeat(delta: float) -> void:
 		return
 	_net_t = 0.0
 	if net == "host":
+		for p in players:      # 나간 친구는 기다리지 않음
+			var peer := int(GameState.players[int(p["slot"])].get("peer", -999))
+			if peer >= 0 and not Net.peers.has(peer) and not bool(_ready_state.get(int(p["slot"]), false)):
+				_set_ready(int(p["slot"]))
 		_net_tell_ready()
 	elif bool(_ready_state.get(net_me, false)) and not _told:
 		Net.to_host({"k": "ready", "g": game_id})
