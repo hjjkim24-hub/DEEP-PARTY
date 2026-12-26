@@ -83,8 +83,19 @@ jobs:
           Get-Item "build/DeepParty.exe" | Format-Table Name, Length
           exit 0
 
+      - name: Is the online server up? (information only)
+        run: |
+          try { $r = Invoke-WebRequest "https://deep-party.onrender.com" -TimeoutSec 90; Write-Host "SERVER $($r.StatusCode) $($r.Content)" }
+          catch { Write-Host "SERVER PROBLEM: $($_.Exception.Message)" }
+          exit 0
+
       - name: Smoke test (menus, lobby, customize)
         run: |
+          # 방 만들기 점검은 이 컴퓨터 안에 띄운 중계 서버로 (바깥 서버가 바쁘다고 exe 만들기가 멈추지 않게)
+          $env:PORT = "8791"
+          Start-Process node -ArgumentList "server/relay.js" -WindowStyle Hidden
+          Start-Sleep -Seconds 2
+          $env:DEEP_PARTY_SERVER = "ws://127.0.0.1:8791"
           & $env:GODOT --headless --path . -- --smoke-test 2>&1 | Tee-Object -FilePath smoke.log | Out-Host
           $errors = Select-String -Path smoke.log -Pattern "SCRIPT ERROR|ERROR:" | Where-Object { $_.Line -notmatch 'Parameter "m" is null' }
           if ($errors) { Write-Host "::error::Script errors found"; $errors | ForEach-Object { Write-Host $_.Line }; exit 1 }

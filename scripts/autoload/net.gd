@@ -22,12 +22,14 @@ signal peer_joined(id: int, pname: String)
 signal peer_left(id: int)
 signal message(from: int, d: Dictionary)
 signal failed(reason: String)
+signal waking                ## 서버가 자고 있거나 바빠서 다시 두드리는 중
 signal room_closed
 signal disconnected
 
 const BUILD: String = preload("res://scripts/autoload/build_id.gd").ID
 const SERVER_URL := "wss://deep-party.onrender.com"
-const CONNECT_TIMEOUT := 9.0
+const CONNECT_TIMEOUT := 25.0      ## 한 번 두드리고 기다리는 시간
+const CONNECT_GIVE_UP := 80000    ## 이만큼(ms) 다시 시도해도 안 되면 포기. 무료 서버는 자고 있으면 깨는 데 1분쯤 걸림
 
 var menu_open := false   ## ESC 메뉴를 보는 중 (온라인에서는 게임이 안 멈추니, 그동안 조작만 막음)
 var role := ""          ## "" 오프라인, "host" 방장, "guest" 손님
@@ -39,6 +41,8 @@ var _ws: WebSocketPeer
 var _first := {}         ## 연결되자마자 보낼 첫 글 (host / join)
 var _open := false
 var _connect_t := 0.0
+var _try_t0 := 0         ## 처음 두드린 때
+var _retry_at := 0       ## 다시 두드릴 때 (0 = 두드리는 중)
 var _ping_t := 0.0
 
 ## 화면을 바꾸는 동안 받은 소식을 모아 뒀다가 새 화면이 준비되면 차례대로 전해 줌
@@ -550,12 +554,23 @@ func _start(first: Dictionary) -> void:
 		return
 	_first = first
 	_connect_t = 0.0
+	_try_t0 = Time.get_ticks_msec()
+
+
+## 연결이 안 됨: 잠깐 쉬었다 다시 두드림. 오래 안 되면 포기
+func _try_again() -> void:
+	if Time.get_ticks_msec() - _try_t0 > CONNECT_GIVE_UP:
+		_fail("connect")
+		return
+	_retry_at = Time.get_ticks_msec() + 4000
+	waking.emit()
 
 
 func _reset() -> void:
 	_ws = null
 	_open = false
 	_first = {}
+	_retry_at = 0
 	role = ""
 	code = ""
 	my_id = -1
@@ -606,12 +621,23 @@ func _process(delta: float) -> void:
 		if _relay_dead:
 			_direct_step(Time.get_ticks_msec())
 		return
+	if _retry_at > 0:
+		if Time.get_ticks_msec() < _retry_at:
+			return
+		_retry_at = 0
+		_connect_t = 0.0
+		_ws = WebSocketPeer.new()
+		_ws.inbound_buffer_size = 1 << 20
+		_ws.outbound_buffer_size = 1 << 20
+		if _ws.connect_to_url(server_url()) != OK:
+			_try_again()
+			return
 	_ws.poll()
 	var st := _ws.get_ready_state()
 	if st == WebSocketPeer.STATE_CONNECTING:
 		_connect_t += delta
 		if _connect_t > CONNECT_TIMEOUT:
-			_fail("connect")
+			_try_again()
 		return
 	if st == WebSocketPeer.STATE_CLOSED:
 		_on_closed()
@@ -655,6 +681,9 @@ func _on_closed() -> void:
 		return
 	var was := _open
 	var had_role := role != ""
+	if not was and had_role:
+		_try_again()
+		return
 	# 서버가 끊겨도 모두 직접 이어져 있으면 하던 게임은 계속
 	if was and had_role and not _links.is_empty():
 		var all_up := true

@@ -554,8 +554,9 @@ func _refresh_lobby() -> void:
 		_lobby_slots.add_child(_make_slot(i, p, int(cpu_nos.get(i, 0)), team))
 	_lobby_start.disabled = not GameState.can_start() or Net.is_guest()
 	_lobby_invite_btn.visible = not Net.is_guest()
-	_lobby_invite_btn.disabled = false
-	_lobby_invite_btn.text = (tr("ROOM CODE  %s") % Net.code) if Net.is_host() and Net.code != "" else tr("INVITE FRIEND")
+	var making := Net.is_host() and Net.code == ""      # 방을 만드는 중 (서버가 깨는 중)
+	_lobby_invite_btn.disabled = making
+	_lobby_invite_btn.text = tr("CREATING ROOM…") if making else ((tr("ROOM CODE  %s") % Net.code) if Net.is_host() else tr("INVITE FRIEND"))
 	if Net.is_host():
 		_net_send_lobby()
 	if Net.is_guest():
@@ -809,6 +810,9 @@ func _on_lobby_start() -> void:
 		return
 	if Net.is_guest():
 		return
+	if Net.is_host() and Net.code == "":      # 방이 아직 안 만들어졌으면 온라인 없이 시작
+		Net.leave()
+		_refresh_lobby()
 	Audio.play("click")
 	if _mg_lobby:
 		if Net.is_host():
@@ -2553,6 +2557,7 @@ func _connect_net() -> void:
 	Net.peer_joined.connect(_on_net_peer_joined)
 	Net.peer_left.connect(_on_net_peer_left)
 	Net.message.connect(_on_net_message)
+	Net.waking.connect(_on_net_waking)
 	Net.failed.connect(_on_net_failed)
 	Net.room_closed.connect(_on_net_lost.bind("The host closed the room."))
 	Net.disconnected.connect(_on_net_lost.bind("Lost connection to the server."))
@@ -2635,6 +2640,14 @@ func _on_net_joined(_code: String, _id: int) -> void:
 	_join_status.text = tr("Joined! Waiting for the host…")
 	# 내 말 꾸미기를 방장에게 (자리는 방장이 정해서 로비 정보로 알려 줌)
 	Net.to_host({"k": "hello", "ver": Net.BUILD, "profile": GameState.my_profile})
+
+
+## 서버가 바로 안 받음 (무료 서버는 한동안 안 쓰면 잠들어서 깨는 데 1분쯤 걸림)
+func _on_net_waking() -> void:
+	if _current == "join":
+		_join_status.text = tr("Waking the server up… This can take up to a minute.")
+	elif _current == "lobby":
+		_lobby_hint.text = tr("Waking the server up… This can take up to a minute.")
 
 
 func _on_net_failed(reason: String) -> void:

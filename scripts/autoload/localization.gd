@@ -684,6 +684,7 @@ const KO := {
 	"Adds 1, 2 or 3. Handy for landing exactly on the lighthouse stairs.": "기본 주사위에 1, 2, 3 중 하나를 더합니다. 등대 계단에서 딱 맞추기 좋습니다.",
 	"Your friend has a different version of the game. You both need the same DeepParty.exe.": "친구의 게임 버전이 다릅니다. 두 사람 모두 같은 DeepParty.exe 로 실행해야 합니다.",
 	"The host has a different version of the game. You both need the same DeepParty.exe.": "방장의 게임 버전이 다릅니다. 두 사람 모두 같은 DeepParty.exe 로 실행해야 합니다.",
+	"Waking the server up… This can take up to a minute.": "서버를 깨우는 중입니다. 1분쯤 걸릴 수 있습니다.",
 	"CONNECTION": "연결",
 	"Direct  ·  %d ms": "직접 연결  ·  %d ms",
 	"Through server  ·  %d ms": "서버 거쳐 연결  ·  %d ms",
