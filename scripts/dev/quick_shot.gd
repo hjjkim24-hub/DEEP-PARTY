@@ -1179,6 +1179,32 @@ func _run() -> void:
 		await _shot("ct_4_game")
 		get_tree().quit(0)
 		return
+	# warptest: 순간이동 카드 뒤에 도착 칸 효과가 일어나는지 (화면 없이)
+	if "warptest" in _want:
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.TEAM_2V2
+		GameState.selected_board = "sunken_island"
+		for k in 4:
+			GameState.players[k] = {"kind": "cpu", "level": 1, "color": k * 2}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gw: Node = null
+		while gw == null or not ("hold_loop" in gw):
+			await get_tree().process_frame
+			gw = get_tree().current_scene
+		gw.hold_loop = true
+		while not gw._intro_done:
+			await get_tree().process_frame
+		Engine.time_scale = 12.0
+		var pw: Dictionary = gw._pawns[0]
+		for k in 14:
+			gw.shot_hint = ""
+			gw.rig_ranking = gw._pawns.duplicate()
+			gw._pearls_grow()
+			var c0 := int(pw["coins"])
+			await gw._apply_card(pw, "warp")
+			print("WARP kind=%s hint=%s coins %d->%d mg남음=%d" % [gw.world.spaces[int(pw["tile"])]["kind"], gw.shot_hint, c0, int(pw["coins"]), gw.rig_ranking.size()])
+		get_tree().quit(0)
+		return
 	# tricount: 판에서 삼각형을 많이 쓰는 것 순서대로 (BOARD=palm_shore)
 	if "tricount" in _want:
 		var palm := OS.get_environment("BOARD") == "palm_shore"
