@@ -115,6 +115,7 @@ func _net_repeat(delta: float) -> void:
 
 
 func _ready() -> void:
+	Chat.lift = 190.0      # 아래 준비 카드 위로
 	_rng.randomize()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -161,6 +162,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	Chat.lift = 0.0
 	if is_instance_valid(_info):
 		_info.free()
 
@@ -786,7 +788,11 @@ func run() -> void:
 		var auto_me := auto_human and not bool(p["cpu"]) and (net == "" or int(p["slot"]) == net_me)
 		if (bool(p["cpu"]) and net != "client") or auto_me:
 			_cpu_ready_later(int(p["slot"]), _rng.randf_range(0.6, 3.2))
+	var t0 := Time.get_ticks_msec()
 	while not _all_ready():
+		# 온라인: 자리를 비운 사람 때문에 모두가 멈추지 않게 45 초 뒤에는 알아서 준비
+		if net != "" and Time.get_ticks_msec() - t0 > (45000 if OS.get_environment("IDLE_SEC") == "" else 4000) and not bool(_ready_state.get(net_me, true)):
+			_set_ready(net_me)
 		await get_tree().process_frame
 	# 모두 준비되면 멘트 없이 바로 게임으로 (3 · 2 · 1 · 게임 시작! 은 게임 화면에서)
 	await get_tree().create_timer(0.35, false).timeout

@@ -323,7 +323,7 @@ func _show_seq(r: int) -> void:
 		_bubble.scale = Vector2.ONE * 1.25
 		create_tween().tween_property(_bubble, "scale", Vector2.ONE, 0.15)
 		_flap()
-		sfx("gull")
+		sfx("order_%s" % {"up": "a", "right": "b", "down": "c", "left": "d"}.get(String(d).to_lower(), "a"))
 		var chip := outlined(ARROWS[d], 46)
 		_seq_bar.add_child(chip)
 		await get_tree().create_timer(gap, false).timeout

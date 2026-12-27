@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cq6g03nn72y6c"
-path="res://.godot/imported/gull.wav-751dfc0bdb364cc0126061c42752d7ce.sample"
+uid="uid://dyqru1pd6hilo"
+path="res://.godot/imported/order_d.wav-5f1eebee964da1628b3a0978f553e825.sample"
 
 [deps]
 
-source_file="res://audio/sfx/gull.wav"
-dest_files=["res://.godot/imported/gull.wav-751dfc0bdb364cc0126061c42752d7ce.sample"]
+source_file="res://audio/sfx/order_d.wav"
+dest_files=["res://.godot/imported/order_d.wav-5f1eebee964da1628b3a0978f553e825.sample"]
 
 [params]
 

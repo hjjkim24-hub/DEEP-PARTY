@@ -141,6 +141,11 @@ func net_input_now(action: String, args: Array) -> void:
 		_net_input(local_slot(), action, args + [Time.get_ticks_msec()])
 
 
+## 방장: 손님이 "내 화면에선 이 사람과 닿았어" (minigame_3d.gd)
+func _got_touch(_slot: int, _args: Array) -> void:
+	pass
+
+
 ## 게임마다: 조작 처리 (방장 PC 에서 그 자리 사람의 조작으로)
 func _net_input(_slot: int, _action: String, _args: Array) -> void:
 	pass
@@ -214,7 +219,10 @@ func _on_net_msg(from: int, d: Dictionary) -> void:
 				var slot := _peer_slot(from)
 				var args = Marshalls.base64_to_variant(String(d.get("v", "")))
 				if slot >= 0 and typeof(args) == TYPE_ARRAY:
-					_net_input(slot, String(d.get("a", "")), args)
+					if String(d.get("a", "")) == "_touch":
+						_got_touch(slot, args)
+					else:
+						_net_input(slot, String(d.get("a", "")), args)
 		"mg_end":
 			if net == "client":
 				_net_rank = d.get("r", [])
@@ -432,7 +440,7 @@ func _spec_pressed(key: String, down: bool) -> bool:
 
 
 func _spec_step() -> void:
-	var on := playing and not demo and not auto_human and _me_done()
+	var on := playing and not demo and not auto_human and _me_done() and not Net.typing
 	var cands: Array = _spec_cands() if on else []
 	if cands.is_empty():
 		_spec = -1

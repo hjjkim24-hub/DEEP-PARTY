@@ -983,7 +983,7 @@ func _input(e: InputEvent) -> void:
 
 
 func _local_dir() -> float:
-	if Net.menu_open:
+	if Net.menu_open or Net.typing:
 		return 0.0
 	var d := 0.0
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):

@@ -30,6 +30,7 @@ var _shadow_tex: GradientTexture2D
 
 
 func _init() -> void:
+	touch_r = 0.95
 	title = "COCONUT CATCH"
 	how_to = "Coconuts drop from the palms - stand under the darkening shadow to catch them in the basket on your head. Golden coconuts are worth 3! Watch out for falling crabs: catching one costs 2 and pins you in place for a moment. Press SPACE to dash into a rival and knock a coconut out of their basket."
 	goal = "Catch the most coconuts!"
@@ -342,8 +343,7 @@ func _dash_hits() -> void:
 		for o in walkers:
 			if o == s:
 				continue
-			var d: Vector3 = (walkers[o]["pos"] as Vector3) - (w["pos"] as Vector3)
-			d.y = 0.0
+			var d := gap_to(int(s), int(o))
 			if d.length() < 0.95:
 				_dash[s] = 0.0
 				net_call("_cc_bump", [int(s), int(o), d.normalized().x, d.normalized().z])

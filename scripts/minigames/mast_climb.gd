@@ -832,7 +832,7 @@ func _bird_hit(s: int, id: int) -> void:
 			(b["hit"] as Dictionary)[s] = true
 			var feather := (b["node"] as Node3D).global_position
 			debris(feather, Color(0.95, 0.95, 0.93), 10)
-	sfx("gull", 70)
+	sfx("whoosh", 70)
 	sfx("thud", 70)
 	if is_local(player_by_slot(s)):
 		shake(0.3)
@@ -855,7 +855,7 @@ func _update_birds(_delta: float) -> void:
 		n.rotation.z = (0.08 if float(b["dir"]) > 0.0 else -0.08) * flap
 		if not b["cried"] and absf(bx - _cam_x) < 16.0 and absf(float(b["y"]) - _cam_y) < 9.0:
 			b["cried"] = true
-			sfx("gull", 55)
+			sfx("whoosh", 90)
 
 
 ## CPU: 이 갈매기가 곧 내 높이를 지나가면 그 아래에서 기다림 (갈매기마다 알아챌지 한 번 정함)

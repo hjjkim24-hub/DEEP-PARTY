@@ -83,6 +83,8 @@ func _make_stage() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.3
 	world3.add_child(sun)
 	kit = BoardWorld.new()
 	_build_stage()
@@ -104,6 +106,8 @@ func bake_static(root: Node3D) -> void:
 	if OS.get_environment("NO_BATCH") != "":
 		return
 	var t0 := Time.get_ticks_msec()
+	if OS.get_environment("NO_DIET") == "":
+		preload("res://scripts/world3d/mesh_diet.gd").apply(root)
 	var r: Dictionary = preload("res://scripts/world3d/static_batcher.gd").batch(root, [self], 30.0)
 	if OS.get_environment("MG_DEBUG") != "":
 		print("BAKE %s %s %dms" % [name, str(r), Time.get_ticks_msec() - t0])
@@ -149,6 +153,7 @@ func _prewarm() -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	_net_send_me(delta)
+	_net_touch(delta)
 	if cam == null:
 		return
 	var tt := Time.get_ticks_msec() / 1000.0
@@ -527,7 +532,7 @@ func human_target(w: Dictionary) -> void:
 
 ## 키보드 방향 (월드 바닥 기준, 화면 위 = 카메라 앞쪽)
 func key_dir() -> Vector3:
-	if Net.menu_open:
+	if Net.menu_open or Net.typing:
 		return Vector3.ZERO
 	var v := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -583,10 +588,10 @@ func step_walkers(delta: float) -> void:
 		for o in list:
 			if o == w or o["out"]:
 				continue
-			var d: Vector3 = pos - (o["pos"] as Vector3)
+			var d: Vector3 = pos - ((o["vis"] if o.has("net_pos") and o.has("vis") else o["pos"]) as Vector3)
 			d.y = 0.0
 			if d.length() < 0.7 and d.length() > 0.001:
-				pos += d.normalized() * (0.7 - d.length()) * 0.5
+				pos += d.normalized() * (0.7 - d.length()) * (clampf(delta * 14.0, 0.0, 0.5) if o.has("net_pos") else 0.5)
 		pos = walker_collide(w, pos)
 		var flat := Vector2(pos.x, pos.z)
 		if flat.length() > walk_radius:
@@ -686,6 +691,82 @@ func _puppet_push(w: Dictionary, ts: int) -> void:
 		sm.ang = 1
 		w["smooth"] = sm
 	(w["smooth"] as NetSmooth).push(ts, [w["net_pos"], float(w["net_face"]), float(w.get("net_jy", 0.0))])
+
+
+# ── 온라인 닿기 판정 ─────────────────────────────────────────
+## 방장은 손님 말을 조금 전 자리로 보고 있어서, 손님 화면에선 분명히 닿았는데 방장 화면에선 안 닿은 일이 생김
+## (빼앗기 · 화약통 넘기기 · 들이받기가 안 되던 까닭). 그래서 손님이 자기 화면에서 닿은 걸 알려 주고 방장은 그것도 인정함.
+##   게임마다 touch_r 를 정해 두고, 방장 판정은 touching(a, b, 거리) 로
+var touch_r := 0.0          ## 이 안이면 닿은 것 (0 = 닿기 없는 게임)
+const TOUCH_LIVE := 0.25    ## 닿았다는 소식이 살아 있는 시간
+const TOUCH_SLACK := 3.5    ## 방장이 보기에 이보다 더 떨어져 있으면 인정하지 않음
+var _touch := {}            ## 방장: "a_b" → {t, d: a 에서 b 쪽}
+var _touch_t := 0.0
+var _touch_ids := []
+
+
+func _net_touch(delta: float) -> void:
+	for k in _touch.keys():
+		_touch[k]["t"] = float(_touch[k]["t"]) - delta
+		if float(_touch[k]["t"]) <= 0.0:
+			_touch.erase(k)
+	if _touch_off:
+		return
+	if net != "client" or touch_r <= 0.0 or not playing or not walkers.has(net_me) or walkers[net_me]["out"]:
+		return
+	_touch_t -= delta
+	var me: Dictionary = walkers[net_me]
+	var hits := []
+	var ids := []
+	for s in walkers:
+		var w: Dictionary = walkers[s]
+		if int(s) == net_me or w["out"]:
+			continue
+		var d: Vector3 = (w.get("vis", w["pos"]) as Vector3) - (me["pos"] as Vector3)
+		d.y = 0.0
+		if d.length() < touch_r and absf(walker_air(w) - walker_air(me)) < 0.55:
+			hits.append([int(s), d.x, d.z])
+			ids.append(int(s))
+	if hits.is_empty():
+		_touch_ids = []
+		return
+	if _touch_t <= 0.0 or ids != _touch_ids:
+		_touch_t = 0.1
+		_touch_ids = ids
+		net_input("_touch", hits)
+
+
+func _got_touch(slot: int, args: Array) -> void:
+	for h in args:
+		if typeof(h) == TYPE_ARRAY and (h as Array).size() == 3 and walkers.has(int(h[0])) and int(h[0]) != slot:
+			_touch["%d_%d" % [slot, int(h[0])]] = {"t": TOUCH_LIVE, "d": Vector3(float(h[1]), 0, float(h[2]))}
+
+
+## a 에서 b 쪽으로 얼마나 떨어져 있나 (손님이 닿았다고 알려 왔으면 그 손님이 본 대로)
+func gap_to(a: int, b: int) -> Vector3:
+	var d: Vector3 = (walkers[b]["pos"] as Vector3) - (walkers[a]["pos"] as Vector3)
+	d.y = 0.0
+	if d.length() < TOUCH_SLACK:
+		if _touch.has("%d_%d" % [a, b]):
+			var c: Vector3 = _touch["%d_%d" % [a, b]]["d"]
+			return c if c.length() < d.length() else d
+		if _touch.has("%d_%d" % [b, a]):
+			var c: Vector3 = -(_touch["%d_%d" % [b, a]]["d"] as Vector3)
+			return c if c.length() < d.length() else d
+	return d
+
+
+func touching(a: int, b: int, r: float) -> bool:
+	var hit := gap_to(a, b).length() < r
+	if hit and _touch_log:      # 점검용: 방장 화면 거리(raw)로는 안 닿았는데 손님이 닿았다고 알려 줘서 인정된 것
+		var d: Vector3 = (walkers[b]["pos"] as Vector3) - (walkers[a]["pos"] as Vector3)
+		d.y = 0.0
+		print("TOUCH %s %d-%d raw=%.2f r=%.2f %s" % [name, a, b, d.length(), r, "손님덕분" if d.length() >= r else "그냥"])
+	return hit
+
+
+var _touch_log := OS.get_environment("TOUCH_LOG") != ""
+var _touch_off := OS.get_environment("TOUCH_OFF") != ""      ## 점검용: 예전 방식(방장 화면만 보고 판정)과 비교
 
 
 ## 손님: 내 말 자리를 방장에게

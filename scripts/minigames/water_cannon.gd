@@ -579,6 +579,15 @@ func _net_input(slot: int, action: String, args: Array) -> void:
 		"aim":
 			if args.size() >= 1:
 				_aim[slot] = float(args[0])
+		"hit":      # 손님 화면에서 맞은 물총알 (방장이 보기에 터무니없이 멀면 무시)
+			for sh: Dictionary in _shots:
+				if args.size() < 2 or int(sh["id"]) != int(args[0]) or int(sh["s"]) != slot or sh["dead"]:
+					continue
+				var o := int(args[1])
+				if o in _alive() and o != slot and float(_inv.get(o, 0.0)) <= 0.0 \
+						and ((sh["node"] as Node3D).position * Vector3(1, 0, 1)).distance_to((walkers[o]["pos"] as Vector3) * Vector3(1, 0, 1)) < 5.0:
+					_shot_hit(sh, o)
+				break
 
 
 ## 방장: 물 한 번 채우기 (0.4초에 한 번)
@@ -755,16 +764,31 @@ func _move_shots(delta: float) -> void:
 					hit = o
 					break
 			if hit >= 0:
-				_hp[hit] = maxi(0, int(_hp[hit]) - 1)
-				scores[hit] = int(_hp[hit])
-				_inv[hit] = INVULN
-				net_push(hit, dir * KNOCK, 0.2)
-				net_call("_shot_end", [int(sh["id"]), hit])
-				if int(_hp[hit]) <= 0:
-					net_call("_ko", [hit])
+				_shot_hit(sh, hit)
 				continue
-			if a1 >= SHOT_RANGE:
+			if a1 >= SHOT_RANGE + (SHOT_V * 0.35 if walkers.has(int(sh["s"])) and walkers[int(sh["s"])].has("net_pos") else 0.0):      # 손님이 쏜 건 "맞았어" 소식이 올 틈을 조금 줌
 				net_call("_shot_end", [int(sh["id"]), -2])
+		elif int(sh["s"]) == net_me and not sh.get("told", false):
+			for o in _alive():
+				if o == net_me or float(_inv.get(o, 0.0)) > 0.0:
+					continue
+				var rel: Vector3 = (walkers[o].get("vis", walkers[o]["pos"]) as Vector3) - from
+				rel.y = 0.0
+				if (dir * clampf(rel.dot(dir), a0, a1) - rel).length() < SHOT_R and _cover_block(from, dir) > rel.length() - 0.3:
+					sh["told"] = true
+					net_input("hit", [int(sh["id"]), int(o)])
+					break
+
+
+## 방장: 물총알이 사람에게 맞음
+func _shot_hit(sh: Dictionary, hit: int) -> void:
+	_hp[hit] = maxi(0, int(_hp[hit]) - 1)
+	scores[hit] = int(_hp[hit])
+	_inv[hit] = INVULN
+	net_push(hit, (sh["dir"] as Vector3) * KNOCK, 0.2)
+	net_call("_shot_end", [int(sh["id"]), hit])
+	if int(_hp[hit]) <= 0:
+		net_call("_ko", [hit])
 
 
 ## 모두: 물총알이 끝남 (-1 구조물에 막힘 · -2 끝까지 날아 바닥에 떨어짐 · 0 이상 그 사람이 맞음)

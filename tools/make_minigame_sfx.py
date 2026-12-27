@@ -1,5 +1,4 @@
 """새 미니게임 소리 (합성) → audio/sfx/
-  gull.wav  : 갈매기 울음 "끼룩 끼룩" — 쉰 듯한 높은 소리가 위로 꺾였다 내려옴, 두 번
   pump.wav  : 손펌프 한 번 — 쇠 피스톤 끼익 + 꿀렁 물 밀려드는 소리
   spray.wav : 물대포 물줄기 — 쏴아 (센 물줄기 잡음 + 물방울 튐)"""
 import os
@@ -33,25 +32,6 @@ def lp(x, hz):
 def bp(x, lo, hi):
     return lp(x, hi) - lp(x, lo)
 
-
-# 갈매기: 0.95 초, 울음 두 번
-n = int(0.95 * SR)
-out = np.zeros(n)
-for start, L, f0, f1 in ((0.0, 0.38, 1350, 2150), (0.45, 0.42, 1300, 2050)):
-    m = int(L * SR)
-    t = np.arange(m) / SR
-    u = t / L
-    # 처음엔 위로 꺾여 올라가다 끝에서 뚝 떨어지는 음
-    f = f0 + (f1 - f0) * np.sin(np.pi * np.minimum(u * 1.4, 1.0)) - 500 * np.maximum(u - 0.7, 0) / 0.3
-    f = f * (1 + 0.02 * np.sin(2 * np.pi * 31 * t))
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    tone = np.sin(ph) + 0.55 * np.sin(2 * ph + 0.3) + 0.3 * np.sin(3 * ph) + 0.15 * np.sin(4 * ph)
-    rasp = bp(rng.standard_normal(m), 1500, 4500) * 0.9
-    env = np.minimum(1, u / 0.06) * np.minimum(1, (1 - u) / 0.15) ** 1.4
-    s = (tone * (0.75 + 0.25 * np.sin(2 * np.pi * 70 * t)) + rasp) * env
-    i0 = int(start * SR)
-    out[i0:i0 + m] += s[: n - i0]
-save("gull", out, -4.0)
 
 # 펌프: 0.42 초
 n = int(0.42 * SR)

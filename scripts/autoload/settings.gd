@@ -34,6 +34,7 @@ var vsync := true
 var gfx_quality := 2
 var language := "en"
 var auto_follow := true  ## 다른 사람 차례에 카메라가 그 말을 따라감 (끄면 카메라가 그대로 있음)
+var quality_picked := false   ## 그래픽카드에 맞춰 품질을 한 번 골라 줬는지
 var auto_smooth := true  ## 게임이 느려지면 3D 해상도를 살짝 낮췄다가 여유가 생기면 되돌림
 var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
@@ -42,6 +43,7 @@ func _ready() -> void:
 	_ensure_audio_buses()
 	language = _system_language()
 	load_settings()
+	_pick_quality()
 	apply_all()
 	# 새로 생기는 3D 환경 · 화면에도 품질을 바로 맞춤 (보드 · 미니게임 · 메뉴 배경이 저마다 환경을 만듦)
 	get_tree().node_added.connect(_on_node_added)
@@ -68,6 +70,26 @@ func load_settings() -> void:
 	nickname = String(cfg.get_value("general", "nickname", nickname))
 	auto_follow = bool(cfg.get_value("general", "auto_follow", auto_follow))
 	auto_smooth = bool(cfg.get_value("video", "auto_smooth", auto_smooth))
+	quality_picked = bool(cfg.get_value("video", "quality_picked", false))
+
+
+## 처음 켤 때 한 번: 그래픽카드 이름을 보고 알맞은 품질로 시작 (예전엔 누구나 '높음' 이라 GTX 1060 급에서 버거웠음).
+## 그 뒤로는 설정에서 고른 그대로 둠
+func _pick_quality() -> void:
+	if quality_picked or DisplayServer.get_name() == "headless" or not OS.get_cmdline_user_args().is_empty():
+		return
+	quality_picked = true
+	gfx_quality = mini(gfx_quality, quality_for(RenderingServer.get_video_adapter_name()))
+	save_settings()
+
+
+static func quality_for(gpu: String) -> int:
+	var g := gpu.to_upper()
+	var low := RegEx.create_from_string("INTEL|UHD|IRIS|LLVMPIPE|RADEON\\(TM\\) GRAPHICS|RADEON GRAPHICS|VEGA \\d+ GRAPHICS|GEFORCE MX|GT \\d{3,4}\\b|GTX [4-7]\\d\\d\\b|GTX 9[56]0|GTX 1050|R[579] 2\\d\\d|RX 5[56]0")
+	if low.search(g) != null and g.find("ARC") < 0:
+		return 0
+	var mid := RegEx.create_from_string("GTX|RTX 20[56]0|RTX 3050|RTX 2050|RX 5[78]0|RX 590|RX 6[45]00|RX 5[56]00|ARC")
+	return 1 if mid.search(g) != null else 2
 
 
 func save_settings() -> void:
@@ -81,6 +103,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("video", "quality", gfx_quality)
 	cfg.set_value("video", "auto_smooth", auto_smooth)
+	cfg.set_value("video", "quality_picked", quality_picked)
 	cfg.set_value("general", "language", language)
 	cfg.set_value("general", "nickname", nickname)
 	cfg.set_value("general", "auto_follow", auto_follow)

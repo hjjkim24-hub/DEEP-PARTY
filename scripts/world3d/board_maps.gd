@@ -62,9 +62,10 @@ static func _palm_shore() -> Dictionary:
 			{"pts": [Vector3(6.33, 15, 2.09), Vector3(13.24, 20, -0.83)], "spacing": 99.0},
 			{"pts": [Vector3(13.24, 20, -0.83), Vector3(16.92, 20, -2.39)], "spacing": 99.0, "end": "goal"},
 		],
-		# 칸 효과는 새로 짜는 중: 빈칸 사이사이에 미니게임 발판 (간격을 들쭉날쭉하게 → 4~6 칸에 하나쯤)
-		"fill": ["plain", "plain", "minigame", "plain", "plain", "plain", "plain", "minigame", "plain", "plain", "plain",
-			"minigame", "plain", "plain", "plain", "plain", "plain", "minigame", "plain", "plain", "plain", "minigame"],
+		# 칸 효과는 새로 짜는 중: 빈칸 사이사이에 미니게임 발판
+		# 2026-12-27: 라운드마다 미니게임을 하므로 칸 미니게임은 13 → 5 로 줄임
+		"fill": ["plain", "plain", "plain", "plain", "plain", "plain", "plain", "minigame", "plain", "plain", "plain",
+			"minigame", "plain", "plain", "plain", "plain", "plain", "plain", "plain", "plain", "minigame", "plain"],
 		"extra_shops": 0,
 		"specials": [
 			{"at": Vector2(3.74, 7.53), "kind": "gate_cliff"},     # 흔들다리 앞 (건너기 직전 판정 주사위 · 안내창)
@@ -209,8 +210,8 @@ static func _sunken_island() -> Dictionary:
 		"start": S,
 		"routes": [
 			{"pts": [S, N], "tiles": ["minigame"]},
-			{"pts": [S, W], "tiles": ["minigame", "chance"]},
-			{"pts": [S, E], "tiles": ["minigame", "plain"]},     # 튜토리얼: 동쪽 둘째 칸이 일반 칸
+			{"pts": [S, W], "tiles": ["plain", "chance"]},
+			{"pts": [S, E], "tiles": ["chance", "plain"]},     # 튜토리얼: 동쪽 둘째 칸이 일반 칸
 			{"pts": [N, Vector3(-4, 0, -14), Vector3(-8, 2.0, -16.5), Vector3(-12.5, 4.0, -16), Vector3(-16.5, 4.0, -12),
 					Vector3(-18, 4.0, -7.5), Vector3(-17.5, 2.0, -3.5), W]},
 			{"pts": [W, Vector3(-16.5, 0, 5), Vector3(-12.5, 0, 9.5), Vector3(-6.5, 0, 12.5), SO], "end": "minigame"},
@@ -220,9 +221,10 @@ static func _sunken_island() -> Dictionary:
 			# 갈림길에서 먼저 남쪽으로 꺾여 내려간 뒤 오른쪽으로 (기존 고리 첫 칸과 안 겹치게) · 동쪽 갈림길엔 정면(동쪽)에서 들어감
 			{"pts": [SO, Vector3(0.3, 0, 16.4), Vector3(4.6, 0, 19.6), Vector3(11, 0, 20.0), Vector3(17.2, 0, 18.2), Vector3(21.2, 0, 13.0),
 					Vector3(22.0, 0, 6.6), Vector3(20.6, 0, 1.8), Vector3(19.2, 0, 0), E],
-				"tiles": ["chance", "minigame", "plain", "minigame", "eel", "minigame", "chance", "plain", "minigame", "minigame", "plain"]},
+				"tiles": ["chance", "plain", "minigame", "plain", "eel", "shop", "chance", "plain", "auction", "minigame", "plain"]},
 		],
-		"fill": ["minigame", "plain", "minigame", "chance", "minigame", "plain", "chance", "minigame"],
+		# 2026-12-27: 미니게임 칸 13 → 7 (너무 자주 열려서) · 대신 상점 · 경매 칸을 늘려 돈 쓸 곳을 만듦
+		"fill": ["minigame", "plain", "chance", "plain", "minigame", "plain", "chance", "plain"],
 		"extra_shops": 0,
 		"specials": [
 			{"at": Vector2(-16.5, 5), "kind": "portal", "pair": 0},

@@ -21,6 +21,7 @@ signal joined(code: String, my_id: int)
 signal peer_joined(id: int, pname: String)
 signal peer_left(id: int)
 signal message(from: int, d: Dictionary)
+signal chatted(from: int, d: Dictionary)   ## 채팅 글 (화면을 바꾸는 중에도 바로 전함)
 signal failed(reason: String)
 signal waking                ## 서버가 자고 있거나 바빠서 다시 두드리는 중
 signal room_closed
@@ -31,6 +32,7 @@ const SERVER_URL := "wss://deep-party.onrender.com"
 const CONNECT_TIMEOUT := 25.0      ## 한 번 두드리고 기다리는 시간
 const CONNECT_GIVE_UP := 80000    ## 이만큼(ms) 다시 시도해도 안 되면 포기. 무료 서버는 자고 있으면 깨는 데 1분쯤 걸림
 
+var typing := false      ## 채팅을 쓰는 중 (눌린 키를 직접 읽는 곳은 이때 멈춤)
 var menu_open := false   ## ESC 메뉴를 보는 중 (온라인에서는 게임이 안 멈추니, 그동안 조작만 막음)
 var role := ""          ## "" 오프라인, "host" 방장, "guest" 손님
 var code := ""
@@ -287,7 +289,9 @@ func _deliver(L: Link, env: Dictionary) -> void:
 
 
 func _emit(from: int, d: Dictionary) -> void:
-	if hold:
+	if String(d.get("k", "")) == "chat":
+		chatted.emit(from, d)
+	elif hold:
 		_held.append(func() -> void: message.emit(from, d))
 	else:
 		message.emit(from, d)

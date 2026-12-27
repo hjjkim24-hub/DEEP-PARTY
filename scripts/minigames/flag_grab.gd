@@ -30,6 +30,7 @@ var _last_sec := {}
 
 
 func _init() -> void:
+	touch_r = STEAL_R
 	title = "FLAG GRAB"
 	how_to = "Grab the flag in the middle of the beach and hold on to it - you earn 1 point for every second you carry it. Bump into the carrier to steal it (the new carrier is safe for a moment). Carrying the flag slows you down. Jump to dodge a tackle or hop over driftwood. Most points after 40 seconds wins!"
 	goal = "Hold the flag the longest!"
@@ -192,7 +193,7 @@ func _check_grab() -> void:
 			continue
 		var w: Dictionary = walkers[s]
 		var p: Vector3 = w["pos"]
-		if Vector2(p.x - hp.x, p.z - hp.z).length() < STEAL_R and absf(walker_air(w) - walker_air(hw)) < 0.55:
+		if (Vector2(p.x - hp.x, p.z - hp.z).length() < STEAL_R and absf(walker_air(w) - walker_air(hw)) < 0.55) or (net != "" and touching(int(s), _holder, STEAL_R)):
 			net_call("_fg_take", [int(s), _holder])
 			return
 

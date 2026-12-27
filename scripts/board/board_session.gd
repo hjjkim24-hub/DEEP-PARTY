@@ -313,6 +313,13 @@ var _departed := {}         ## 방장: 나간 친구 slot → true (방장이 �
 var _sync_n := 0
 var _sync_got := {}         ## n → 상태 (손님)
 var _acks := {}             ## n → {peer: true} (방장)
+var _dec_rx := {}           ## slot → 지금까지 받은 결정 수
+var _dec_used := {}         ## slot → 지금까지 쓴 결정 수
+var _sync_mark := {}        ## n → 방장이 n 번째 차례를 끝냈을 때까지 받은 결정 수 {slot: 수}
+var _host_n := 0            ## 손님: 방장이 끝낸 마지막 차례 번호
+var _at := {}               ## 방장: slot → 그 친구가 기다리고 있는 차례 번호
+var _mg_no := 0             ## 이번 판에서 시작한 미니게임 수
+var _mg_calls := {}         ## 손님: 몇 번째 미니게임 → {id, seed} (방장이 정해서 알림)
 
 
 ## 이 말을 누가 움직이나: "cpu" 모두가 같은 _rng 로 · "me" 이 PC 사람 · "proxy" 방장이 나간 친구 대신 · "remote" 다른 PC 사람
@@ -358,29 +365,123 @@ func _get_dec(p: Dictionary, instead: Variant, tell: bool = true) -> Variant:
 			if tell:
 				_put_dec(p, instead)
 			return instead
+		if _passed_by(s):      # 상대는 이미 이 순간을 지나감 (서로 어긋남) → 기본값으로 넘기고 차례 끝에서 맞춤
+			_waiting_label(p, false)
+			if OS.is_debug_build():
+				print("BDEC lost slot %d at sync %d -> %s" % [s, _sync_n, str(instead)])
+			if Net.is_host():
+				Net.broadcast({"k": "bd", "s": s, "v": Marshalls.variant_to_base64(instead)})
+			return instead
 		await get_tree().process_frame
 	_waiting_label(p, false)
 	if not _dec_q.has(s) or (_dec_q[s] as Array).is_empty():
 		return instead
+	_dec_used[s] = int(_dec_used.get(s, 0)) + 1
 	return (_dec_q[s] as Array).pop_front()
 
 
+## 기다리는 결정이 영영 안 올 상황인지. (결정은 늘 "차례 끝" 소식보다 먼저 도착하므로, 차례 끝이 왔는데 결정이 없으면 안 오는 것)
+func _passed_by(slot: int) -> bool:
+	if Net.is_host():
+		return int(_at.get(slot, 0)) > _sync_n
+	return _host_n > _sync_n or _mg_calls.has(_mg_no + 1)
+
+
+# ── 온라인: 자리를 비웠거나 ESC 메뉴를 열어 둔 채면 대신 진행 ──
+## 온라인에서는 한 사람이 안 고르면 모두가 멈추므로, 고를 차례가 IDLE_SEC 초를 넘기면 기본값으로 넘어감 (마지막 10 초는 화면에 셈)
+static var IDLE_SEC := float(OS.get_environment("IDLE_SEC")) if OS.get_environment("IDLE_SEC") != "" else 45.0
+var _idle_t0 := 0
+var _idle_lbl: Label
+
+
+func _idle_begin() -> void:
+	_idle_t0 = Time.get_ticks_msec() if _online else 0
+
+
+func _idle_end() -> void:
+	_idle_t0 = 0
+
+
+func _idle_up() -> bool:
+	return _idle_t0 > 0 and Time.get_ticks_msec() - _idle_t0 > IDLE_SEC * 1000.0
+
+
+func _idle_tick() -> void:
+	var left := IDLE_SEC - (Time.get_ticks_msec() - _idle_t0) / 1000.0 if _idle_t0 > 0 else 99.0
+	if left > 10.0:
+		if _idle_lbl:
+			_idle_lbl.visible = false
+		return
+	if _idle_lbl == null:
+		_idle_lbl = _pill_label()
+		_root.add_child(_idle_lbl)
+	_idle_lbl.text = tr("Auto-play in %d") % maxi(0, ceili(left))
+	_idle_lbl.visible = true
+	_idle_lbl.reset_size()
+	_idle_lbl.position = Vector2(roundf((get_viewport().get_visible_rect().size.x - _idle_lbl.size.x) * 0.5), 176)
+
+
+## 먹색 띠 위의 짧은 글 (기다리는 중 · 자동 진행)
+func _pill_label() -> Label:
+	var l := HudStyle.label("", 22, Color(HudStyle.BONE_HI, 0.95), HudStyle.SERIF)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var st := StyleBoxFlat.new()      # 밝은 모래 위에서도 읽히게
+	st.bg_color = Color(HudStyle.INK, 0.78)
+	st.border_color = Color(HudStyle.BRASS, 0.7)
+	st.border_width_top = 1
+	st.border_width_bottom = 1
+	st.content_margin_left = 34
+	st.content_margin_right = 34
+	st.content_margin_top = 7
+	st.content_margin_bottom = 8
+	l.add_theme_stylebox_override("normal", st)
+	return l
+
+
 var _wait_lbl: Label
+var _wait_t0 := 0      ## 기다리기 시작한 때 (0 = 안 기다림)
 
 
+## 다른 PC 사람을 기다리는 중 표시. 설명창 · 고르기 창처럼 아래에 이미 다른 글이 떠 있으면 숨김 (글이 겹치지 않게 → _wait_tick)
 func _waiting_label(p: Dictionary, on: bool) -> void:
-	if on:
-		if _wait_lbl == null:
-			_wait_lbl = _outlined_label("", 28)
-			_wait_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-			_wait_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-			_wait_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
-			_wait_lbl.position.y -= 150
-			_root.add_child(_wait_lbl)
-		_wait_lbl.text = tr("%s is choosing…") % tr(String(p["name"]))
-		_wait_lbl.visible = true
-	elif _wait_lbl:
-		_wait_lbl.visible = false
+	if not on:
+		_wait_t0 = 0
+		if _wait_lbl:
+			_wait_lbl.visible = false
+		return
+	if _wait_lbl == null:
+		_wait_lbl = _pill_label()
+		_root.add_child(_wait_lbl)
+	var who := String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))
+	_wait_lbl.text = tr("%s is choosing…") % who
+	_wait_t0 = Time.get_ticks_msec()
+	_wait_lbl.visible = false
+
+
+func _wait_tick() -> void:
+	if _wait_t0 == 0 or _wait_lbl == null:
+		return
+	var vs := get_viewport().get_visible_rect().size
+	_wait_lbl.reset_size()
+	_wait_lbl.position = Vector2(roundf((vs.x - _wait_lbl.size.x) * 0.5), vs.y - 98)
+	_wait_lbl.visible = Time.get_ticks_msec() - _wait_t0 > 350 and not _bottom_busy()
+
+
+## 화면 아래 가운데에 이미 설명창 · 선택창 · 서랍 · 상점 · 경매가 떠 있는지
+func _bottom_busy() -> bool:
+	if _bag_open or _shop_open or _dialog_open:
+		return true
+	var vs := get_viewport().get_visible_rect().size
+	var area := Rect2(vs.x * 0.25, vs.y - 330.0, vs.x * 0.5, 320.0)
+	for c in _popup_root.get_children():
+		var ct := c as Control
+		if ct == null or not ct.is_visible_in_tree() or ct.modulate.a < 0.05 or ct.has_meta("hud"):
+			continue
+		if ct.get_global_rect().intersects(area):
+			return true
+	return false
 
 
 func _on_board_net(from: int, d: Dictionary) -> void:
@@ -388,11 +489,23 @@ func _on_board_net(from: int, d: Dictionary) -> void:
 		"bd":
 			var s := int(d.get("s", -1))
 			var v = Marshalls.base64_to_variant(String(d.get("v", "")))
+			if s == GameState.my_slot and not (Net.is_host()):
+				return      # 내 것을 방장이 대신 정한 것: 다른 손님들이 볼 것
 			if not _dec_q.has(s):
 				_dec_q[s] = []
 			(_dec_q[s] as Array).append(v)
+			_dec_rx[s] = int(_dec_rx.get(s, 0)) + 1
+		"bd_at":
+			for q in _pawns:
+				if int(GameState.players[int(q["slot"])].get("peer", -999)) == from:
+					_at[int(q["slot"])] = int(d.get("n", 0))
+		"bd_mg":
+			_mg_calls[int(d.get("no", 0))] = d
 		"bd_sync":
-			_sync_got[int(d.get("n", 0))] = Marshalls.base64_to_variant(String(d.get("st", "")))
+			var sn := int(d.get("n", 0))
+			_sync_got[sn] = Marshalls.base64_to_variant(String(d.get("st", "")))
+			_sync_mark[sn] = _dec_rx.duplicate()
+			_host_n = maxi(_host_n, sn)
 		"bd_ack":
 			var n := int(d.get("n", 0))
 			if not _acks.has(n):
@@ -413,6 +526,7 @@ func _net_sync() -> void:
 		var st := {"pawns": {}, "departed": _departed.keys()}
 		for q in _pawns:
 			st["pawns"][int(q["slot"])] = [int(q["tile"]), int(q["coins"]), 0, int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
+		st["more"] = _sync_more()
 		Net.broadcast({"k": "bd_sync", "n": n, "st": Marshalls.variant_to_base64(st)})
 		var t0 := Time.get_ticks_msec()
 		while is_inside_tree() and Time.get_ticks_msec() - t0 < 15000:
@@ -427,16 +541,96 @@ func _net_sync() -> void:
 		_acks.erase(n)
 	else:
 		var t0 := Time.get_ticks_msec()
-		while is_inside_tree() and not _sync_got.has(n) and Time.get_ticks_msec() - t0 < 60000:
+		var said := false
+		while is_inside_tree() and not _sync_got.has(n) and Time.get_ticks_msec() - t0 < 600000:
+			if _mg_calls.has(_mg_no + 1):      # 방장은 미니게임을 시작했는데 나는 아님 (어긋남) → 나도 같이 들어감
+				print("BMG join minigame %d late" % (_mg_no + 1))
+				await _play_minigame("")
+				continue
+			if not said and Time.get_ticks_msec() - t0 > 1500:      # 나는 이 차례를 다 봤다고 알림 (방장이 내 결정을 기다리고 있으면 풀어 줌)
+				said = true
+				Net.to_host({"k": "bd_at", "n": n})
 			await get_tree().process_frame
 		var st = _sync_got.get(n)
 		_sync_got.erase(n)
 		if typeof(st) == TYPE_DICTIONARY:
 			_apply_sync(st)
+		# 그 차례에 안 쓰고 남은 결정은 버림 (다음 차례의 결정으로 잘못 쓰이지 않게)
+		var mark: Dictionary = _sync_mark.get(n, {})
+		_sync_mark.erase(n)
+		for s in mark:
+			while int(_dec_used.get(s, 0)) < int(mark[s]) and _dec_q.has(s) and not (_dec_q[s] as Array).is_empty():
+				(_dec_q[s] as Array).pop_front()
+				_dec_used[s] = int(_dec_used.get(s, 0)) + 1
 		Net.to_host({"k": "bd_ack", "n": n})
 
 
+## 말마다 더 맞출 값 (그림이 따로 없는 것들). 없으면 null
+const SYNC_KEYS := ["prev", "items", "skip", "fixed_roll", "extra_die", "rdie", "trail", "netted", "out_round"]
+
+
+## 방장 → 손님: 앞으로의 진행을 좌우하는 나머지 전부 (난수 자리 · 가방 · 덫 · 바뀐 칸 …). 보드마다 더 붙임
+func _sync_more() -> Dictionary:
+	var ps := {}
+	for q in _pawns:
+		ps[int(q["slot"])] = SYNC_KEYS.map(func(k: String) -> Variant:
+			var v = q.get(k)
+			return v.duplicate() if v is Array else v)
+	return {"rng": _rng.state, "p": ps, "traps": _traps.duplicate(), "mods": _tile_mods.duplicate(), "mult": shop_price_mult,
+		"deck": _mg_deck.duplicate(), "last": _mg_last, "mg": _mg_no}
+
+
+func _apply_more(m: Dictionary) -> void:
+	var off := []
+	if int(m.get("rng", 0)) != _rng.state:
+		off.append("rng")
+		_rng.state = int(m["rng"])
+	var ps: Dictionary = m.get("p", {})
+	for q in _pawns:
+		var v: Array = ps.get(int(q["slot"]), [])
+		for k in v.size():
+			var key: String = SYNC_KEYS[k]
+			if var_to_str(q.get(key)) == var_to_str(v[k]):
+				continue
+			off.append("%s.%s %s<-%s" % [q["slot"], key, str(q.get(key)), str(v[k])])
+			if key == "netted" and not v[k]:
+				_free_net(q)
+			elif v[k] == null:
+				q.erase(key)
+			else:
+				q[key] = v[k]
+		_refresh_chip(q)
+	var tr_: Dictionary = m.get("traps", {})
+	if var_to_str(tr_) != var_to_str(_traps):
+		off.append("traps %s<-%s" % [_traps, tr_])
+		for t in _traps.keys():
+			if not tr_.has(t) and _trap_marks.has(t):
+				if is_instance_valid(_trap_marks[t]):
+					(_trap_marks[t] as Node).queue_free()
+				_trap_marks.erase(t)
+		_traps = tr_.duplicate()
+	var md: Dictionary = m.get("mods", {})
+	if var_to_str(md) != var_to_str(_tile_mods):
+		off.append("mods")
+		for t in _tile_mods:
+			if not md.has(t):
+				world.set_tile_look(int(t), String(world.spaces[int(t)]["kind"]))
+		for t in md:
+			if _tile_mods.get(t) != md[t]:
+				world.set_tile_look(int(t), String(md[t]))
+		_tile_mods = md.duplicate()
+	shop_price_mult = int(m.get("mult", shop_price_mult))
+	if var_to_str(m.get("deck", [])) != var_to_str(_mg_deck):
+		off.append("deck")
+		_mg_deck = (m["deck"] as Array).duplicate()
+	_mg_last = String(m.get("last", _mg_last))
+	_mg_no = int(m.get("mg", _mg_no))
+	if not off.is_empty() and OS.is_debug_build():
+		print("BFIX at sync %d (round %d): %s" % [_sync_n, _round, str(off).left(500)])
+
+
 func _apply_sync(st: Dictionary) -> void:
+	_apply_more(st.get("more", {}))
 	var ps: Dictionary = st.get("pawns", {})
 	for q in _pawns:
 		var v: Array = ps.get(int(q["slot"]), [])
@@ -542,6 +736,8 @@ func _process(delta: float) -> void:
 		_turn_camera(delta)
 	_smooth_zoom(delta)
 	_apply_camera()
+	_wait_tick()
+	_idle_tick()
 	if _cam_turns():
 		_hide_occluders()
 	# 튜토리얼이 가리킬 START 광장 화면 위치
@@ -1631,7 +1827,13 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 		_item_req = -1
 		_help_req = ""
 		_awaiting_roll = true
+		_idle_begin()
 		while not _dice_hit:
+			if _idle_up() and _item_req < 0 and _help_req == "":
+				if _bag_open:
+					_close_bag()
+				_hit_dice()
+				break
 			if _help_req != "":
 				var h := _help_req
 				_help_req = ""
@@ -1651,7 +1853,9 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 					return
 				await _back_to_dice(p)
 				_awaiting_roll = true
+				_idle_begin()
 			await get_tree().process_frame
+		_idle_end()
 		_awaiting_roll = false
 		_put_dec(p, "roll")
 	# 그물에 걸렸으면 이번 주사위는 1~3 만
@@ -1864,6 +2068,11 @@ func _cpu_shop_wants(p: Dictionary) -> Array:
 		out.append("bear_trap")
 	if _rng.randf() < 0.15:
 		out.append("conch")
+	if int(p["coins"]) >= 28:      # 돈이 넉넉하면 특별 상품부터
+		var sp: Array = Rules.AUCTION_ITEMS.duplicate()
+		if int(p["hearts"]) >= Rules.HEARTS_MAX - 1:
+			sp.erase("mermaid_tear")
+		out = sp + out
 	return out
 
 
@@ -2026,14 +2235,7 @@ func _conch(p: Dictionary) -> void:
 	if mine:
 		for t in found:
 			if not _trap_marks.has(t):
-				var mk := Sprite3D.new()
-				mk.texture = BoardWorld.ICONS["trap"]
-				mk.pixel_size = 0.006
-				mk.modulate = Color(1.0, 0.4, 0.3, 0.85)
-				mk.axis = Vector3.AXIS_Y
-				mk.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 0.03, 0)
-				add_child(mk)
-				_trap_marks[t] = mk
+				_trap_marks[t] = _trap_mark(int(t), Color(1.0, 0.3, 0.22))
 	_pick_allowed = found
 	var pick: int = await _pick_tile(p, tr("Pick a trap to disarm!"), found[0], "49_pick_disarm", true, tr("%s IS DISARMING A TRAP"))
 	_pick_allowed = []
@@ -2203,6 +2405,14 @@ func _stop_here(_p: Dictionary, _tile: int) -> bool:
 
 
 ## 상점 · 화물칸에 나오는 아이템 목록 — 게임이 덮어씀 (해변 레이스는 하트 · 덫 아이템 없음)
+## 상점 값: 가라앉은 섬에서 특별 상품(경매 물건)은 SPECIAL_MARKUP 배 · 상점 대혼란이면 두 배
+func _item_cost(id: String) -> int:
+	var c := float(Rules.ITEMS[id]["price"])
+	if survival() and id in Rules.AUCTION_ITEMS:
+		c *= Rules.SPECIAL_MARKUP
+	return int(round(c)) * shop_price_mult
+
+
 func _item_pool() -> Array:
 	return Rules.ITEM_ORDER
 
@@ -2233,8 +2443,12 @@ func _choose(p: Dictionary, opts: Array, forced: int) -> int:
 		_root.add_child(a)
 		_arrows.append(a)
 	_choosing = true
+	_idle_begin()
 	while _choice < 0:
+		if _idle_up():
+			_choice = int(opts[0])
 		await get_tree().process_frame
+	_idle_end()
 	_choosing = false
 	for a in _arrows:
 		(a as Node).queue_free()
@@ -2255,6 +2469,14 @@ func _pick_forced() -> void:
 	var a := _forced_arrow()
 	if a:
 		_choice = a.tile
+
+
+## 열어 둔 가방 · 팀원 돕기 창 닫기 (자리를 비워 자동으로 넘어갈 때)
+func _close_bag() -> void:
+	_bag_open = false
+	for c in _popup_root.get_children():
+		if c is BagDrawer or c is RuleDialog:
+			c.queue_free()
 
 
 func _hit_dice() -> void:
@@ -2756,19 +2978,67 @@ func _set_trap(p: Dictionary, count := -1) -> void:
 			_trap_set_fx(t, mine_trap)
 		await get_tree().create_timer(0.9, false).timeout   # 모두 같은 시간 기다림 (연출은 나 · 팀원만)
 		if (mine_trap or _my_team_trap(p)) and not _trap_marks.has(t):
-			var mk := Sprite3D.new()
-			mk.texture = BoardWorld.ICONS["trap"]
-			mk.pixel_size = 0.006
-			mk.modulate = Color(1.0, 0.55, 0.45, 0.75) if mine_trap else Color(0.5, 0.85, 1.0, 0.75)
-			mk.axis = Vector3.AXIS_Y
-			mk.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 0.03, 0)
-			add_child(mk)
-			_trap_marks[t] = mk
-			mk.modulate.a = 0.0
-			create_tween().tween_property(mk, "modulate:a", 0.75, 0.3)
+			_trap_marks[t] = _trap_mark(t, Color(1.0, 0.3, 0.22) if mine_trap else Color(0.35, 0.8, 1.0))
 		if OS.is_debug_build() and OS.get_environment("BOARD_NET_DEBUG") != "":
 			print("TRAPSET slot %d pick %d/%d tile %d traps %s" % [int(p["slot"]), k + 1, n, t, str(_traps.keys())])
 		await get_tree().create_timer(0.3, false).timeout
+
+
+## 덫이 있는 칸 표시 (덫 임자 · 2:2 팀원 화면에만): 입을 벌린 진짜 쇠덫 + 빛나는 고리 + 머리 위에 떠 있는 덫 표지
+## 내 덫은 빨간빛, 팀원 덫은 파란빛
+func _trap_mark(t: int, col: Color) -> Node3D:
+	var root := Node3D.new()
+	root.position = world.spaces[t]["pos"]
+	add_child(root)
+	var tr_: Dictionary = world.bear_trap()
+	var model: Node3D = tr_["root"]
+	model.scale = Vector3.ONE * 1.55
+	model.position.y = 0.03
+	model.rotation.y = 0.5 + t * 1.3
+	root.add_child(model)
+	for m in model.find_children("*", "GeometryInstance3D", true, false):
+		(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glow := func(a: float) -> StandardMaterial3D:
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.albedo_color = Color(col, a)
+		return gm
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.98
+	tm.outer_radius = 1.12
+	tm.rings = 40
+	tm.ring_segments = 6
+	ring.mesh = tm
+	ring.scale.y = 0.4
+	ring.position.y = 0.05
+	ring.material_override = glow.call(0.95)
+	root.add_child(ring)
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.01
+	disc.mesh = cm
+	disc.position.y = 0.025
+	disc.material_override = glow.call(0.32)
+	root.add_child(disc)
+	var sign_ := Sprite3D.new()
+	sign_.texture = BoardWorld.ICONS["trap"]
+	sign_.pixel_size = 0.9 / maxf(1.0, sign_.texture.get_width())
+	sign_.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign_.modulate = col.lerp(Color.WHITE, 0.25)
+	sign_.no_depth_test = true
+	sign_.render_priority = 4
+	sign_.position.y = 2.5
+	root.add_child(sign_)
+	var tw := root.create_tween().set_loops()
+	tw.tween_property(sign_, "position:y", 2.72, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(ring, "scale", Vector3(1.07, 0.4, 1.07), 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sign_, "position:y", 2.5, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(ring, "scale", Vector3(1.0, 0.4, 1.0), 0.7).set_trans(Tween.TRANS_SINE)
+	return root
 
 
 ## 덫 숨기기 연출 (나 · 팀원 화면만): 쇠덫이 내려앉아 모래에 반쯤 묻히고, 턱이 벌어지며 걸쇠가 철컥 → 서서히 모래 속으로
@@ -2806,7 +3076,7 @@ func _trap_set_fx(t: int, mine: bool) -> void:
 	tw.tween_property(tr_["jaws"][0], "rotation:x", 0.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(tr_["jaws"][1], "rotation:x", 0.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.25)
-	# 모래 속으로 가라앉으며 사라짐 → 흐릿한 표시만 남음
+	# 모래 속으로 가라앉으며 사라짐 → 또렷한 덫 표시가 남음 (_trap_mark)
 	tw.tween_property(root, "position:y", pos.y - 0.25, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(rm, "albedo_color:a", 0.0, 0.4)
 	tw.tween_callback(func() -> void:
@@ -3372,8 +3642,12 @@ func _cargo(p: Dictionary) -> void:
 		var keep := _use_aux(p)
 		_dialog_choice = _rng.randi_range(0, 5)
 		_rng = keep
+	_idle_begin()
 	while _dialog_choice < 0:
+		if _idle_up():
+			_dialog_choice = 0
 		await get_tree().process_frame
+	_idle_end()
 	var pick := _dialog_choice
 	if not _is_remote(p):
 		_put_dec(p, pick)
@@ -3604,8 +3878,13 @@ func _ask_bet(p: Dictionary, coins: int) -> int:
 		refresh.call()
 		await get_tree().create_timer(0.8, false).timeout
 		st["done"] = true
+	_idle_begin()
 	while not bool(st["done"]):
+		if _idle_up():
+			st["bet"] = 1
+			st["done"] = true
 		await get_tree().process_frame
+	_idle_end()
 	if not _is_remote(p):
 		_put_dec(p, int(st["bet"]))
 	_dialog_open = false
@@ -4329,6 +4608,28 @@ func _play_minigame(id: String) -> Array:
 	# 소개 화면
 	var net_mode := ("host" if Net.is_host() else "client") if _online else ""
 	var mg_seed := _rng.randi() % 2000000000 + 1
+	_mg_no += 1
+	if net_mode == "host":
+		Net.broadcast({"k": "bd_mg", "no": _mg_no, "id": id, "seed": mg_seed})
+	elif net_mode == "client":
+		# 어느 미니게임인지는 방장 말을 따름. 방장이 이 차례를 이미 끝냈으면 (나만 미니게임 칸에 선 셈) 그냥 돌아감
+		while is_inside_tree() and _online and not _mg_calls.has(_mg_no):
+			if _host_n > _sync_n:
+				_mg_no -= 1
+				world.visible = true
+				await _fade_black(black, 0.0, 0.4)
+				layer.queue_free()
+				_board_sound_on()
+				_mg_ranks = {}
+				return _pawns.duplicate()
+			await get_tree().process_frame
+		if _mg_calls.has(_mg_no):
+			var call_: Dictionary = _mg_calls[_mg_no]
+			if String(call_.get("id", id)) != id and OS.is_debug_build():
+				print("BMG id %s <- host %s" % [id, call_.get("id")])
+			id = String(call_.get("id", id))
+			mg_seed = int(call_.get("seed", mg_seed))
+			_mg_calls.erase(_mg_no)
 	var intro := MinigameIntro.new()
 	intro.reward_text = _mg_reward_text
 	intro.setup(id, _pawns, auto, hint_cb)
@@ -4713,6 +5014,9 @@ func _apply_card(p: Dictionary, id: String) -> void:
 			var t: int = await _pick_tile(p)
 			if t >= 0 and t != int(p["tile"]):
 				await _warp_to(p, t)
+				await get_tree().create_timer(0.35, false).timeout
+				if not _game_over and bool(p.get("alive", true)):
+					await _tile_effect(p)      # 옮겨 간 칸의 효과도 그대로 일어남
 		"heal":
 			await _closeup(p, 0.45)
 			_heart_fx(p, 1)
@@ -4948,10 +5252,13 @@ func _open_shop(p: Dictionary) -> void:
 	var stock: Array = pool.duplicate()
 	_shuffle(stock)
 	stock = stock.slice(0, 4)
+	if survival():
+		stock[3] = Rules.AUCTION_ITEMS[_rng.randi() % Rules.AUCTION_ITEMS.size()]
 	if not force_shop_stock.is_empty():   # 점검 · 촬영용
 		stock = force_shop_stock.duplicate()
 		force_shop_stock = []
-	stock.sort_custom(func(a: String, b: String) -> bool: return pool.find(a) < pool.find(b))
+	stock.sort_custom(func(a: String, b: String) -> bool:
+		return (pool.find(a) if a in pool else 99) < (pool.find(b) if b in pool else 99))      # 특별 상품은 맨 오른쪽
 	# 아래 설명 줄 (마우스를 올린 물건의 자세한 설명)
 	var msg_text := tr("Point at an item for details · use items with the E key before you roll")
 	if shop_price_mult > 1:
@@ -4982,7 +5289,8 @@ func _open_shop(p: Dictionary) -> void:
 	for k in stock.size():
 		var gid: String = stock[k]
 		var it: Dictionary = Rules.ITEMS[gid]
-		var cost: int = int(it["price"]) * shop_price_mult
+		var cost: int = _item_cost(gid)
+		var special: bool = survival() and gid in Rules.AUCTION_ITEMS
 		var card := Control.new()
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		card.position = Vector2(70 + k * 280, 196)
@@ -5006,7 +5314,18 @@ func _open_shop(p: Dictionary) -> void:
 			card.draw_rect(r.grow(-6), Color(line, 0.3), false, 1.0)
 			card.draw_line(Vector2(30, 212), Vector2(r.size.x - 30, 212), Color(HudStyle.BRASS, 0.35), 1.0)
 			var m := Vector2(r.size.x * 0.5, 212)
-			card.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)]), Color(HudStyle.BRASS, 0.85)))
+			card.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)]), Color(HudStyle.BRASS, 0.85))
+			if special:      # 특별 상품: 붉은 바탕빛 + 위쪽 이름표
+				card.draw_rect(r.grow(-7), Color(0.55, 0.1, 0.12, 0.16), true)
+				card.draw_rect(Rect2(r.size.x * 0.5 - 62, -13, 124, 27), Color(0.42, 0.08, 0.1), true)
+				card.draw_rect(Rect2(r.size.x * 0.5 - 62, -13, 124, 27), HudStyle.BRASS_HI, false, 1.0))
+		if special:
+			var tag := HudStyle.label(tr("SPECIAL"), 15, HudStyle.BONE_HI, HudStyle.SERIF)
+			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			tag.position = Vector2(68, -13)
+			tag.size = Vector2(124, 27)
+			card.add_child(tag)
 		var ic := HudStyle.tex(ITEM_TEX[gid], Vector2(176, 176))
 		ic.position = Vector2(42, 22)
 		card.add_child(ic)
@@ -5109,7 +5428,12 @@ func _open_shop(p: Dictionary) -> void:
 	_shop_panel = dim
 	_shop_close = close
 	_shop_open = true
+	_shop_p = p
 	close.pressed.connect(_close_shop)
+	# 고르는 사람이 아니면 여는 순간부터 못 누르게. (예전엔 판이 떠오르는 0.6초 동안 구경하는 사람도 사거나 닫을 수 있어서
+	# 그 PC 만 가방 · 동전이 달라지고, 거기서부터 온라인 판이 통째로 어긋났음)
+	if _ctl(p) != "me":
+		_block(dim, p)
 	# 키보드: 1~4 사기, ESC 닫기 (내가 고를 때만)
 	if _ctl(p) == "me" and not _is_auto(p):
 		var keys := Control.new()
@@ -5143,10 +5467,8 @@ func _open_shop(p: Dictionary) -> void:
 	t.tween_callback(func() -> void: Audio.play("tab"))
 	await t.finished
 	shot_hint = "45_shop"
-	_shop_p = p
 	if _is_remote(p):
 		# 다른 PC 사람의 쇼핑을 그대로 따라 보여줌
-		_block(_shop_panel, p)
 		while _shop_open:
 			var d = await _get_dec(p, "close", false)
 			if String(d) == "close":
@@ -5171,8 +5493,12 @@ func _open_shop(p: Dictionary) -> void:
 						await get_tree().create_timer(0.8, false).timeout
 					break
 		_close_shop()
+	_idle_begin()
 	while _shop_open:
+		if _idle_up():
+			_close_shop()
 		await get_tree().process_frame
+	_idle_end()
 
 
 var _shop_p: Dictionary = {}
@@ -5312,8 +5638,12 @@ func _ask(p: Dictionary, title: String, body: String, options: Array, auto_choic
 	elif _is_auto(p):
 		await get_tree().create_timer(1.5, false).timeout
 		_dialog_choice = auto_choice
+	_idle_begin()
 	while _dialog_choice < 0:
+		if _idle_up():
+			_dialog_choice = maxi(auto_choice, 0)
 		await get_tree().process_frame
+	_idle_end()
 	if not _is_remote(p):
 		_put_dec(p, _dialog_choice)
 	_dialog_open = false
@@ -5409,8 +5739,12 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 	elif _is_auto(p):
 		await get_tree().create_timer(1.5, false).timeout
 		_dialog_choice = _cpu_target(p, cands, by)
+	_idle_begin()
 	while _dialog_choice < 0:
+		if _idle_up():
+			_dialog_choice = _cpu_target_aux(p, cands, by)
 		await get_tree().process_frame
+	_idle_end()
 	if not _is_remote(p):
 		_put_dec(p, _dialog_choice)
 	_dialog_open = false
@@ -5426,6 +5760,14 @@ func _cpu_target(_p: Dictionary, cands: Array, by: String) -> int:
 		if int(cands[k].get(by, 0)) > int(cands[best].get(by, 0)):
 			best = k
 	return best
+
+
+## 자리를 비운 사람 대신 고르기: 모두의 _rng 순서를 건드리지 않게
+func _cpu_target_aux(p: Dictionary, cands: Array, by: String) -> int:
+	var keep := _use_aux(p)
+	var k := _cpu_target(p, cands, by)
+	_rng = keep
+	return k
 
 
 ## CPU 난이도 (0 쉬움 · 1 보통 · 2 어려움). 사람이면 1
@@ -5500,8 +5842,13 @@ func _pick_tile(p: Dictionary, text: String = "", auto_tile: int = -1, shot: Str
 		_tile_catcher.gui_input.connect(_on_pick_input)
 		_popup_root.add_child(_tile_catcher)
 		_picking_tile = true
+		_idle_begin()
 		while _picked_tile < 0:
+			if _idle_up():
+				var free: Array = _pick_allowed if not _pick_allowed.is_empty() else world.regular_tiles().filter(func(i: int) -> bool: return not i in _pick_block)
+				_picked_tile = auto_tile if auto_tile >= 0 and not auto_tile in _pick_block else int(free[0])
 			await get_tree().process_frame
+		_idle_end()
 		_picking_tile = false
 		_tile_catcher.queue_free()
 	if not _is_remote(p):
@@ -5920,8 +6267,8 @@ func _pearl(p: Dictionary) -> void:
 
 
 # ══ 경매 칸 ═══════════════════════════════════════════════════
-## 아무나 멈추면 경매가 열림: 특수 아이템 하나 공개 → 모두 몰래 코인을 걸고 → 한꺼번에 공개 → 제일 많이 건 사람이 그만큼 내고 가져감
-## (같으면 경매를 연 사람부터 차례 순서가 빠른 쪽 · 못 사도 손해 없음 · 가방이 꽉 차면 못 걺)
+## 아무나 멈추면 경매가 열림: 특수 아이템 하나 공개 → 모두 몰래 코인을 걸고 → 한꺼번에 공개 → 제일 많이 건 사람이 가져감 (건 돈은 모두 사라짐)
+## (같으면 경매를 연 사람부터 차례 순서가 빠른 쪽 · 못 사도 건 돈은 사라짐 · 가방이 꽉 차면 못 걺)
 var force_auction_item := ""   ## 점검 · 촬영용
 var _auc_bid := -1
 var _auc_amount := 0
@@ -6123,7 +6470,7 @@ func _auction(p: Dictionary) -> void:
 	bcap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_child(bcap)
 	stage.add_child(banner)
-	var sub := HudStyle.label(tr("Everyone bids in secret. Highest bid wins!"), 18, Color(HudStyle.BONE, 0.8), HudStyle.SERIF)
+	var sub := HudStyle.label(tr("Highest bid wins - but every bid is spent, win or lose!"), 18, Color(HudStyle.BONE, 0.9), HudStyle.SERIF)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stage.add_child(sub)
 	await get_tree().process_frame
@@ -6211,6 +6558,9 @@ func _auction(p: Dictionary) -> void:
 		await _auction_card_flip(slots[int(q["slot"])], int(bids.get(int(q["slot"]), 0)), k == reveal.size() - 1)
 		await get_tree().create_timer(0.5, false).timeout
 	# 제일 많이 건 사람. 같은 금액이 둘 이상이면 그 사람들끼리 다시 입찰 (최대 3 번, 그래도 같으면 앞 순서)
+	var paid := {}      # 낙찰되지 않아도 건 돈은 사라짐 (다시 입찰하면 더 많이 건 금액)
+	for q in bidders:
+		paid[int(q["slot"])] = int(bids.get(int(q["slot"]), 0))
 	var tops := _auction_top(bidders, bids)
 	var top: int = tops[0]
 	var tied: Array = tops[1]
@@ -6272,9 +6622,16 @@ func _auction(p: Dictionary) -> void:
 		for k in rev2.size():
 			await _auction_card_flip(slots[int(rev2[k]["slot"])], int(bids.get(int(rev2[k]["slot"]), 0)), k == rev2.size() - 1)
 			await get_tree().create_timer(0.45, false).timeout
+		for q in tied:
+			paid[int(q["slot"])] = maxi(int(paid[int(q["slot"])]), int(bids.get(int(q["slot"]), 0)))
+		var before_tie := tied.duplicate()
 		tops = _auction_top(tied, bids)
 		top = tops[0]
 		tied = tops[1]
+		if tied.is_empty():      # 다시 입찰에서 모두 포기: 돈은 이미 걸었으니 앞 순서가 가져감
+			tied = before_tie
+			top = int(paid[int(before_tie[0]["slot"])])
+			break
 	var win: Dictionary = tied[0] if not tied.is_empty() else {}
 	shot_hint = "72_auction_sold"
 	if win.is_empty():
@@ -6288,7 +6645,12 @@ func _auction(p: Dictionary) -> void:
 		await _auction_stamp(stage, tr("SOLD!"), Color(0.86, 0.12, 0.12))
 		Audio.play("coins")
 		_auction_coin_burst(stage, (wc["root"] as Control).position + cards.position + Vector2(110, 0))
-		_add_coins(win, -top)
+		for q in bidders:
+			var lost := int(paid.get(int(q["slot"]), 0))
+			if lost <= 0:
+				continue
+			_add_coins(q, -lost)
+			_auction_card_pay(slots[int(q["slot"])], lost)
 		(win["items"] as Array).append(item)
 		_refresh_chip(win)
 		_pop(win["chip"])
@@ -6311,6 +6673,23 @@ func _auction_top(who: Array, bids: Dictionary) -> Array:
 			if int(bids.get(int(q["slot"]), 0)) == top:
 				out.append(q)
 	return [top, out]
+
+
+## 건 돈이 사라짐: 카드 위로 -금액 이 떠오름
+func _auction_card_pay(cd: Dictionary, n: int) -> void:
+	var root: Control = cd["root"]
+	var l := HudStyle.label("-%d" % n, 30, Color("ff7a6b"), HudStyle.SERIF)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	var stage: Control = cd["stage"]
+	stage.add_child(l)
+	(cd["coins"] as Label).text = str(int(cd["q"]["coins"]))      # 카드의 남은 돈도 바로 줄어듦
+	l.position = root.position + (cd["cards"] as Control).position + Vector2(70.0, -26.0)
+	var t := l.create_tween()
+	t.tween_property(l, "position:y", l.position.y - 26.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_interval(1.2)
+	t.tween_property(l, "modulate:a", 0.0, 0.4)
 
 
 ## CPU 재입찰: 원래 매긴 값어치가 동점 금액보다 많이 낮으면 포기, 아니면 조금 올려 부름
@@ -6594,7 +6973,7 @@ func _auction_card(q: Dictionary) -> Dictionary:
 	pulse.tween_property(think, "modulate:a", 0.3, 0.5)
 	pulse.tween_property(think, "modulate:a", 1.0, 0.5)
 	root.pivot_offset = Vector2(130, 46)
-	return {"root": root, "slot": slot, "think": think, "sb": sb, "q": q, "strip": strip}
+	return {"root": root, "slot": slot, "think": think, "sb": sb, "q": q, "strip": strip, "coins": hl}
 
 
 ## 동그란 팻말 판
@@ -6857,9 +7236,13 @@ func _bid_input(box: VBoxContainer, q: Dictionary, min_bid := 0) -> int:
 	bid_b.pressed.connect(func() -> void: _auc_bid = _auc_amount)
 	row2.add_child(bid_b)
 	set_amt.call(mini(maxi(5, min_bid), coins))
+	_idle_begin()
 	while _auc_bid < 0 and is_inside_tree():
+		if _idle_up():
+			_auc_bid = 0
 		amt.text = str(_auc_amount)
 		await get_tree().process_frame
+	_idle_end()
 	for c in box.get_children():
 		c.queue_free()
 	return _auc_bid
@@ -6879,9 +7262,10 @@ func _cpu_bid(q: Dictionary, item: String) -> int:
 			val *= 1.4 if hp <= 2 else 1.0
 		"kraken_horn":
 			val *= 1.2 if hp >= 4 else 1.0
-	if _rng.randf() < 0.15:
+	# 못 사도 돈이 사라지므로: 가끔은 아예 안 걸고, 걸 땐 가진 돈의 6 할까지만
+	if _rng.randf() < 0.25:
 		return 0
-	return clampi(int(round(val * _rng.randf_range(0.55, 1.3))), 0, coins)
+	return clampi(int(round(val * _rng.randf_range(0.35, 1.05))), 0, int(coins * 0.6))
 
 
 # ══ 특수 아이템 효과 ═══════════════════════════════════════════
@@ -6933,8 +7317,12 @@ func _pick_number(p: Dictionary, prompt: String) -> int:
 		var keep := _use_aux(p)
 		_dialog_choice = _rng.randi_range(3, 6)
 		_rng = keep
+	_idle_begin()
 	while _dialog_choice < 0:
+		if _idle_up():
+			_dialog_choice = 6
 		await get_tree().process_frame
+	_idle_end()
 	if not _is_remote(p):
 		_put_dec(p, _dialog_choice)
 	_dialog_open = false

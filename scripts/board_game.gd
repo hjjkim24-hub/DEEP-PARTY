@@ -17,11 +17,36 @@ var _attack_cd := Rules.KRAKEN_ATTACK_EVERY   ## 크라켄 차례까지 남은 �
 var _attacks := 0             ## 지금까지 크라켄 차례 수 (공격이 점점 거세짐)
 var _strike_due := {}         ## 칸 → 이 라운드가 끝날 때 내려침
 var _surge_until := -1        ## 이 라운드 끝에 상점 가격이 돌아옴
+var _rage := 0               ## 지금까지 사나워진 횟수 (Rules.KRAKEN_RAGE_ROUNDS)
 var _ship_until := -1         ## 이 라운드 끝에 크라켄의 배에서 섬으로 돌아옴
 
 
 func survival() -> bool:
 	return true
+
+
+## 온라인: 크라켄 쪽 상태도 방장과 똑같이
+const KSYNC := ["_last_act", "_kraken_awake", "_attack_cd", "_attacks", "_strike_due", "_surge_until", "_ship_until", "_rage", "_spines", "_coin_mods", "_pearl_pot"]
+
+
+func _sync_more() -> Dictionary:
+	var m := super()
+	var k := {}
+	for key in KSYNC:
+		var v = get(key)
+		k[key] = v.duplicate(true) if v is Dictionary else v
+	m["kraken"] = k
+	return m
+
+
+func _apply_more(m: Dictionary) -> void:
+	super(m)
+	var k: Dictionary = m.get("kraken", {})
+	for key in k:
+		if var_to_str(get(key)) != var_to_str(k[key]):
+			if OS.is_debug_build():
+				print("BFIX at sync %d: %s %s <- %s" % [_sync_n, key, str(get(key)).left(120), str(k[key]).left(120)])
+			set(key, k[key])
 
 
 func map_id() -> String:
@@ -205,6 +230,8 @@ func _kraken_phase(r: int) -> void:
 			_attack_cd = Rules.kraken_every(r)
 			_update_round_label()
 			await _expire_effects(r)
+			if _rage_due(r):      # 배 위에 있는 동안 사나워질 때가 지났으면 지금 알리고 바로 공격
+				await _rage_attack(r)
 		return
 	await _kraken_strikes(r)
 	if _over():
@@ -214,13 +241,32 @@ func _kraken_phase(r: int) -> void:
 		if not bool(q["alive"]):
 			await _minion_mark(q)
 	_attack_cd -= 1
-	# 크라켄이 더 사나워지는 라운드: 남은 간격도 새 간격에 맞춰 줄임 + 알림
-	if r + 1 in Rules.KRAKEN_RAGE_ROUNDS:
-		_attack_cd = mini(_attack_cd, Rules.kraken_every(r + 1))
-		await _kraken_rage(r + 1)
+	# 크라켄이 더 사나워지는 라운드: 알림 → 바로 그 자리에서 공격 (알림만 하고 넘어가지 않게)
+	if _rage_due(r):
+		await _rage_attack(r)
+		return
 	if _attack_cd <= 0:
 		_attack_cd = Rules.kraken_every(r + 1)
 		await _kraken_turn(r)
+
+
+## 다음 라운드부터 간격이 짧아지는데 아직 안 알렸는지
+func _rage_due(r: int) -> bool:
+	var n := 0
+	for x in Rules.KRAKEN_RAGE_ROUNDS:
+		if r + 1 >= int(x):
+			n += 1
+	return n > _rage
+
+
+func _rage_attack(r: int) -> void:
+	_rage = 0
+	for x in Rules.KRAKEN_RAGE_ROUNDS:
+		if r + 1 >= int(x):
+			_rage += 1
+	await _kraken_rage(r + 1)
+	_attack_cd = Rules.kraken_every(r + 1)
+	await _kraken_turn(r)
 
 
 ## 칸을 붉게 표시하고, due 라운드가 끝날 때 내려치게 예약
@@ -326,7 +372,7 @@ func _expire_effects(r: int) -> void:
 		_clear_surge_signs()
 
 
-## 크라켄이 사나워짐 (10 · 20 라운드): 으르렁 + 화면 흔들림 + 알림
+## 크라켄이 사나워짐 (Rules.KRAKEN_RAGE_ROUNDS): 으르렁 + 화면 흔들림 + 알림
 func _kraken_rage(r: int) -> void:
 	_follow = null
 	_move_camera(world.overview, world.overview_zoom * 0.85, 0.8)

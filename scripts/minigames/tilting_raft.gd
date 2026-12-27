@@ -58,6 +58,7 @@ var _prev_tilt := Vector2.ZERO
 
 
 func _init() -> void:
+	touch_r = BUMP_R
 	title = "TILTING RAFT"
 	how_to = "Push everyone off a small log raft! It tilts toward the weight, so crowding one side makes everyone slide. SPACE dashes and bumps others. Waves grow and the outer logs break off one by one. Fall in and you're out - last one aboard wins!"
 	goal = "Be the last one on the raft!"
@@ -569,8 +570,7 @@ func _bumps(delta: float) -> void:
 			var b: int = al[j]
 			var wa: Dictionary = walkers[a]
 			var wb: Dictionary = walkers[b]
-			var d: Vector3 = (wb["pos"] as Vector3) - (wa["pos"] as Vector3)
-			d.y = 0.0
+			var d := gap_to(a, b)
 			if d.length() > BUMP_R or d.length() < 0.001:
 				continue
 			var key := "%d_%d" % [a, b]

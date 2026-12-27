@@ -34,6 +34,7 @@ var _skid_mat: StandardMaterial3D
 
 
 func _init() -> void:
+	touch_r = BUMP_R
 	title = "SLIPPERY DECK"
 	how_to = "Race up the long frozen pier to the finish line! It's a sheet of ice - once you slide, it's hard to stop. Barrels keep rolling down the whole pier: dodge them! Slip off the edge and you'll climb back on a little behind."
 	goal = "Reach the finish line first!"
@@ -454,8 +455,7 @@ func _bumps(delta: float) -> void:
 			var b: int = al[j]
 			var wa: Dictionary = walkers[a]
 			var wb: Dictionary = walkers[b]
-			var d: Vector3 = (wb["pos"] as Vector3) - (wa["pos"] as Vector3)
-			d.y = 0.0
+			var d := gap_to(a, b)
 			if d.length() > BUMP_R or d.length() < 0.001:
 				continue
 			var key := "%d_%d" % [a, b]

@@ -173,6 +173,10 @@ func _shot(shot_name: String) -> void:
 	var path := _dir.path_join(shot_name + ".png")
 	img.save_png(path)
 	print("SHOT: ", path, " ", img.get_size(), " fps=", Engine.get_frames_per_second())
+	if OS.get_environment("STATS") != "":
+		var g := func(m: int) -> float: return Performance.get_monitor(m)
+		print("STATS %s draws=%d objs=%d tris=%dk vram=%dMB tex=%dMB buf=%dMB nodes=%d" % [shot_name, g.call(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), g.call(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+			g.call(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0, g.call(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, g.call(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, g.call(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, g.call(Performance.OBJECT_NODE_COUNT)])
 
 
 ## 화면 없이 돌릴 때: 장면 대신 지금 상태를 글로 (온라인 점검에서 방장 · 손님 비교용)
@@ -259,10 +263,14 @@ func _run() -> void:
 	if "netboardhost" in _want or "netboardjoin" in _want:
 		var host := "netboardhost" in _want
 		var room_file := "/tmp/dp_room_board.txt"
-		var tag := "h" if host else "c"
+		var tag := "h" if host else ("c" + OS.get_environment("CNO"))
+		var want_peers := maxi(1, int(OS.get_environment("PEERS")))
+		if OS.get_environment("FPS_CAP") != "":
+			Engine.max_fps = int(OS.get_environment("FPS_CAP"))
 		Settings.language = "ko"
 		Settings.apply_language()
-		GameState.debug_autoplay = true
+		var monkey := OS.get_environment("MONKEY") != ""      # 자동 진행 대신 가짜 플레이어가 버튼을 직접 누름
+		GameState.debug_autoplay = not monkey and OS.get_environment("IDLE_SEC") == ""      # IDLE_SEC: 아무도 안 누르는 판 (자리 비움 자동 진행 확인)
 		GameState.debug_round_limit = int(OS.get_environment("ROUNDS")) if OS.get_environment("ROUNDS") != "" else 3
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 		while get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu":
@@ -272,17 +280,17 @@ func _run() -> void:
 		if host:
 			if FileAccess.file_exists(room_file):
 				DirAccess.remove_absolute(room_file)
-			m._open_lobby(GameState.Mode.FREE_FOR_ALL)
+			m._open_lobby(GameState.Mode.TEAM_2V2 if OS.get_environment("TEAM") != "" else GameState.Mode.FREE_FOR_ALL)
 			await _wait_idle(m, "lobby")
-			m._lobby_add_cpu(2)
-			m._lobby_add_cpu(3)
+			for ci in range(1 + want_peers, 4):
+				m._lobby_add_cpu(ci)
 			m._lobby_invite()
 			while Net.code == "":
 				await get_tree().process_frame
 			var f := FileAccess.open(room_file, FileAccess.WRITE)
 			f.store_string(Net.code)
 			f.close()
-			while Net.peers.size() == 0:
+			while Net.peers.size() < want_peers:
 				await get_tree().process_frame
 			await get_tree().create_timer(3.0).timeout
 			m._on_lobby_start()
@@ -301,6 +309,20 @@ func _run() -> void:
 			await get_tree().process_frame
 		var b: Node = get_tree().current_scene
 		print("BOARD %s my_slot=%d seed=%d online=%s" % [tag, GameState.my_slot, GameState.board_seed, b._online])
+		while b.get("world") == null or b.world.spaces.is_empty():
+			await get_tree().process_frame
+		var ks := {}
+		for sp in b.world.spaces:
+			ks[sp["kind"]] = int(ks.get(sp["kind"], 0)) + 1
+		print("BOARD %s kinds %s hash %d" % [tag, ks, hash(b.world.spaces.map(func(sp): return [sp["kind"], sp["next"]]))])
+		if OS.get_environment("CS_KRAKEN") != "" and "rig_kraken" in b:
+			b.rig_kraken = OS.get_environment("CS_KRAKEN")
+		if OS.get_environment("OVERLAP") != "":
+			get_tree().root.add_child(load("res://scripts/dev/overlap_watch.gd").new())
+		if monkey:
+			var mk = load("res://scripts/dev/net_monkey.gd").new()
+			mk.tag = tag
+			get_tree().root.add_child(mk)
 		var t0 := Time.get_ticks_msec()
 		var last_h := ""
 		while is_instance_valid(b) and b.is_inside_tree() and Time.get_ticks_msec() - t0 < 900000:
@@ -382,6 +404,11 @@ func _run() -> void:
 			await get_tree().process_frame
 		var k := 0
 		var t0 := Time.get_ticks_msec()
+		if OS.get_environment("CHASE") != "" and not host:
+			Engine.max_fps = 60
+			var ch: Node = load("res://scripts/dev/net_chase.gd").new()
+			ch.g = h._current
+			get_tree().root.add_child(ch)
 		if OS.get_environment("NETMEASURE") != "":      # 남이 움직이는 말이 화면에서 얼마나 매끈한지 (프레임마다 자리 기록)
 			Engine.max_fps = 60
 			while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < 60000:
@@ -1105,6 +1132,172 @@ func _run() -> void:
 		ga._vampire(mea)
 		await _catch(ga, ["67_vampire"], "at_")
 		await get_tree().create_timer(5.0).timeout
+		get_tree().quit(0)
+		return
+	# chatshots: 로비 · 미니게임 소개 · 게임 중 채팅 자리
+	if "chatshots" in _want:
+		Settings.language = "ko"
+		Settings.apply_language()
+		GameState.debug_auto_minigames = true
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		while get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu":
+			await get_tree().process_frame
+		var mm: Node = get_tree().current_scene
+		await _wait_idle(mm, "main", 2.0)
+		mm._on_menu_pressed("collection", mm._main_buttons[2])
+		await _wait_idle(mm, "lobby")
+		for ci in [1, 2, 3]:
+			mm._lobby_add_cpu(ci)
+		Chat.force_on = true
+		var talk := func() -> void:
+			Chat._add(1, "안녕! 준비됐어?")
+			Chat._add(0, "ㄱㄱ")
+			Chat._add(2, "이번 판은 내가 이긴다 진짜로 이번에는 봐주는 거 없다")
+		talk.call()
+		await get_tree().create_timer(1.0).timeout
+		await _shot("ct_1_lobby")
+		mm._on_lobby_start()
+		while get_tree().current_scene == null or get_tree().current_scene.name != "MinigameHall":
+			await get_tree().process_frame
+		var hh: Node = get_tree().current_scene
+		await get_tree().create_timer(2.0).timeout
+		talk.call()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("ct_2_hall")
+		hh._play("flag_grab")
+		while hh._current == null or not (hh._current.get_script() as Script).resource_path.ends_with("minigame_intro.gd"):
+			await get_tree().process_frame
+		await get_tree().create_timer(0.6).timeout
+		talk.call()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("ct_3_intro")
+		while hh._current == null or hh._current.get_script() == null or (hh._current.get_script() as Script).resource_path.ends_with("minigame_intro.gd"):
+			await get_tree().process_frame
+		await get_tree().create_timer(5.0).timeout
+		talk.call()
+		await get_tree().create_timer(0.5).timeout
+		await _shot("ct_4_game")
+		get_tree().quit(0)
+		return
+	# tricount: 판에서 삼각형을 많이 쓰는 것 순서대로 (BOARD=palm_shore)
+	if "tricount" in _want:
+		var palm := OS.get_environment("BOARD") == "palm_shore"
+		GameState.debug_autoplay = true
+		GameState.selected_mode = GameState.Mode.FREE_FOR_ALL if palm else GameState.Mode.TEAM_2V2
+		GameState.selected_board = "palm_shore" if palm else "sunken_island"
+		for k in 4:
+			GameState.players[k] = {"kind": "cpu", "level": 1, "color": k * 2}
+		get_tree().change_scene_to_file("res://scenes/beach_race.tscn" if palm else "res://scenes/board.tscn")
+		var gt_: Node = null
+		while gt_ == null or not ("hold_loop" in gt_):
+			await get_tree().process_frame
+			gt_ = get_tree().current_scene
+		gt_.hold_loop = true
+		while not gt_._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		await _shot("tri")
+		var rows := []
+		var tot := [0, 0]
+		for n in gt_.world.find_children("*", "GeometryInstance3D", true, false):
+			var mesh: Mesh = null
+			var cnt := 1
+			if n is MeshInstance3D:
+				mesh = n.mesh
+			elif n is MultiMeshInstance3D and n.multimesh:
+				mesh = n.multimesh.mesh
+				cnt = n.multimesh.visible_instance_count if n.multimesh.visible_instance_count >= 0 else n.multimesh.instance_count
+			if mesh == null or not n.is_visible_in_tree():
+				continue
+			var tri := 0
+			for sf in mesh.get_surface_count():
+				var ar := mesh.surface_get_arrays(sf)
+				var ix = ar[Mesh.ARRAY_INDEX]
+				tri += (ix.size() if ix != null and ix.size() > 0 else (ar[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+			var sh: bool = n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tot[0] += tri * cnt
+			tot[1] += tri * cnt if sh else 0
+			rows.append([tri * cnt, tri, cnt, sh, String(n.name), n.get_class(), str(n.get_aabb().size.round()), n.visibility_range_end, mesh.get_surface_count(), str(n.global_position.round())])
+		rows.sort_custom(func(a, b): return a[0] > b[0])
+		print("TRI total=", tot[0], " shadow=", tot[1], " n=", rows.size())
+		for k in mini(45, rows.size()):
+			print("TRI ", rows[k])
+		for li in gt_.world.find_children("*", "Light3D", true, false):
+			if li.shadow_enabled:
+				print("SHADOWLIGHT ", li.get_class(), " ", li.name, " ", li.global_position.round(), " ", li.get("directional_shadow_mode"), " max=", li.get("directional_shadow_max_distance"))
+		get_tree().quit(0)
+		return
+	# fixcheck: 덫 표시 · 특별 상품 상점 · 기다리는 글 · 채팅 · 경매 (2026-12-27 수정 확인)
+	if "fixcheck" in _want:
+		Settings.language = "ko"
+		Settings.apply_language()
+		GameState.debug_autoplay = false
+		GameState.selected_mode = GameState.Mode.TEAM_2V2
+		GameState.selected_board = "sunken_island"
+		GameState.players[0] = {"kind": "host", "color": 0, "hat": "top_hat", "nick": "해적선장"}
+		GameState.players[1] = {"kind": "remote", "color": 2, "hat": "crown", "nick": "바다거북"}
+		GameState.players[2] = {"kind": "cpu", "level": 1, "color": 5}
+		GameState.players[3] = {"kind": "cpu", "level": 1, "color": 7}
+		get_tree().change_scene_to_file("res://scenes/board.tscn")
+		var gf: Node = null
+		while gf == null or not ("hold_loop" in gf):
+			await get_tree().process_frame
+			gf = get_tree().current_scene
+		gf.hold_loop = true
+		while not gf._intro_done:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.5).timeout
+		await _shot("fx_00_board")
+		var mf: Dictionary = gf._my_pawn()
+		var wf: Node = gf.world
+		for q in gf._pawns:
+			q["coins"] = 40
+			gf._refresh_chip(q)
+		var tf_: int = wf.spaces_of_kind("chance")[3]
+		mf["tile"] = tf_
+		(mf["node"] as Node3D).position = gf._spot_on(tf_, mf)
+		var nx1 := int(wf.spaces[tf_]["next"][0])
+		var nx2 := int(wf.spaces[nx1]["next"][0])
+		gf._trap_mark(nx1, Color(1.0, 0.3, 0.22))
+		gf._trap_mark(nx2, Color(0.35, 0.8, 1.0))
+		gf._move_camera(wf.spaces[nx1]["pos"], 1.0, 0.01)
+		await get_tree().create_timer(1.6).timeout
+		await _shot("fx_01_trap_near")
+		gf._move_camera(wf.overview, wf.overview_zoom * 0.6, 0.01)
+		await get_tree().create_timer(1.2).timeout
+		await _shot("fx_02_trap_far")
+		Chat.force_on = true
+		Chat._add(1, "안녕! 빨리 굴려")
+		Chat._add(0, "잠깐만 상점 좀 보고")
+		Chat._add(2, "이번 판은 내가 이긴다 진짜로 이번에는 봐주는 거 없다 크라켄이 와도 안 져")
+		gf._waiting_label(gf._pawns[1], true)
+		await get_tree().create_timer(0.8).timeout
+		await _shot("fx_03_wait_chat")
+		gf._rule_card("크라켄의 저주", "다른 사람 차례 설명이 떠 있는 동안에는 기다리는 글이 숨습니다.", 3.0)
+		await get_tree().create_timer(1.0).timeout
+		await _shot("fx_04_wait_hidden")
+		await get_tree().create_timer(3.0).timeout
+		gf._waiting_label(gf._pawns[1], false)
+		Chat._open()
+		await get_tree().create_timer(0.3).timeout
+		Chat._edit.text = "나도 간다"
+		await get_tree().create_timer(0.5).timeout
+		await _shot("fx_05_chat_typing")
+		Chat._close()
+		var shop_f := func() -> void: await gf._open_shop(mf)
+		shop_f.call()
+		await get_tree().create_timer(2.0).timeout
+		await _shot("fx_06_shop")
+		gf._close_shop()
+		await get_tree().create_timer(1.0).timeout
+		GameState.debug_autoplay = true
+		gf.force_auction_item = "diving_bell"
+		var auc := func() -> void: await gf._auction(mf)
+		auc.call()
+		while not String(gf.shot_hint).begins_with("72"):
+			await get_tree().process_frame
+		await get_tree().create_timer(0.8).timeout
+		await _shot("fx_07_auction")
 		get_tree().quit(0)
 		return
 	# auction: 경매 (내가 직접 걸기) → 진주 조개 → 경매 특수 아이템 5 가지 쓰기

@@ -337,6 +337,8 @@ func _environment() -> void:
 	moon.shadow_enabled = true
 	moon.shadow_blur = 1.6
 	moon.directional_shadow_max_distance = 200.0
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	moon.directional_shadow_split_1 = 0.3
 	moon.visible = false
 	w.add_child(moon)
 	lights.append(moon)

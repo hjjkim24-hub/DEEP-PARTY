@@ -21,6 +21,7 @@ extends Node3D
 ## 칸 배치는 아래 ROUTES 의 "tiles" 에서 길마다 순서대로 정해요.
 
 const StaticBatcher := preload("res://scripts/world3d/static_batcher.gd")
+const MeshDiet := preload("res://scripts/world3d/mesh_diet.gd")
 const FloorShader := preload("res://shaders/sea_floor.gdshader")
 const SandAlbedo := preload("res://textures/seabed/sand_albedo.png")
 const SandNormal := preload("res://textures/seabed/sand_normal.png")
@@ -312,6 +313,10 @@ func _ready() -> void:
 		_build_ship()
 	# 움직이지 않는 장식은 합쳐서 그리기 호출 줄이기 (렉 원인 1순위)
 	_light_budget(self)
+	if kraken_root and OS.get_environment("NO_DIET") == "":
+		kraken_show(false)
+	if OS.get_environment("NO_DIET") == "":
+		MeshDiet.apply(self)
 	if OS.get_environment("NO_BATCH") != "":
 		return
 	var t0 := Time.get_ticks_msec()
@@ -958,6 +963,8 @@ func _environment() -> void:
 	sun.light_volumetric_fog_energy = 0.8
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 70.0 if half_w < 30.0 else 110.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS      # 네 번 나눠 그리던 것을 두 번으로 (그림자 그리기 절반)
+	sun.directional_shadow_split_1 = 0.22
 	add_child(sun)
 	# 그림자 쪽을 살짝 밝혀 주는 물빛 반사광
 	var fill := DirectionalLight3D.new()
@@ -2511,10 +2518,19 @@ func _poison_mist(parent: Node3D, at: Vector3, spread: float, amount: int) -> vo
 	parent.add_child(cp)
 
 
+## 잠든 크라켄은 바닥 밑 깊은 곳에 있어 안 보이는데도 매 프레임 그리고 있었음 (삼각형 50 만 개쯤) → 깨어날 때까지 꺼 둠
+func kraken_show(on: bool) -> void:
+	if kraken_root:
+		kraken_root.visible = on
+	for c: Dictionary in kraken_coils:
+		(c["tn"]["root"] as Node3D).visible = on
+
+
 ## 크라켄이 깨어남: 눈이 번쩍, 촉수가 솟아오름 (await 가능)
 func kraken_awaken() -> void:
 	if kraken_root == null:
 		return
+	kraken_show(true)
 	for e in kraken_eyes:
 		if e is OmniLight3D:
 			create_tween().tween_property(e, "light_energy", 2.2, 2.0)
@@ -5476,9 +5492,9 @@ func _process(delta: float) -> void:
 		var dn: Dictionary = dd["tn"]
 		if is_instance_valid(dn["root"]):
 			_pose_tentacle(dn, dd["axis"], -0.15 + sin(_time * 1.3 + i) * 0.12, -0.35 + sin(_time * 2.1 + i) * 0.2, 0.35, _time)
-	for c: Dictionary in kraken_coils:
-		_pose_coil(c, _time)
-	if kraken_root:
+	if kraken_root and kraken_root.visible:
+		for c: Dictionary in kraken_coils:
+			_pose_coil(c, _time)
 		kraken_root.basis = Basis(Vector3.UP, sin(_time * 0.2) * 0.05) * Basis(Vector3.RIGHT, KRAKEN_TILT + sin(_time * 0.31) * 0.03).scaled(Vector3.ONE * kraken_scale)
 	for k in kraken_arms.size():
 		var arm: Node3D = kraken_arms[k][0]

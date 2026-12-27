@@ -12,8 +12,8 @@ const ROUND_LIMIT := 20            ## 판 길이 (라운드)
 const START_BONUS := 3             ## START 광장을 지나가거나 멈추면
 
 ## 미니게임: 순위별 동전, 칸을 밟은 사람은 보너스
-const MINIGAME_REWARDS := [7, 5, 3, 1]
-const MINIGAME_LANDER_BONUS := 0     ## 모든 미니게임 보상 통일 (1~4등 7·5·3·1)
+const MINIGAME_REWARDS := [6, 4, 2, 1]   ## 2026-12-27: 돈이 너무 많이 쌓여 7·5·3·1 에서 낮춤
+const MINIGAME_LANDER_BONUS := 0     ## 모든 미니게임 보상 통일 (1~4등 6·4·2·1)
 
 ## 찬스 카드로 생기는 동전 칸
 const COIN_SPACE_AMOUNT := 5
@@ -53,7 +53,7 @@ const SURGEON_FULL_COINS := 2        ## 선의실: 하트가 가득이면 대신
 ## ── 해변 레이스 (팜 쇼어 · 개인전) ─────────────────────────
 ## 출발 → 도착 약 60칸. 도착점에 먼저 닿거나, 동전을 RACE_COIN_GOAL 만큼 먼저 모으면 바로 우승.
 ## RACE_ROUND_LIMIT 라운드가 끝나면 도착점에 가장 가까운 사람 → 동전 순. 하트 · 크라켄 없음
-const RACE_COIN_GOAL := 50         ## 2026-12-09: 미니게임 보상이 탈것 주사위로 바뀌어 60 → 50 (조개 줍기 칸 +5 · 갈매기 도둑 -5)
+const RACE_COIN_GOAL := 40         ## 2026-12-09: 미니게임 보상이 탈것 주사위로 바뀌어 60 → 50 · 2026-12-27: 미니게임 칸과 보상을 줄여 50 → 40
 const RACE_ROUND_LIMIT := 20
 const RACE_WAVE_BACK := 3           ## 큰 파도 칸 · 카드: 고른 상대가 뒤로 밀리는 칸 수
 const RACE_CURRENT := 3             ## 해류 칸 · 순풍 카드: 바로 앞으로 가는 칸 수
@@ -99,6 +99,7 @@ const ITEMS := {
 	"pirate_hook": {"short": "Steal an item (or 8 coins)", "when": "Before your roll", "price": 10, "auction": true, "title": "PIRATE HOOK", "text": "Use it to steal a random item from a player's bag. If their bag is empty, steal 8 coins instead."},
 }
 ## 경매 칸: 올라오는 특수 아이템 (무작위 하나)
+const SPECIAL_MARKUP := 1.4          ## 상점의 특별 상품: 값어치의 1.4 배
 const AUCTION_ITEMS := ["golden_dice", "diving_bell", "kraken_horn", "mermaid_tear", "pirate_hook"]
 ## 진주 조개 칸: 처음 · 열린 뒤 다시 쌓이는 진주 값, 라운드마다 늘어나는 값, 최대
 const PEARL_START := 4

@@ -49,10 +49,6 @@ func _init() -> void:
 	board_ambience_db = -15.0
 
 
-## 가끔 멀리서 갈매기 울음 (보드가 보일 때만)
-var _gull_t := 9.0
-
-
 var _dice2: Node3D = null      ## 미니게임 주사위 (기본 주사위 옆에 나란히)
 var _pair := false             ## 지금 두 개를 같이 띄우는 중인지
 
@@ -64,12 +60,6 @@ func _process(delta: float) -> void:
 	if _pair and _dice.visible and _steps_label.visible:
 		var r: Rect2 = _dice.screen_rect(_camera).merge(_dice2.screen_rect(_camera))
 		_steps_label.position = Vector2(r.get_center().x, r.position.y - 34.0) - _steps_label.size * 0.5
-	if not _intro_done or _ended or not world.visible:
-		return
-	_gull_t -= delta / maxf(Engine.time_scale, 1.0)
-	if _gull_t <= 0.0:
-		_gull_t = _rng.randf_range(14.0, 30.0)
-		Audio.play("gull_far")
 
 
 func survival() -> bool:
@@ -249,6 +239,7 @@ func _after_intro() -> void:
 	_round_label.visible = true
 	_race_bar = RaceBar.new()
 	_race_bar.s = self
+	_race_bar.set_meta("hud", true)
 	_popup_root.add_child(_race_bar)
 	_popup_root.move_child(_race_bar, 0)
 	if hold_loop:
@@ -455,7 +446,13 @@ func _dice_draft(order: Array) -> void:
 				await get_tree().create_timer(0.6, false).timeout
 				c = want
 			else:
+				_idle_begin()
+				if _online:
+					get_tree().create_timer(IDLE_SEC, false).timeout.connect(func() -> void:
+						if is_instance_valid(dr) and _idle_t0 > 0 and _idle_up():
+							dr.picked.emit(want))
 				c = int(await dr.picked)
+				_idle_end()
 			if c < 0 or c >= offer.size() or taken.has(c):
 				c = left[0]
 			if not _is_remote(q):
@@ -1318,7 +1315,7 @@ func _gull_thief(p: Dictionary) -> void:
 	var to: Dictionary = p if i_am_last else last
 	var amount := mini(GULL_STEAL, int(from["coins"]))
 	if amount <= 0:
-		Audio.play("gull")
+		Audio.play("whoosh")
 		await get_tree().create_timer(0.6, false).timeout
 		await _end_cine(0.3)
 		return
@@ -1336,7 +1333,7 @@ func _gull_thief(p: Dictionary) -> void:
 	var tside := Vector3(td.z, 0, -td.x) * 0.8 + td * 0.3
 	gull.position = fpos + Vector3(5, 7, 3)
 	gull.look_at(fpos + fside + Vector3(0, 1.5, 0), Vector3.UP)
-	Audio.play("gull")
+	Audio.play("whoosh")
 	var t := create_tween()
 	t.tween_property(gull, "position", fpos + fside + Vector3(0, 1.5, 0), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await t.finished
@@ -1357,7 +1354,6 @@ func _gull_thief(p: Dictionary) -> void:
 	t2.tween_property(gull, "position", tpos + tside + Vector3(0, 1.6, 0), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await t2.finished
 	pouch.queue_free()
-	Audio.play("gull")
 	_coin_fx(to, amount)
 	_add_coins(to, amount)
 	var away := create_tween()
