@@ -5734,11 +5734,12 @@ func _pick_player(p: Dictionary, cands: Array, prompt: String, by: String) -> Di
 	if _ctl(p) != "me":
 		_block(dlg, p)
 	if _is_remote(p):
-		_dialog_choice = int(await _get_dec(p, _cpu_target(p, cands, by), false))
+		# (고르는 사람 PC 에서는 안 쓰는 난수이므로 _aux 로: 그냥 부르면 구경하는 PC 만 _rng 가 앞서가 다음 주사위가 달라짐)
+		_dialog_choice = int(await _get_dec(p, _cpu_target_aux(p, cands, by), false))
 		await get_tree().create_timer(0.4, false).timeout
 	elif _is_auto(p):
 		await get_tree().create_timer(1.5, false).timeout
-		_dialog_choice = _cpu_target(p, cands, by)
+		_dialog_choice = _cpu_target_aux(p, cands, by)
 	_idle_begin()
 	while _dialog_choice < 0:
 		if _idle_up():

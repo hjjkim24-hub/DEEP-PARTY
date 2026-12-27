@@ -40,6 +40,10 @@ func _run() -> void:
 					var kk := ("ship:" if bool(sp.get("ship", false)) else "") + String(sp["kind"])
 					k[kk] = int(k.get(kk, 0)) + 1
 				print("KINDS ", board, " ", k)
+				if OS.get_environment("CS_TILES") != "" and "_dist" in sc:
+					for i in sc.world.spaces.size():
+						var bp: Vector3 = sc.world.spaces[i]["pos"]
+						print("TILE %d %s left=%s next=%s (%.2f, %.2f, %.1f)" % [i, sc.world.spaces[i]["kind"], sc._dist.get(i), sc.world.spaces[i].get("next"), bp.x, bp.z, bp.y])
 				if OS.get_environment("CS_KRAKEN") != "" and "rig_kraken" in sc:
 					sc.rig_kraken = OS.get_environment("CS_KRAKEN")
 			if not real_mg and (sc.rig_ranking as Array).is_empty():      # 미니게임은 건너뛰고 무작위 등수로

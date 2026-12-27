@@ -64,8 +64,8 @@ static func _palm_shore() -> Dictionary:
 		],
 		# 칸 효과는 새로 짜는 중: 빈칸 사이사이에 미니게임 발판
 		# 2026-12-27: 라운드마다 미니게임을 하므로 칸 미니게임은 13 → 5 로 줄임
-		"fill": ["plain", "plain", "plain", "plain", "plain", "plain", "plain", "minigame", "plain", "plain", "plain",
-			"minigame", "plain", "plain", "plain", "plain", "plain", "plain", "plain", "plain", "minigame", "plain"],
+		# 2026-12-28: 채우기로 넣으니 초반 23칸에 4개가 몰려 있어서 자리를 직접 정함 (specials)
+		"fill": ["plain"],
 		"extra_shops": 0,
 		"specials": [
 			{"at": Vector2(3.74, 7.53), "kind": "gate_cliff"},     # 흔들다리 앞 (건너기 직전 판정 주사위 · 안내창)
@@ -86,6 +86,18 @@ static func _palm_shore() -> Dictionary:
 			{"at": Vector2(42.31, -8.01), "kind": "tailwind"},      # 1단 동쪽 모퉁이
 			{"at": Vector2(1.08, -10.55), "kind": "coconut"},       # 1단 북쪽
 			{"at": Vector2(4.98, 15.92), "kind": "gull_thief"},     # 1단 남쪽
+			# 미니게임 발판 5칸 (길 전체에 고르게)
+			{"at": Vector2(-7.21, 18.59), "kind": "minigame"},
+			{"at": Vector2(34.49, 15.15), "kind": "minigame"},
+			{"at": Vector2(37.33, -16.97), "kind": "minigame"},
+			{"at": Vector2(-9.64, 7.31), "kind": "minigame"},
+			{"at": Vector2(24.16, -7.17), "kind": "minigame"},
+			# 2026-12-28 새 칸: 바나나 껍질 3칸 · 눈치 게임 2칸
+			{"at": Vector2(23.58, 19.78), "kind": "banana"},        # 남쪽 해변
+			{"at": Vector2(19.06, -19.15), "kind": "banana"},       # 1단 북쪽
+			{"at": Vector2(26.91, 3.41), "kind": "banana"},         # 2단
+			{"at": Vector2(39.37, -1.33), "kind": "bluff"},         # 1단 동쪽
+			{"at": Vector2(33.69, -4.99), "kind": "bluff"},         # 2단 끝
 		],
 		# 산: 같은 가운데 · 같은 기울기로 점점 작은 단을 겹쳐 쌓음 (각 5 m, 가장자리 바위 절벽)
 		"plateaus": [

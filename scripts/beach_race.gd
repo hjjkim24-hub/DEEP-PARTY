@@ -999,6 +999,10 @@ func _stop_here(p: Dictionary, tile: int) -> bool:
 		tr_.append(tile)
 		p["trail"] = tr_
 	_update_togo(p)
+	if _bananas.has(tile) and int(_bananas[tile]) != int(p["slot"]):
+		_bananas.erase(tile)
+		p["slip"] = tile
+		return true
 	# 관문: 처음 닿으면 여기서 멈춤 (다음 차례에 조건을 맞춰야 건넘)
 	var gk := String(world.spaces[tile]["kind"])
 	if GATES.has(gk) and gk != "gate_cliff" and int(p.get("gate_ok", -1)) != tile:      # 흔들다리는 멈추지 않고 건너기 직전 판정
@@ -1287,6 +1291,448 @@ func _tailwind(p: Dictionary) -> void:
 	await _race_move(p, Rules.RACE_CURRENT)
 
 
+# ── 바나나 껍질 ──────────────────────────────────────────────
+## 밟으면 앞뒤 BANANA_REACH 칸 안의 한 칸에 껍질을 숨김 (숨긴 사람 화면에만 보임).
+## 다른 사람이 그 칸을 밟으면 (지나가는 길이어도) 그 자리에서 BANANA_SLIDE 칸 뒤로 미끄러지고 차례가 끝남
+const BananaPeel := preload("res://scripts/world3d/banana_peel.gd")
+const BANANA_REACH := 6
+const BANANA_SLIDE := 4
+var _bananas := {}            ## 칸 → 숨긴 사람 slot
+var _banana_marks := {}       ## 칸 → 표시 (숨긴 사람 화면에만)
+
+
+func _banana(p: Dictionary) -> void:
+	await _closeup(p, 0.4)
+	shot_hint = "89_banana"
+	await _rule_card(tr("BANANA PEEL"), tr("Hide a banana peel on a space within %d spaces.\nThe first rival to step on it slides %d spaces back.") % [BANANA_REACH, BANANA_SLIDE], 3.0)
+	await _end_cine(0.3)
+	var spots := _banana_spots(p)
+	if spots.is_empty():
+		return
+	var best := _banana_best(p, spots)
+	if bool(p["cpu"]) and _cpu_level(p) == 0:
+		best = int(spots[_rng.randi() % spots.size()])
+	# 고를 수 있는 칸들이 한눈에 들어오게 물러섬
+	var mine := _ctl(p) == "me"
+	var lo := Vector3(INF, INF, INF)
+	var hi := -lo
+	for t in spots:
+		lo = lo.min(world.spaces[t]["pos"])
+		hi = hi.max(world.spaces[t]["pos"])
+	_follow = null
+	if _cam_follow_ok(p):
+		var z := clampf(Vector2(hi.x - lo.x, hi.z - lo.z).length() / 9.0, 2.6, 6.0)
+		# 아래쪽 설명창에 칸이 가리지 않게 화면 위쪽으로 올려 담음
+		_move_camera((lo + hi) * 0.5 + Vector3(0, 0, 1.7 * z).rotated(Vector3.UP, _view_yaw()), z, 0.8)
+	await get_tree().create_timer(0.8, false).timeout
+	var rings := []
+	if mine:
+		for t in spots:
+			rings.append(_spot_ring(t))
+	_pick_allowed = spots
+	_pick_quick = true
+	var t: int = await _pick_tile(p, tr("Pick a space to hide the banana peel."), best, "90_banana_pick", true, tr("%s IS HIDING A BANANA PEEL"))
+	_pick_allowed = []
+	_pick_quick = false
+	for rg in rings:
+		(rg as Node).queue_free()
+	if not t in spots:
+		t = best
+	_bananas[t] = int(p["slot"])
+	_banana_mark_off(t)      # 남이 숨겨 둔 자리에 겹쳐 놓으면 새 껍질이 됨
+	if mine:
+		_banana_marks[t] = _banana_mark(t)
+		Audio.play("place")
+	await get_tree().create_timer(1.1, false).timeout
+	if _cam_follow_ok(p):
+		_move_camera((p["node"] as Node3D).position + Vector3(0, 1.0, 0), _turn_zoom(1.6), 0.6)
+		await get_tree().create_timer(0.6, false).timeout
+		_follow = p["node"]
+
+
+## 껍질을 놓을 수 있는 칸: 앞뒤 BANANA_REACH 칸 (출발 · 도착 · 관문 · 사람이 서 있는 칸 · 이미 내 껍질이 있는 칸은 빼고)
+func _banana_spots(p: Dictionary) -> Array:
+	var back := {}
+	for i in world.spaces.size():
+		for o in world.spaces[i].get("next", []):
+			if not back.has(int(o)):
+				back[int(o)] = []
+			(back[int(o)] as Array).append(i)
+	var out := []
+	for ahead in [true, false]:
+		var edge := [int(p["tile"])]
+		for k in BANANA_REACH:
+			var nxt := []
+			for t in edge:
+				for o in (world.spaces[t].get("next", []) if ahead else back.get(t, [])):
+					if not int(o) in nxt:
+						nxt.append(int(o))
+			for t in nxt:
+				if not t in out:
+					out.append(t)
+			edge = nxt
+	var busy := _pawns.map(func(q: Dictionary) -> int: return int(q["tile"]))
+	out = out.filter(func(t: int) -> bool:
+		var kind := String(world.spaces[t]["kind"])
+		return t != world.start_index and t != _goal and not GATES.has(kind) and not t in busy and int(_bananas.get(t, -1)) != int(p["slot"]))
+	out.sort()
+	return out
+
+
+## 가장 많은 상대가 앞으로 지나갈 칸 (같으면 상대에게 가까운 쪽). 난수를 쓰지 않으므로 모든 PC 에서 같음
+func _banana_best(p: Dictionary, spots: Array) -> int:
+	var best := int(spots[0])
+	var bs := -INF
+	for t in spots:
+		var sc := 0.0
+		for q in _rivals(p):
+			var at := int(q["tile"])
+			for k in 14:
+				var nx: Array = world.spaces[at].get("next", [])
+				if nx.is_empty():
+					break
+				var go := int(nx[0])
+				for o in nx:
+					if int(_dist.get(int(o), 999)) < int(_dist.get(go, 999)):
+						go = int(o)
+				at = go
+				if at == t:
+					sc += 1.0 + (14 - k) * 0.03
+					break
+		if sc > bs:
+			bs = sc
+			best = int(t)
+	return best
+
+
+## 고를 수 있는 칸 둘레의 밝은 고리
+func _spot_ring(t: int) -> MeshInstance3D:
+	var r := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.96
+	tm.outer_radius = 1.2
+	tm.rings = 36
+	tm.ring_segments = 6
+	r.mesh = tm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.62, 0.05, 0.95)
+	r.material_override = m
+	r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.scale.y = 0.4
+	r.position = (world.spaces[t]["pos"] as Vector3) + Vector3(0, 0.06, 0)
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.98
+	cm.bottom_radius = 0.98
+	cm.height = 0.01
+	disc.mesh = cm
+	var dm := m.duplicate() as StandardMaterial3D
+	dm.albedo_color = Color(1.0, 0.7, 0.1, 0.4)
+	disc.material_override = dm
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(disc)
+	add_child(r)
+	return r
+
+
+## 내가 숨긴 껍질 (내 화면에만): 껍질 + 노란 고리 + 머리 위 표지
+func _banana_mark(t: int) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	root.position = world.spaces[t]["pos"]
+	var peel := BananaPeel.make()
+	peel.scale = Vector3.ONE * 1.25
+	peel.rotation.y = t * 1.3
+	root.add_child(peel)
+	var ring := _spot_ring(t)
+	ring.reparent(root)
+	var sg := Sprite3D.new()
+	sg.texture = BoardWorld.ICONS["banana"]
+	sg.pixel_size = 0.9 / maxf(1.0, sg.texture.get_width())
+	sg.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sg.modulate = Color(1.0, 0.86, 0.3)
+	sg.no_depth_test = true
+	sg.render_priority = 4
+	sg.position.y = 2.3
+	root.add_child(sg)
+	var tw := root.create_tween().set_loops()
+	tw.tween_property(sg, "position:y", 2.5, 0.8).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(sg, "position:y", 2.3, 0.8).set_trans(Tween.TRANS_SINE)
+	return root
+
+
+func _banana_mark_off(t: int) -> void:
+	if _banana_marks.has(t):
+		if is_instance_valid(_banana_marks[t]):
+			(_banana_marks[t] as Node).queue_free()
+		_banana_marks.erase(t)
+
+
+## 껍질을 밟음: 발이 하늘로 → 벌렁 넘어진 채 빙글빙글 뒤로 미끄러짐 → 벌떡
+func _banana_slip(p: Dictionary) -> void:
+	var tile := int(p["slip"])
+	p.erase("slip")
+	_banana_mark_off(tile)
+	shot_hint = "91_banana_slip"
+	var node: Node3D = p["node"]
+	var peel := BananaPeel.make()
+	peel.scale = Vector3.ONE * 1.25
+	add_child(peel)
+	peel.position = node.position + Vector3(0, 0.02, 0)
+	await _closeup(p, 0.35, 1.25)
+	Audio.play("whoosh")
+	# 껍질은 앞으로 튀어 날아감
+	var fly := _path_heading(int(p["tile"]))
+	if fly.length() < 0.1:
+		fly = Vector3(0, 0, -1)
+	fly = fly.normalized()
+	var p0 := peel.position
+	var tp := create_tween()
+	tp.tween_method(func(f: float) -> void:
+		peel.position = p0 + fly * 4.2 * f + Vector3(0, 5.2 * f * (1.0 - f), 0)
+		peel.rotation = Vector3(sin(f * 9.0) * 0.7, f * 11.0, sin(f * 7.0) * 0.6), 0.0, 1.0, 0.75)      # 노란 겉이 보이게 팽이처럼
+	tp.tween_property(peel, "scale", Vector3.ONE * 0.01, 0.2)
+	tp.tween_callback(peel.queue_free)
+	# 발이 하늘로: 뒤로 벌렁
+	var rot0 := node.rotation
+	var back := -fly
+	var axis := Vector3.UP.cross(back).normalized()
+	var base := Basis.from_euler(rot0)
+	var sc := node.scale
+	var lie := func(f: float, spin: float) -> void:
+		node.basis = Basis(Vector3.UP, spin) * Basis(axis, f * 1.35) * base * Basis.from_scale(sc)
+	var y0 := node.position.y
+	var tw := create_tween()
+	tw.tween_method(func(f: float) -> void:
+		lie.call(f, 0.0)
+		node.position.y = y0 + sin(f * PI) * 0.9 + f * 0.3, 0.0, 1.0, 0.34)
+	await tw.finished
+	Audio.play("thud")
+	_shake_camera(0.18, 0.25)
+	if _cam_follow_ok(p):
+		_move_camera(node.position + Vector3(0, 1.0, 0), _turn_zoom(1.5), 0.25)
+	await _end_cine(0.3)
+	if _cam_follow_ok(p):
+		_follow = node
+	# 지나온 길을 따라 주르륵
+	var trail: Array = p.get("trail", [])
+	var pts := [node.position]
+	for k in BANANA_SLIDE:
+		if trail.size() <= 1:
+			break
+		trail.pop_back()
+		p["prev"] = -1
+		p["tile"] = int(trail.back())
+		p.erase("at_gate")
+		p.erase("gate_ok")
+		pts.append(_spot_on(int(p["tile"]), p) + Vector3(0, 0.3, 0))
+	if pts.size() > 1:
+		Audio.play("whoosh")
+		var ts := create_tween()
+		var n := pts.size() - 1
+		ts.tween_method(func(f: float) -> void:
+			var k := mini(int(f * n), n - 1)
+			var u := f * n - k
+			node.position = (pts[k] as Vector3).lerp(pts[k + 1], u)
+			lie.call(1.0, f * TAU * 2.0), 0.0, 1.0, 0.24 * n + 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		await ts.finished
+	_update_togo(p)
+	await get_tree().create_timer(0.35, false).timeout
+	# 벌떡
+	var y1 := node.position.y - 0.3
+	var tu := create_tween()
+	tu.tween_method(func(f: float) -> void:
+		lie.call(1.0 - f, 0.0)
+		node.position.y = y1 + 0.3 * (1.0 - f) + sin(f * PI) * 0.5, 0.0, 1.0, 0.3)
+	await tu.finished
+	node.rotation = rot0
+	node.scale = sc
+	node.position.y = y1
+	Audio.play("step")
+	_squash(node)
+	await get_tree().create_timer(0.35, false).timeout
+
+
+func _sync_more() -> Dictionary:
+	var m := super()
+	m["bananas"] = _bananas.duplicate()
+	return m
+
+
+func _apply_more(m: Dictionary) -> void:
+	super(m)
+	var b: Dictionary = m.get("bananas", {})
+	if var_to_str(b) == var_to_str(_bananas):
+		return
+	print("BFIX bananas %s<-%s" % [_bananas, b])
+	_bananas = b.duplicate()
+	for t in _banana_marks.keys():
+		if int(_bananas.get(t, -1)) != GameState.my_slot:
+			_banana_mark_off(t)
+
+
+# ── 눈치 게임 ────────────────────────────────────────────────
+## 모두가 1~5 를 몰래 고르고 한꺼번에 공개. 혼자 고른 수면 그만큼 앞으로, 겹치면 겹친 사람 모두 그만큼 뒤로
+const BLUFF_MAX := 5
+var _bluff_pick := -1
+
+
+func _bluff(p: Dictionary) -> void:
+	Engine.time_scale = 1.0
+	var who := []
+	var st := _pawns.find(p)
+	for k in _pawns.size():
+		var q: Dictionary = _pawns[(st + k) % _pawns.size()]
+		if not bool(q.get("finished", false)):
+			who.append(q)
+	# CPU 는 먼저 정해 둠 (모든 PC 가 같은 _rng 순서)
+	var pick := {}
+	for q in who:
+		if bool(q["cpu"]):
+			pick[int(q["slot"])] = _cpu_bluff(q)
+	Audio.play("toast")
+	shot_hint = "92_bluff"
+	var dlg := _rule_dialog(tr("MIND GAME"), tr("Secretly pick a number from 1 to 5.\nIf nobody else picks it, move that many spaces forward. If you match, you all move that many back."))
+	_dialog_open = true
+	var row := dlg.add_row(16)
+	var cards := {}
+	for q in who:
+		var cd := BluffCard.new()
+		cd.setup(String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"])), q["color"])
+		row.add_child(cd)
+		cards[int(q["slot"])] = cd
+		if pick.has(int(q["slot"])):
+			cd.seal()
+	# 숫자 단추 자리 (다 고르면 같은 자리에 안내 글)
+	var hold := CenterContainer.new()
+	hold.custom_minimum_size = Vector2(0, 84)
+	dlg.body.add_child(hold)
+	await get_tree().create_timer(0.5, false).timeout
+	var order := who.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _ctl(a) == "me" and _ctl(b) != "me")
+	for q in order:
+		if bool(q["cpu"]):
+			continue
+		var v := 3
+		match _ctl(q):
+			"me":
+				if _is_auto(q):
+					await get_tree().create_timer(0.8, false).timeout
+					v = _bluff_aux(q)
+				else:
+					v = await _bluff_input(dlg, hold, q)
+				_put_dec(q, v)
+				_bluff_wait(hold)
+			"proxy":
+				v = _bluff_aux(q)
+				_put_dec(q, v)
+			_:
+				_bluff_wait(hold)
+				v = int(await _get_dec(q, 3))
+		pick[int(q["slot"])] = clampi(v, 1, BLUFF_MAX)
+		(cards[int(q["slot"])] as BluffCard).seal()
+		Audio.play("snap")
+	for c in hold.get_children():
+		c.queue_free()
+	await get_tree().create_timer(0.8, false).timeout
+	# 공개: 작은 수부터
+	shot_hint = "93_bluff_reveal"
+	var back := []
+	var fwd := []
+	for n in range(1, BLUFF_MAX + 1):
+		var same: Array = who.filter(func(q: Dictionary) -> bool: return int(pick[int(q["slot"])]) == n)
+		if same.is_empty():
+			continue
+		Audio.play("card_flip")
+		for q in same:
+			(cards[int(q["slot"])] as BluffCard).reveal(n, same.size() > 1)
+			(back if same.size() > 1 else fwd).append([q, n])
+		await get_tree().create_timer(0.45, false).timeout
+		Audio.play("remove" if same.size() > 1 else "add")
+		await get_tree().create_timer(0.55, false).timeout
+	await get_tree().create_timer(1.3, false).timeout
+	_dialog_open = false
+	dlg.close()
+	await get_tree().create_timer(0.3, false).timeout
+	# 겹친 사람부터 뒤로, 그다음 혼자 고른 사람이 앞으로 (작은 수부터)
+	for mv in back + fwd:
+		if _game_over:
+			break
+		var q: Dictionary = mv[0]
+		var ahead: bool = not mv in back
+		if not ahead and (q.get("trail", []) as Array).size() <= 1:
+			continue      # 출발 칸: 더 못 물러남
+		_follow = null
+		if _cam_follow_ok(q):
+			_move_camera((q["node"] as Node3D).position + Vector3(0, 1.0, 0), _turn_zoom(1.4), 0.45)
+		await get_tree().create_timer(0.5, false).timeout
+		_float_text(q, ("+%d" if ahead else "-%d") % int(mv[1]), GOLD if ahead else Color(1.0, 0.45, 0.38), null)
+		await get_tree().create_timer(0.3, false).timeout
+		if ahead:
+			await _race_move(q, int(mv[1]))
+			q.erase("gate_fail")      # 이건 q 의 차례가 아니므로 흔적을 남기지 않음
+		else:
+			await _push_back(q, int(mv[1]))
+		await get_tree().create_timer(0.3, false).timeout
+	if _cam_follow_ok(p):
+		_follow = p["node"]
+
+
+func _bluff_wait(hold: Container) -> void:
+	for c in hold.get_children():
+		c.queue_free()
+	var l := RuleDialog.text_label(tr("Waiting for the others…"), 20, Color(HudStyle.BRASS_HI, 0.9))
+	hold.add_child(l)
+
+
+func _bluff_input(dlg: RuleDialog, hold: Container, q: Dictionary) -> int:
+	for c in hold.get_children():
+		c.queue_free()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	hold.add_child(row)
+	_bluff_pick = -1
+	for k in BLUFF_MAX:
+		var b := RuleDialog.plate_button(str(k + 1), Vector2(84, 84), 40)
+		b.set_meta("sfx", "snap")
+		row.add_child(b)
+		dlg.bind_key(b)
+		b.pressed.connect(func() -> void:
+			if _bluff_pick < 0:
+				_bluff_pick = k + 1)
+	_idle_begin()
+	while _bluff_pick < 0 and is_inside_tree():
+		if _idle_up():
+			_bluff_pick = _bluff_aux(q)
+		await get_tree().process_frame
+	_idle_end()
+	dlg.buttons.clear()
+	return _bluff_pick
+
+
+func _bluff_aux(q: Dictionary) -> int:
+	var keep := _use_aux(q)
+	var v := _cpu_bluff(q)
+	_rng = keep
+	return v
+
+
+## CPU: 쉬움은 욕심내서 5 · 4 를 자주 고름 (겹치기 쉬움), 나머지는 고르게 섞어 읽히지 않게
+func _cpu_bluff(q: Dictionary) -> int:
+	var w := [1, 1, 2, 3, 5] if _cpu_level(q) == 0 else [4, 4, 5, 5, 5]
+	var sum := 0
+	for x in w:
+		sum += int(x)
+	var r := _rng.randi() % sum
+	for k in w.size():
+		r -= int(w[k])
+		if r < 0:
+			return k + 1
+	return BLUFF_MAX
+
+
 ## 갈매기 도둑: 갈매기가 내 동전 5개를 물고 날아가 꼴찌에게 떨어뜨림.
 ##   내가 꼴찌면 반대로 1등의 동전 5개를 물어다 나에게 줌
 const GULL_STEAL := 5
@@ -1465,6 +1911,8 @@ func _race_move(p: Dictionary, n: int) -> void:
 		await _hop(p, nxt)
 		if _stop_here(p, nxt):
 			break
+	if p.has("slip"):
+		await _banana_slip(p)
 
 
 ## 뒤로 n 칸 (지나온 길을 되짚어)
@@ -1487,6 +1935,9 @@ func _push_back(q: Dictionary, n: int) -> int:
 
 # ── 칸 효과 ──────────────────────────────────────────────────
 func _tile_effect(p: Dictionary) -> void:
+	if p.has("slip"):      # 걷다가 남의 바나나 껍질을 밟음 → 미끄러지고 이번 차례 끝 (칸 효과 없음)
+		await _banana_slip(p)
+		return
 	match String(world.spaces[int(p["tile"])]["kind"]):
 		"wave":
 			await _wave(p)
@@ -1537,6 +1988,10 @@ func _tile_effect(p: Dictionary) -> void:
 			await _tailwind(p)
 		"gull_thief":
 			await _gull_thief(p)
+		"banana":
+			await _banana(p)
+		"bluff":
+			await _bluff(p)
 		"storm":
 			await _storm(p)
 		_:

@@ -1855,7 +1855,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want or "newtiles" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want or "newtiles" in _want or "banabluff" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -2131,6 +2131,70 @@ func _run() -> void:
 			gr._pause._show_settings()
 			await get_tree().create_timer(1.0).timeout
 			await _shot("pause_settings")
+			get_tree().quit(0)
+			return
+		if "banabluff" in _want:
+			# 바나나 껍질 · 눈치 게임 (내가 직접 고르는 화면까지)
+			Settings.language = "ko"
+			Settings.apply_language()
+			GameState.debug_autoplay = false
+			var me_: Dictionary = gr._pawns[0]
+			me_["cpu"] = false
+			var put := func(q: Dictionary, t: int) -> void:
+				q["tile"] = t
+				q["trail"] = range(0, t + 1)
+				(q["node"] as Node3D).position = gr._spot_on(t, q)
+				gr._update_togo(q)
+			put.call(gr._pawns[1], 16)
+			put.call(gr._pawns[2], 18)
+			put.call(gr._pawns[3], 24)
+			put.call(me_, 20)
+			gr._follow = me_["node"]
+			gr._yaw_key = ""
+			await get_tree().create_timer(2.0).timeout
+			await _shot("bb_00_tiles")
+			gr._tile_effect(me_)
+			await get_tree().create_timer(1.8).timeout
+			await _shot("bb_01_card")
+			while not gr._picking_tile:
+				await get_tree().process_frame
+			await get_tree().create_timer(0.6).timeout
+			await _shot("bb_02_pick")
+			gr._picked_tile = 19
+			await get_tree().create_timer(2.6).timeout
+			await _shot("bb_03_mark")
+			var vic: Dictionary = gr._pawns[2]
+			gr._follow = vic["node"]
+			await gr._hop(vic, 19)
+			print("BB stop=", gr._stop_here(vic, 19), " slip=", vic.get("slip"))
+			gr._move_camera((vic["node"] as Node3D).position, gr._turn_zoom(1.6), 0.1)
+			await get_tree().create_timer(0.8).timeout
+			gr._follow = vic["node"]
+			Engine.time_scale = 0.15      # 느린 화면 그리기에서도 미끄러지는 동작이 보이게
+			gr._tile_effect(vic)
+			for k in 14:
+				await get_tree().create_timer(0.24).timeout
+				await _shot("bb_04_slip_%02d" % k)
+			Engine.time_scale = 1.0
+			await get_tree().create_timer(1.5).timeout
+			print("BB after slip tile=", vic["tile"], " bananas=", gr._bananas, " rot=", (vic["node"] as Node3D).rotation, " scale=", (vic["node"] as Node3D).scale)
+			put.call(me_, 30)
+			gr._follow = me_["node"]
+			await get_tree().create_timer(1.5).timeout
+			gr._tile_effect(me_)
+			await get_tree().create_timer(1.4).timeout
+			await _shot("bb_05_bluff")
+			gr._bluff_pick = 4
+			await get_tree().create_timer(0.7).timeout
+			await _shot("bb_06_sealed")
+			while gr._dialog_open:
+				await get_tree().create_timer(0.8).timeout
+				await _shot("bb_07_reveal_%d" % Time.get_ticks_msec())
+			print("BB tiles before ", gr._pawns.map(func(q): return q["tile"]))
+			await get_tree().create_timer(1.6).timeout
+			await _shot("bb_08_move")
+			await get_tree().create_timer(16.0).timeout
+			print("BB tiles after ", gr._pawns.map(func(q): return q["tile"]))
 			get_tree().quit(0)
 			return
 		if "newtiles" in _want:
