@@ -22,12 +22,16 @@ static func batch(root: Node3D, owners: Array, cell: float = 18.0) -> Dictionary
 	var mats := {}         # key → Material
 	var shadow := {}       # key → cast_shadow
 	var cand := 0
+	var boxes: Array[AABB] = []      # 눈앞을 가릴 만한 소품 자리 (카메라가 피해 감)
 	var found: Array = []      # [MeshInstance3D, root 기준 변환]
 	_gather(root, Transform3D.IDENTITY, keep, found)
 	for f in found:
 		var mi: MeshInstance3D = f[0]
 		var rx: Transform3D = f[1]
 		var mesh: Mesh = mi.mesh
+		var bb: AABB = rx * mesh.get_aabb()
+		if bb.size.y > 0.35 and bb.get_longest_axis_size() < 7.0:
+			boxes.append(bb)
 		for si in mesh.get_surface_count():
 			var mat: Material = mi.material_override
 			if mat == null:
@@ -107,7 +111,7 @@ static func batch(root: Node3D, owners: Array, cell: float = 18.0) -> Dictionary
 			var m0: Material = (groups[key] as Array)[0][2]
 			var nm := m0.get_class() + ":" + ((m0 as ShaderMaterial).shader.resource_path if m0 is ShaderMaterial else "")
 			sk[nm] = int(sk.get(nm, 0)) + 1
-	return {"candidates": cand, "batches": made, "removed": gone, "meshes": arr_cache.size()}
+	return {"candidates": cand, "batches": made, "removed": gone, "meshes": arr_cache.size(), "boxes": boxes}
 
 
 ## 메시 자료 꺼내기. 그래픽카드에 올라간 걸 되읽는 일은 매번 그리기를 멈추고 기다려야 해서 아주 느림

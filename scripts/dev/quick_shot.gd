@@ -1855,7 +1855,7 @@ func _run() -> void:
 	# cannon: 크라켄의 배 대포 칸
 	# racesim: 해변 레이스 한 판을 CPU 넷이 빠르게 끝까지 (규칙 · 균형 확인용, 라운드마다 남은 칸 · 동전 출력)
 	# raceview: 해변 레이스 판 전체 · 출발 · 도착점 · 갈림길 사진
-	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want or "newtiles" in _want or "banabluff" in _want:
+	if "racesim" in _want or "raceview" in _want or "whirltest" in _want or "bridgebanner" in _want or "racemap" in _want or "tilepos" in _want or "statuetest" in _want or "racecards" in _want or "racecardpop" in _want or "stairstest" in _want or "cputest" in _want or "finishshot" in _want or "shoptest" in _want or "drafttest" in _want or "introshots" in _want or "chasecam" in _want or "pauseshot" in _want or "newtiles" in _want or "banabluff" in _want or "secrettiles" in _want:
 		var sim := "racesim" in _want
 		GameState.debug_autoplay = true
 		GameState.debug_auto_minigames = true
@@ -2133,6 +2133,58 @@ func _run() -> void:
 			await _shot("pause_settings")
 			get_tree().quit(0)
 			return
+		if "secrettiles" in _want:
+			# 몰래 고르는 칸 셋: 고르는 화면 · 공개 · 결과 (ST_ONLY=pact 처럼 하나만)
+			Settings.language = "ko"
+			Settings.apply_language()
+			GameState.debug_autoplay = false
+			var m0: Dictionary = gr._pawns[0]
+			m0["cpu"] = false
+			for spec in [["pact", 28, 1], ["rps", 16, 0], ["bluff", 30, 3], ["pact", 61, 0], ["rps", 46, 1]]:
+				if OS.get_environment("ST_ONLY") != "" and not ("%s%d" % [spec[0], spec[1]]) in OS.get_environment("ST_ONLY").split("+"):
+					continue
+				for k in 4:
+					var q: Dictionary = gr._pawns[k]
+					var t: int = int(spec[1]) - k * 2
+					q["tile"] = t
+					q["trail"] = range(0, t + 1)
+					q["prev"] = -1
+					(q["node"] as Node3D).position = gr._spot_on(t, q)
+					gr._update_togo(q)
+				gr._cine = 0.0
+				gr._follow = m0["node"]
+				gr._yaw_key = ""
+				await get_tree().create_timer(1.5).timeout
+				var nm := "st_%s%d" % [spec[0], spec[1]]
+				var before: Array = gr._pawns.map(func(q): return q["tile"])
+				gr._secret_pick = -1
+				var fin := [false]
+				var run := func() -> void:
+					await gr._tile_effect(m0)
+					fin[0] = true
+				run.call()
+				while gr._idle_t0 == 0 and get_tree().root.find_children("*", "SecretChoice", true, false).is_empty():
+					await get_tree().process_frame
+				await get_tree().create_timer(0.6).timeout
+				var ch: Array = get_tree().root.find_children("*", "SecretChoice", true, false)
+				ch[int(spec[2])]._lift(1.0)
+				await get_tree().create_timer(0.4).timeout
+				await _shot(nm + "_1pick")
+				gr._secret_pick = int(spec[2])
+				await get_tree().create_timer(0.5).timeout
+				await _shot(nm + "_2seal")
+				var c := 0
+				while gr._dialog_open:
+					await get_tree().create_timer(0.7).timeout
+					await _shot(nm + "_3rev%d" % c)
+					c += 1
+				await get_tree().create_timer(0.8).timeout
+				await _shot(nm + "_4after")
+				while not fin[0]:
+					await get_tree().process_frame
+				print("ST ", nm, " ", before, " -> ", gr._pawns.map(func(q): return q["tile"]))
+			get_tree().quit(0)
+			return
 		if "banabluff" in _want:
 			# 바나나 껍질 · 눈치 게임 (내가 직접 고르는 화면까지)
 			Settings.language = "ko"
@@ -2184,7 +2236,7 @@ func _run() -> void:
 			gr._tile_effect(me_)
 			await get_tree().create_timer(1.4).timeout
 			await _shot("bb_05_bluff")
-			gr._bluff_pick = 4
+			gr._secret_pick = 3
 			await get_tree().create_timer(0.7).timeout
 			await _shot("bb_06_sealed")
 			while gr._dialog_open:

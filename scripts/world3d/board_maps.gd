@@ -98,6 +98,11 @@ static func _palm_shore() -> Dictionary:
 			{"at": Vector2(26.91, 3.41), "kind": "banana"},         # 2단
 			{"at": Vector2(39.37, -1.33), "kind": "bluff"},         # 1단 동쪽
 			{"at": Vector2(33.69, -4.99), "kind": "bluff"},         # 2단 끝
+			# 해적 가위바위보 2칸 · 해적의 맹세 2칸
+			{"at": Vector2(8.09, 21.76), "kind": "rps"},            # 남쪽 해변
+			{"at": Vector2(-4.46, -5.66), "kind": "rps"},           # 1단 갈림길 앞
+			{"at": Vector2(47.63, 0.91), "kind": "pact"},           # 동쪽 해변 계단 앞
+			{"at": Vector2(20.42, 6.77), "kind": "pact"},           # 2단 들머리
 		],
 		# 산: 같은 가운데 · 같은 기울기로 점점 작은 단을 겹쳐 쌓음 (각 5 m, 가장자리 바위 절벽)
 		"plateaus": [

@@ -1573,150 +1573,262 @@ func _apply_more(m: Dictionary) -> void:
 			_banana_mark_off(t)
 
 
-# ── 눈치 게임 ────────────────────────────────────────────────
-## 모두가 1~5 를 몰래 고르고 한꺼번에 공개. 혼자 고른 수면 그만큼 앞으로, 겹치면 겹친 사람 모두 그만큼 뒤로
-const BLUFF_MAX := 5
-var _bluff_pick := -1
+# ── 몰래 고르고 한꺼번에 공개하는 칸 (눈치 게임 · 해적 가위바위보 · 해적의 맹세) ──
+const SYM := {
+	"ball": preload("res://textures/ui/cards/secret/ball.png"), "blade": preload("res://textures/ui/cards/secret/blade.png"),
+	"sail": preload("res://textures/ui/cards/secret/sail.png"), "share": preload("res://textures/ui/cards/secret/share.png"),
+	"grab": preload("res://textures/ui/cards/secret/grab.png"),
+}
+var _secret_pick := -1
 
 
-func _bluff(p: Dictionary) -> void:
-	Engine.time_scale = 1.0
+func _shown_name(q: Dictionary) -> String:
+	return String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
+
+
+## 밟은 사람부터 차례 순서로, 아직 달리는 사람들
+func _secret_who(p: Dictionary) -> Array:
 	var who := []
 	var st := _pawns.find(p)
 	for k in _pawns.size():
 		var q: Dictionary = _pawns[(st + k) % _pawns.size()]
 		if not bool(q.get("finished", false)):
 			who.append(q)
-	# CPU 는 먼저 정해 둠 (모든 PC 가 같은 _rng 순서)
-	var pick := {}
-	for q in who:
-		if bool(q["cpu"]):
-			pick[int(q["slot"])] = _cpu_bluff(q)
-	Audio.play("toast")
-	shot_hint = "92_bluff"
-	var dlg := _rule_dialog(tr("MIND GAME"), tr("Secretly pick a number from 1 to 5.\nIf nobody else picks it, move that many spaces forward. If you match, you all move that many back."))
+	return who
+
+
+## 밟은 말이 화면 위쪽에 오도록 가까이 (아래쪽은 카드 자리)
+func _secret_stage(p: Dictionary) -> void:
+	Engine.time_scale = 1.0
+	var at: Vector3 = (p["node"] as Node3D).position
+	_stage_d = _stage_dir(p)
+	_follow = null
+	_cinematic(at + _stage_d * STAGE_BACK + Vector3(0, STAGE_UP, 0), at + Vector3(0, -2.5, 0), 1.0, 0.6)
+	await get_tree().create_timer(0.6, false).timeout
+
+
+const STAGE_BACK := 9.2
+const STAGE_UP := 4.0
+var _stage_d := Vector3.BACK
+
+
+## 언덕 · 절벽에 묻히거나 다른 말에 가리지 않으면서 지금 시점과 가장 가까운 방향
+func _stage_dir(p: Dictionary) -> Vector3:
+	var at: Vector3 = (p["node"] as Node3D).position
+	var cur := _camera.global_position - at
+	cur.y = 0.0
+	cur = cur.normalized() if cur.length() > 0.1 else Vector3.BACK
+	var near: Array[AABB] = []
+	for bb: AABB in world.prop_boxes:
+		if bb.get_center().distance_squared_to(at) < 170.0:
+			near.append(bb.grow(0.12))
+	var best := cur
+	var bs := -INF
+	for k in 24:
+		var d := cur.rotated(Vector3.UP, k * TAU / 24.0)
+		var sc := d.dot(cur) * 1.2
+		for i in range(2, 10):      # 말에서 카메라까지 이은 선이 땅에 닿는지
+			var f := i / 8.0
+			var q := at + d * STAGE_BACK * f
+			var need: float = world.ground_height(q.x, q.z) + 0.7
+			var have := at.y + 0.6 + (STAGE_UP - 0.6) * f
+			if need > have:
+				sc -= 2.0 + (need - have)
+		var eye := at + d * STAGE_BACK + Vector3(0, STAGE_UP, 0)
+		var hid := 0.0
+		for bb in near:            # 기둥 · 등불 · 나무가 앞을 막는지
+			for up: float in [0.5, 1.3]:
+				if bb.intersects_segment(eye, at + Vector3(0, up, 0)):
+					hid += 0.35
+		sc -= minf(hid, 1.6)
+		for o in _pawns:
+			if o == p:
+				continue
+			var v := (o["node"] as Node3D).position - at
+			v.y = 0.0
+			if v.length() > 0.3 and v.length() < STAGE_BACK and v.normalized().dot(d) > 0.9:
+				sc -= 1.5
+		if sc > bs:
+			bs = sc
+			best = d
+	return best
+
+
+func _secret_open(title: String, text: String, who: Array, versus := false) -> Dictionary:
+	Audio.play("card_draw")
+	var dlg := _rule_dialog(title, text)
 	_dialog_open = true
-	var row := dlg.add_row(16)
+	var row := dlg.add_row(18)
 	var cards := {}
-	for q in who:
-		var cd := BluffCard.new()
-		cd.setup(String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"])), q["color"])
+	for k in who.size():
+		var q: Dictionary = who[k]
+		if versus and k == 1:      # 밟은 사람 ⚔ 나머지
+			var x := HudStyle.tex(SYM["blade"], Vector2(46, 46))
+			x.modulate = Color(4.8, 6.9, 8.0)      # 먹색 그림을 놋쇠빛으로
+			x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(x)
+		var cd := SecretCard.new()
+		cd.setup(_shown_name(q), q["color"])
 		row.add_child(cd)
 		cards[int(q["slot"])] = cd
-		if pick.has(int(q["slot"])):
-			cd.seal()
-	# 숫자 단추 자리 (다 고르면 같은 자리에 안내 글)
-	var hold := CenterContainer.new()
-	hold.custom_minimum_size = Vector2(0, 84)
+	var hold := CenterContainer.new()      # 내가 고를 카드 자리
 	dlg.body.add_child(hold)
-	await get_tree().create_timer(0.5, false).timeout
+	return {"dlg": dlg, "cards": cards, "hold": hold, "who": who}
+
+
+## 모두의 선택을 모음 → slot → 고른 번호(0 부터). cpu: 그 사람이 고를 번호를 _rng 로 정하는 함수
+func _secret_gather(sr: Dictionary, faces: Array, cpu: Callable) -> Dictionary:
+	var who: Array = sr["who"]
+	var cards: Dictionary = sr["cards"]
+	var hold: Container = sr["hold"]
+	var pick := {}
+	# CPU 는 먼저 정해 둠 (모든 PC 가 같은 _rng 순서)
+	for q in who:
+		if bool(q["cpu"]):
+			pick[int(q["slot"])] = int(cpu.call(q))
+	var aux := func(q: Dictionary) -> int:
+		var keep := _use_aux(q)
+		var v := int(cpu.call(q))
+		_rng = keep
+		return v
+	var w := 104.0 if faces.size() > 3 else 150.0
+	var me_in := who.any(func(q: Dictionary) -> bool: return _ctl(q) == "me" and not _is_auto(q))
+	hold.custom_minimum_size = Vector2(0, w * 1.45 + 40.0 if me_in else 34.0)
+	await get_tree().create_timer(0.45, false).timeout
+	for q in who:
+		if pick.has(int(q["slot"])):
+			(cards[int(q["slot"])] as SecretCard).seal()
+			Audio.play("card_pass")
+			await get_tree().create_timer(0.14, false).timeout
 	var order := who.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _ctl(a) == "me" and _ctl(b) != "me")
 	for q in order:
 		if bool(q["cpu"]):
 			continue
-		var v := 3
+		var v := 0
 		match _ctl(q):
 			"me":
 				if _is_auto(q):
 					await get_tree().create_timer(0.8, false).timeout
-					v = _bluff_aux(q)
+					v = int(aux.call(q))
 				else:
-					v = await _bluff_input(dlg, hold, q)
+					v = await _secret_input(sr["dlg"], hold, faces, w, aux.bind(q))
 				_put_dec(q, v)
-				_bluff_wait(hold)
 			"proxy":
-				v = _bluff_aux(q)
+				v = int(aux.call(q))
 				_put_dec(q, v)
 			_:
-				_bluff_wait(hold)
-				v = int(await _get_dec(q, 3))
-		pick[int(q["slot"])] = clampi(v, 1, BLUFF_MAX)
-		(cards[int(q["slot"])] as BluffCard).seal()
+				if hold.get_child_count() == 0:
+					hold.add_child(RuleDialog.text_label(tr("Waiting for the others…"), 19, Color(HudStyle.BRASS_HI, 0.9)))
+				v = int(await _get_dec(q, 0))
+		pick[int(q["slot"])] = clampi(v, 0, faces.size() - 1)
+		(cards[int(q["slot"])] as SecretCard).seal()
 		Audio.play("snap")
 	for c in hold.get_children():
 		c.queue_free()
-	await get_tree().create_timer(0.8, false).timeout
-	# 공개: 작은 수부터
-	shot_hint = "93_bluff_reveal"
-	var back := []
-	var fwd := []
-	for n in range(1, BLUFF_MAX + 1):
-		var same: Array = who.filter(func(q: Dictionary) -> bool: return int(pick[int(q["slot"])]) == n)
-		if same.is_empty():
-			continue
-		Audio.play("card_flip")
-		for q in same:
-			(cards[int(q["slot"])] as BluffCard).reveal(n, same.size() > 1)
-			(back if same.size() > 1 else fwd).append([q, n])
-		await get_tree().create_timer(0.45, false).timeout
-		Audio.play("remove" if same.size() > 1 else "add")
-		await get_tree().create_timer(0.55, false).timeout
-	await get_tree().create_timer(1.3, false).timeout
+	create_tween().tween_property(hold, "custom_minimum_size:y", 0.0, 0.25).set_trans(Tween.TRANS_SINE)
+	await get_tree().create_timer(0.55, false).timeout
+	return pick
+
+
+func _secret_input(dlg: RuleDialog, hold: Container, faces: Array, w: float, fallback: Callable) -> int:
+	for c in hold.get_children():
+		c.queue_free()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	hold.add_child(row)
+	_secret_pick = -1
+	for k in faces.size():
+		var b := SecretChoice.new()
+		b.setup(faces[k], k + 1, w)
+		row.add_child(b)
+		dlg.bind_key(b)
+		b.pressed.connect(func() -> void:
+			if _secret_pick < 0:
+				_secret_pick = k)
+	_idle_begin()
+	while _secret_pick < 0 and is_inside_tree():
+		if _idle_up():
+			_secret_pick = int(fallback.call())
+		await get_tree().process_frame
+	_idle_end()
+	dlg.buttons.clear()
+	return _secret_pick
+
+
+## 공개 직전: 카드가 박자에 맞춰 세 번 들썩
+func _secret_beat(sr: Dictionary) -> void:
+	for k in 3:
+		Audio.play("dice_shake")
+		for s in sr["cards"]:
+			(sr["cards"][s] as SecretCard).bob()
+		await get_tree().create_timer(0.34, false).timeout
+
+
+func _secret_close(sr: Dictionary) -> void:
+	await get_tree().create_timer(1.5, false).timeout
 	_dialog_open = false
-	dlg.close()
-	await get_tree().create_timer(0.3, false).timeout
-	# 겹친 사람부터 뒤로, 그다음 혼자 고른 사람이 앞으로 (작은 수부터)
+	(sr["dlg"] as RuleDialog).close()
+	await _end_cine(0.4)
+
+
+## 결과대로 움직임: 뒤로 가는 사람부터, 그다음 앞으로. moves: [[말, 칸 수(음수 = 뒤로)]]
+func _secret_moves(p: Dictionary, moves: Array) -> void:
+	var back := moves.filter(func(m: Array) -> bool: return int(m[1]) < 0)
+	var fwd := moves.filter(func(m: Array) -> bool: return int(m[1]) > 0)
 	for mv in back + fwd:
 		if _game_over:
 			break
 		var q: Dictionary = mv[0]
-		var ahead: bool = not mv in back
-		if not ahead and (q.get("trail", []) as Array).size() <= 1:
+		var n := int(mv[1])
+		if n < 0 and (q.get("trail", []) as Array).size() <= 1:
 			continue      # 출발 칸: 더 못 물러남
 		_follow = null
 		if _cam_follow_ok(q):
 			_move_camera((q["node"] as Node3D).position + Vector3(0, 1.0, 0), _turn_zoom(1.4), 0.45)
 		await get_tree().create_timer(0.5, false).timeout
-		_float_text(q, ("+%d" if ahead else "-%d") % int(mv[1]), GOLD if ahead else Color(1.0, 0.45, 0.38), null)
+		_float_text(q, "%+d" % n, GOLD if n > 0 else Color(1.0, 0.45, 0.38), null)
 		await get_tree().create_timer(0.3, false).timeout
-		if ahead:
-			await _race_move(q, int(mv[1]))
-			q.erase("gate_fail")      # 이건 q 의 차례가 아니므로 흔적을 남기지 않음
+		if n > 0:
+			await _race_move(q, n)
 		else:
-			await _push_back(q, int(mv[1]))
-		await get_tree().create_timer(0.3, false).timeout
+			await _push_back(q, -n)
+		await get_tree().create_timer(0.25, false).timeout
 	if _cam_follow_ok(p):
 		_follow = p["node"]
 
 
-func _bluff_wait(hold: Container) -> void:
-	for c in hold.get_children():
-		c.queue_free()
-	var l := RuleDialog.text_label(tr("Waiting for the others…"), 20, Color(HudStyle.BRASS_HI, 0.9))
-	hold.add_child(l)
+# ── 눈치 게임 ────────────────────────────────────────────────
+## 모두가 1~5 를 몰래 고르고 한꺼번에 공개. 혼자 고른 수면 그만큼 앞으로, 겹치면 겹친 사람 모두 그만큼 뒤로
+const BLUFF_MAX := 5
 
 
-func _bluff_input(dlg: RuleDialog, hold: Container, q: Dictionary) -> int:
-	for c in hold.get_children():
-		c.queue_free()
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	hold.add_child(row)
-	_bluff_pick = -1
+func _bluff(p: Dictionary) -> void:
+	await _secret_stage(p)
+	shot_hint = "92_bluff"
+	var who := _secret_who(p)
+	var sr := _secret_open(tr("MIND GAME"), tr("Secretly pick a number from 1 to 5.\nIf nobody else picks it, move that many spaces forward. If you match, you all move that many back."), who)
+	var faces := range(1, BLUFF_MAX + 1).map(func(n: int) -> Dictionary: return {"num": n})
+	var pick := await _secret_gather(sr, faces, _cpu_bluff)
+	# 공개: 작은 수부터
+	shot_hint = "93_bluff_reveal"
+	var moves := []
 	for k in BLUFF_MAX:
-		var b := RuleDialog.plate_button(str(k + 1), Vector2(84, 84), 40)
-		b.set_meta("sfx", "snap")
-		row.add_child(b)
-		dlg.bind_key(b)
-		b.pressed.connect(func() -> void:
-			if _bluff_pick < 0:
-				_bluff_pick = k + 1)
-	_idle_begin()
-	while _bluff_pick < 0 and is_inside_tree():
-		if _idle_up():
-			_bluff_pick = _bluff_aux(q)
-		await get_tree().process_frame
-	_idle_end()
-	dlg.buttons.clear()
-	return _bluff_pick
-
-
-func _bluff_aux(q: Dictionary) -> int:
-	var keep := _use_aux(q)
-	var v := _cpu_bluff(q)
-	_rng = keep
-	return v
+		var same: Array = who.filter(func(q: Dictionary) -> bool: return int(pick[int(q["slot"])]) == k)
+		if same.is_empty():
+			continue
+		var bad := same.size() > 1
+		Audio.play("card_flip")
+		for q in same:
+			(sr["cards"][int(q["slot"])] as SecretCard).flip(faces[k])
+			moves.append([q, -(k + 1) if bad else k + 1])
+		await get_tree().create_timer(0.55, false).timeout
+		Audio.play("thud" if bad else "add")
+		for q in same:
+			(sr["cards"][int(q["slot"])] as SecretCard).result("%+d" % (-(k + 1) if bad else k + 1), -1 if bad else 1)
+		await get_tree().create_timer(0.6, false).timeout
+	await _secret_close(sr)
+	await _secret_moves(p, moves)
 
 
 ## CPU: 쉬움은 욕심내서 5 · 4 를 자주 고름 (겹치기 쉬움), 나머지는 고르게 섞어 읽히지 않게
@@ -1729,8 +1841,146 @@ func _cpu_bluff(q: Dictionary) -> int:
 	for k in w.size():
 		r -= int(w[k])
 		if r < 0:
-			return k + 1
-	return BLUFF_MAX
+			return k
+	return BLUFF_MAX - 1
+
+
+# ── 해적 가위바위보 ──────────────────────────────────────────
+## 밟은 사람 혼자 나머지 모두와 한 번에 겨룸. 대포알(바위)은 칼을 부러뜨리고, 칼(가위)은 돛을 찢고, 돛(보)은 대포알을 감쌈.
+## 이긴 상대마다 RPS_STEP 칸 앞으로, 진 상대마다 그만큼 뒤로 (밟은 사람만 움직임)
+const RPS_STEP := 2
+
+
+func _rps(p: Dictionary) -> void:
+	var who := _secret_who(p)
+	if who.size() < 2:
+		return
+	await _secret_stage(p)
+	shot_hint = "94_rps"
+	var sr := _secret_open(tr("PIRATE ROCK PAPER SCISSORS"), tr("%s takes on everyone else at once.\nMove %d forward for every rival beaten, and %d back for every loss.") % [_shown_name(p), RPS_STEP, RPS_STEP], who, true)
+	var faces := [
+		{"tex": SYM["ball"], "name": tr("Rock"), "sub": tr("Cannonball")},
+		{"tex": SYM["blade"], "name": tr("Scissors"), "sub": tr("Cutlass")},
+		{"tex": SYM["sail"], "name": tr("Paper"), "sub": tr("Sail")},
+	]
+	var pick := await _secret_gather(sr, faces, func(_q: Dictionary) -> int: return _rng.randi() % 3)
+	await _secret_beat(sr)
+	shot_hint = "95_rps_reveal"
+	Audio.play("card_flip")
+	for q in who:
+		(sr["cards"][int(q["slot"])] as SecretCard).flip(faces[int(pick[int(q["slot"])])])
+	await get_tree().create_timer(0.8, false).timeout
+	var mine := int(pick[int(p["slot"])])
+	var net := 0
+	for q in who:
+		if q == p:
+			continue
+		var d := (int(pick[int(q["slot"])]) - mine + 3) % 3      # 1 = 내가 이김 · 2 = 짐 · 0 = 비김
+		var cd: SecretCard = sr["cards"][int(q["slot"])]
+		if d == 1:
+			net += RPS_STEP
+			cd.result(tr("Beaten"), -1)
+			Audio.play("snap")
+		elif d == 2:
+			net -= RPS_STEP
+			cd.result(tr("Victory"), 1)
+			Audio.play("thud")
+		else:
+			cd.result(tr("Tied"), 0)
+			Audio.play("tick")
+		await get_tree().create_timer(0.45, false).timeout
+	(sr["cards"][int(p["slot"])] as SecretCard).result("%+d" % net if net != 0 else tr("Stays put"), signi(net))
+	Audio.play("coins" if net > 0 else ("remove" if net < 0 else "tick"))
+	await _secret_close(sr)
+	await _secret_moves(p, [[p, net]])
+
+
+# ── 해적의 맹세 ──────────────────────────────────────────────
+## 모래 속에서 보물상자를 찾음. 모두 몰래 [나누기 · 독차지].
+## 모두 나누면 다 같이 PACT_SHARE 칸 앞으로 · 혼자만 독차지하면 PACT_GRAB 칸 앞으로 · 둘 이상이 독차지하면 그 사람들이 PACT_FAIL 칸 뒤로
+const PACT_SHARE := 3
+const PACT_GRAB := 8
+const PACT_FAIL := 4
+
+
+func _pact(p: Dictionary) -> void:
+	var who := _secret_who(p)
+	if who.size() < 2:
+		return
+	await _secret_stage(p)
+	# 말 옆 모래에서 보물상자가 솟아 열림
+	var d := _stage_d
+	var side := Vector3(d.z, 0, -d.x)
+	var foot: Vector3 = (p["node"] as Node3D).position
+	var ch: Dictionary = world.pirate_chest()
+	var box: Node3D = ch["root"]
+	add_child(box)
+	box.scale = Vector3.ONE * 0.95
+	box.rotation.y = atan2(d.x, d.z) + 0.25
+	box.position = foot - side * 1.75 + d * 0.3 + Vector3(0, -1.3, 0)
+	Audio.play("dig_sand")
+	_shake_camera(0.12, 0.6)
+	var t := create_tween()
+	t.tween_property(box, "position:y", foot.y, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_interval(0.15)
+	t.tween_callback(func() -> void: Audio.play("creak"))
+	t.tween_property(ch["lid"], "rotation:x", -1.9, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(ch["glow"], "light_energy", 2.6, 0.5)
+	await t.finished
+	Audio.play("coins")
+	shot_hint = "96_pact"
+	await get_tree().create_timer(0.35, false).timeout
+	var sr := _secret_open(tr("PIRATE'S OATH"), tr("Secretly choose what to do with the treasure.\nIf everyone shares, all move %d forward. A lone thief moves %d forward, but two or more thieves move %d back.") % [PACT_SHARE, PACT_GRAB, PACT_FAIL], who)
+	var faces := [
+		{"tex": SYM["share"], "name": tr("Share it"), "sub": tr("Everyone %+d") % PACT_SHARE},
+		{"tex": SYM["grab"], "name": tr("Take it all"), "sub": tr("Alone %+d\nNot alone %+d") % [PACT_GRAB, -PACT_FAIL]},
+	]
+	var pick := await _secret_gather(sr, faces, _cpu_pact)
+	await _secret_beat(sr)
+	shot_hint = "97_pact_reveal"
+	# 약속을 지킨 사람부터, 독차지는 한 명씩
+	var good: Array = who.filter(func(q: Dictionary) -> bool: return int(pick[int(q["slot"])]) == 0)
+	var thief: Array = who.filter(func(q: Dictionary) -> bool: return int(pick[int(q["slot"])]) == 1)
+	if not good.is_empty():
+		Audio.play("card_flip")
+		for q in good:
+			(sr["cards"][int(q["slot"])] as SecretCard).flip(faces[0])
+		await get_tree().create_timer(0.8, false).timeout
+	for q in thief:
+		Audio.play("card_flip")
+		(sr["cards"][int(q["slot"])] as SecretCard).flip(faces[1])
+		await get_tree().create_timer(0.3, false).timeout
+		Audio.play("snap")
+		await get_tree().create_timer(0.5, false).timeout
+	var moves := []
+	for q in who:
+		var n := 0
+		if thief.is_empty():
+			n = PACT_SHARE
+		elif q in thief:
+			n = PACT_GRAB if thief.size() == 1 else -PACT_FAIL
+		moves.append([q, n])
+		(sr["cards"][int(q["slot"])] as SecretCard).result("%+d" % n if n != 0 else tr("Stays put"), signi(n))
+	Audio.play("coins" if thief.size() < 2 else "thud")
+	# 싸우면 상자가 쾅 닫힘, 나누거나 혼자 챙기면 동전이 튀어나옴
+	var te := create_tween()
+	if thief.size() > 1:
+		te.tween_property(ch["lid"], "rotation:x", 0.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		te.parallel().tween_property(ch["glow"], "light_energy", 0.0, 0.16)
+	await _secret_close(sr)
+	var tb := create_tween()
+	tb.tween_property(box, "position:y", foot.y - 1.6, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tb.parallel().tween_property(ch["glow"], "light_energy", 0.0, 0.4)
+	tb.tween_callback(box.queue_free)
+	await _secret_moves(p, moves)
+
+
+## CPU: 셋이 넷 중 하나쯤만 욕심내야 손익이 비슷함 (모의 계산 24 %). 쉬움은 더 욕심쟁이, 뒤처지면 조금 더 노림
+func _cpu_pact(q: Dictionary) -> int:
+	var pr := 0.42 if _cpu_level(q) == 0 else 0.24
+	if _rivals(q).all(func(o: Dictionary) -> bool: return to_goal(o) < to_goal(q)):
+		pr += 0.12
+	return 1 if _rng.randf() < pr else 0
 
 
 ## 갈매기 도둑: 갈매기가 내 동전 5개를 물고 날아가 꼴찌에게 떨어뜨림.
@@ -1911,6 +2161,7 @@ func _race_move(p: Dictionary, n: int) -> void:
 		await _hop(p, nxt)
 		if _stop_here(p, nxt):
 			break
+	p.erase("gate_fail")      # 주사위 차례가 아니므로 흔적을 남기지 않음 (남기면 다음 차례 칸 효과가 사라짐)
 	if p.has("slip"):
 		await _banana_slip(p)
 
@@ -1992,6 +2243,10 @@ func _tile_effect(p: Dictionary) -> void:
 			await _banana(p)
 		"bluff":
 			await _bluff(p)
+		"rps":
+			await _rps(p)
+		"pact":
+			await _pact(p)
 		"storm":
 			await _storm(p)
 		_:

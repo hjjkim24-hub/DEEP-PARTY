@@ -21,6 +21,7 @@ extends Node3D
 ## 칸 배치는 아래 ROUTES 의 "tiles" 에서 길마다 순서대로 정해요.
 
 const StaticBatcher := preload("res://scripts/world3d/static_batcher.gd")
+var prop_boxes: Array[AABB] = []      # 합쳐진 소품들의 자리
 const MeshDiet := preload("res://scripts/world3d/mesh_diet.gd")
 const FloorShader := preload("res://shaders/sea_floor.gdshader")
 const SandAlbedo := preload("res://textures/seabed/sand_albedo.png")
@@ -94,6 +95,8 @@ const ICONS := {
 	"gull_thief": preload("res://textures/tiles/icon_gull.png"),           ## 갈매기 도둑: 내 동전 5 → 꼴찌
 	"banana": preload("res://textures/tiles/icon_banana.png"),             ## 바나나 껍질: 앞뒤 6칸에 몰래 숨김
 	"bluff": preload("res://textures/tiles/icon_bluff.png"),               ## 눈치 게임: 모두 몰래 1~5
+	"rps": preload("res://textures/tiles/icon_rps.png"),                   ## 해적 가위바위보: 밟은 사람 대 나머지
+	"pact": preload("res://textures/tiles/icon_pact.png"),                 ## 해적의 맹세: 나누기 · 독차지
 	"trap": preload("res://textures/tiles/icon_trap.png"),       ## 카드 그림 (칸 아님)
 	"jelly": preload("res://textures/tiles/icon_jelly.png"),     ## 카드 그림 (칸 아님)
 }
@@ -131,6 +134,8 @@ const TILE_COLORS := {
 	"gull_thief": Color(0.42, 0.44, 0.5),  ## 갈매기 도둑: 회색 깃털
 	"banana": Color(0.72, 0.5, 0.06),      ## 바나나 껍질: 잘 익은 바나나 노랑
 	"bluff": Color(0.42, 0.2, 0.46),       ## 눈치 게임: 자주
+	"rps": Color(0.13, 0.26, 0.34),        ## 해적 가위바위보: 밤바다 남색
+	"pact": Color(0.44, 0.13, 0.09),       ## 해적의 맹세: 핏빛 밀랍
 }
 const INK_COLORS := {
 	"plain": Color(0.7, 0.7, 0.63), "chance": Color(1.0, 0.98, 0.9), "minigame": Color(0.95, 0.98, 1.0),
@@ -158,6 +163,7 @@ const INK_COLORS := {
 	"statue_blue": Color(0.9, 0.96, 1.0), "statue_red": Color(1.0, 0.92, 0.88),
 	"coconut": Color(1.0, 0.96, 0.84), "tailwind": Color(0.96, 1.0, 1.0), "gull_thief": Color(1.0, 1.0, 1.0),
 	"banana": Color(1.0, 0.98, 0.88), "bluff": Color(1.0, 0.95, 1.0),
+	"rps": Color(1.0, 0.96, 0.88), "pact": Color(1.0, 0.86, 0.5),
 }
 ## 범례 순서 + 화면에 보일 이름 (번역 키)
 const KIND_ORDER := ["plain", "chance", "minigame", "portal", "shop"]
@@ -175,6 +181,7 @@ const KIND_NAMES := {
 	"statue_blue": "Blue Statue", "statue_red": "Red Statue",
 	"coconut": "Coconut Tree", "tailwind": "Tailwind Flag", "gull_thief": "Gull Thief",
 	"banana": "Banana Peel", "bluff": "Mind Game",
+	"rps": "Pirate Rock Paper Scissors", "pact": "Pirate's Oath",
 }
 ## 협동 원정 범례 순서
 const COOP_KIND_ORDER := ["plain", "treasure", "supply", "heal", "shop", "urchin", "whirlpool", "boss"]
@@ -327,10 +334,13 @@ func _ready() -> void:
 		return
 	var t0 := Time.get_ticks_msec()
 	var r := StaticBatcher.batch(self, [self, ship] if ship else [self])
+	prop_boxes = r["boxes"]
+	r["boxes"] = prop_boxes.size()
 	print("BATCH island ", r, " ", Time.get_ticks_msec() - t0, "ms")
 	if ship:
 		t0 = Time.get_ticks_msec()
 		r = StaticBatcher.batch(ship, [self, ship])
+		r.erase("boxes")
 		print("BATCH ship ", r, " ", Time.get_ticks_msec() - t0, "ms")
 
 
@@ -3446,6 +3456,49 @@ func _treasure(p: Vector3) -> void:
 	glow.position = Vector3(0, 1.3, 0.2)
 	root.add_child(glow)
 	_block(Vector2(p.x, p.z), 2.0)
+
+
+## 해적의 맹세: 모래에서 솟는 보물상자 (참나무 · 놋쇠 띠 · 금화 더미 · 여닫는 뚜껑). add_child 는 부른 쪽에서
+func pirate_chest() -> Dictionary:
+	var root := Node3D.new()
+	var wood := _smat(Color(0.42, 0.25, 0.13), "wood", 0.0, 0.35)
+	var brass := _mat(Color(0.86, 0.62, 0.24), 0.32, 0.9)
+	var gold := _mat(Color(1.0, 0.79, 0.28), 0.22, 0.9)
+	_mi(_rbox(Vector3(1.6, 0.78, 1.0), 0.05), wood, Vector3(0, 0.39, 0), Basis(), root)
+	for x in [-0.68, 0.0, 0.68]:
+		_mi(_box(Vector3(0.13, 0.82, 1.05)), brass, Vector3(x, 0.4, 0), Basis(), root)
+	for y in [0.05, 0.75]:
+		_mi(_box(Vector3(1.66, 0.07, 1.06)), brass, Vector3(0, y, 0), Basis(), root)
+	# 뚜껑: 뒤쪽 경첩을 중심으로 젖혀짐
+	var lid := Node3D.new()
+	lid.position = Vector3(0, 0.79, -0.5)
+	root.add_child(lid)
+	var top := _mi(_cyl(0.5, 0.5, 1.6, 24), wood, Vector3(0, 0.0, 0.5), Basis(Vector3(0, 0, 1), PI / 2), lid)
+	top.scale = Vector3(0.8, 1, 1)
+	for x in [-0.68, 0.0, 0.68]:
+		var band := _mi(_cyl(0.525, 0.525, 0.13, 24), brass, Vector3(x, 0.0, 0.5), Basis(Vector3(0, 0, 1), PI / 2), lid)
+		band.scale = Vector3(0.8, 1, 1)
+	_mi(_rbox(Vector3(0.26, 0.3, 0.1), 0.03), brass, Vector3(0, 0.0, 1.03), Basis(), lid)
+	# 금화 더미
+	var heap := SphereMesh.new()
+	heap.radius = 0.5
+	heap.height = 1.0
+	heap.radial_segments = 24
+	heap.rings = 12
+	var hm := _mi(heap, gold, Vector3(0, 0.66, 0), Basis(), root)
+	hm.scale = Vector3(1.42, 0.42, 0.86)
+	var coin := _cyl(0.13, 0.13, 0.035, 14)
+	for k in 26:
+		var a := k * 2.39996
+		var r := 0.12 + 0.6 * sqrt(k / 26.0)
+		_mi(coin, gold, Vector3(cos(a) * r * 0.95, 0.88 - r * r * 0.28, sin(a) * r * 0.55), Basis(Vector3(cos(a * 1.7), 0, sin(a * 1.7)), 0.25 + 0.4 * r), root)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.8, 0.38)
+	glow.light_energy = 0.0
+	glow.omni_range = 4.0
+	glow.position = Vector3(0, 1.35, 0.25)
+	root.add_child(glow)
+	return {"root": root, "lid": lid, "glow": glow}
 
 
 ## 여러 개를 한 번에 그리기 (MultiMesh)
