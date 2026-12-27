@@ -411,13 +411,11 @@ func _run() -> void:
 			get_tree().root.add_child(ch)
 		if OS.get_environment("NETMEASURE") != "":      # 남이 움직이는 말이 화면에서 얼마나 매끈한지 (프레임마다 자리 기록)
 			Engine.max_fps = 60
-			while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < 60000:
+			var jt: Node = load("res://scripts/dev/net_jitter.gd").new()
+			jt.g = h._current
+			get_tree().root.add_child(jt)
+			while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < int(OS.get_environment("NETMEASURE")) * 1000:
 				await get_tree().process_frame
-				if h._current != null and h._current.get_script() != null and "walkers" in h._current and h._current.playing:
-					for ws in h._current.walkers:
-						if int(ws) != GameState.my_slot and not h._current.walkers[ws]["out"]:
-							var wp: Vector3 = (h._current.walkers[ws]["node"] as Node3D).position
-							print("PUP %d %d %.4f %.4f" % [ws, Time.get_ticks_usec(), wp.x, wp.z])
 			get_tree().quit(0)
 			return
 		while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < 240000:

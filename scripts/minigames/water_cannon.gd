@@ -633,7 +633,8 @@ func _tick(delta: float) -> void:
 		var w: Dictionary = walkers[s]
 		if w["out"]:
 			continue
-		w["face"] = lerp_angle(float(w["face"]), float(_aim.get(s, w["face"])), clampf(delta * 14.0, 0.0, 1.0))
+		if not w.has("net_pos"):      # 남의 말은 그 PC 가 돌린 방향이 이미 매끈하게 이어져 있음
+			w["face"] = lerp_angle(float(w["face"]), float(_aim.get(s, w["face"])), clampf(delta * 14.0, 0.0, 1.0))
 		(w["node"] as Node3D).rotation.y = float(w["face"])
 	_move_shots(delta)
 	_show(delta)
@@ -645,7 +646,7 @@ func _tick(delta: float) -> void:
 func _focus() -> Vector3:
 	var me := local_slot()
 	if spec_slot() >= 0 and walkers.has(spec_slot()):
-		return walkers[spec_slot()]["pos"]      # 탈락 → 남은 사람 관전
+		return seen_pos(walkers[spec_slot()])      # 탈락 → 남은 사람 관전
 	if walkers.has(me) and is_local(walkers[me]["p"]) and not walkers[me]["out"]:
 		return walkers[me]["pos"]
 	var al := _alive()

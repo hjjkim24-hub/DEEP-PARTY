@@ -588,10 +588,10 @@ func step_walkers(delta: float) -> void:
 		for o in list:
 			if o == w or o["out"]:
 				continue
-			var d: Vector3 = pos - ((o["vis"] if o.has("net_pos") and o.has("vis") else o["pos"]) as Vector3)
+			var d: Vector3 = pos - seen_pos(o)
 			d.y = 0.0
 			if d.length() < 0.7 and d.length() > 0.001:
-				pos += d.normalized() * (0.7 - d.length()) * (clampf(delta * 14.0, 0.0, 0.5) if o.has("net_pos") else 0.5)
+				pos += d.normalized() * (0.7 - d.length()) * push_rate(o, delta)
 		pos = walker_collide(w, pos)
 		var flat := Vector2(pos.x, pos.z)
 		if flat.length() > walk_radius:
@@ -625,6 +625,17 @@ func _land_squash(w: Dictionary, n: Node3D, delta: float) -> void:
 	w["land_t"] = lt
 	var f := sin(lt / 0.14 * PI) * 0.12
 	n.scale = b * Vector3(1.0 + f * 0.6, 1.0 - f, 1.0 + f * 0.6)
+
+
+## 화면에 보이는 자리. 다른 PC 가 움직이는 말은 매끈하게 이은 자리(vis), 나머지는 pos.
+## 말을 그리거나 서로 밀 때는 꼭 이걸 써야 함 (pos 는 1초에 몇 번만 바뀌어서 그대로 그리면 부들부들 떨림)
+func seen_pos(w: Dictionary) -> Vector3:
+	return w["vis"] if w.has("net_pos") and w.has("vis") else w["pos"]
+
+
+## 겹친 만큼 밀려날 때 한 프레임에 얼마나 (남의 말은 조금 늦게 보이므로 살살 → 서로 밀어도 안 떨림)
+func push_rate(o: Dictionary, delta: float) -> float:
+	return clampf(delta * 14.0, 0.0, 0.5) if o.has("net_pos") else 0.5
 
 
 func _step_puppet(w: Dictionary, delta: float) -> void:

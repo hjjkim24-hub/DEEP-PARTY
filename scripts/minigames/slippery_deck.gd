@@ -334,7 +334,7 @@ func _follow_cam(delta: float) -> void:
 	var focus := START_Z
 	var me := local_slot()
 	if spec_slot() >= 0 and walkers.has(spec_slot()):
-		focus = float((walkers[spec_slot()]["pos"] as Vector3).z)     # 먼저 들어옴 → 다른 사람 관전
+		focus = float(seen_pos(walkers[spec_slot()]).z)     # 먼저 들어옴 → 다른 사람 관전
 	elif walkers.has(me) and is_local(walkers[me]["p"]):
 		focus = float((walkers[me]["pos"] as Vector3).z)
 	else:
@@ -384,10 +384,10 @@ func _slide(delta: float) -> void:
 		for o in walkers:
 			if o == s or float(walkers[o]["fallen"]) > 0.0:
 				continue
-			var d: Vector3 = pos - (walkers[o]["pos"] as Vector3)
+			var d: Vector3 = pos - seen_pos(walkers[o])
 			d.y = 0.0
 			if d.length() < 0.7 and d.length() > 0.001:
-				pos += d.normalized() * (0.7 - d.length()) * 0.5
+				pos += d.normalized() * (0.7 - d.length()) * push_rate(walkers[o], delta)
 		# 출발선 뒤 막힘판
 		if pos.z > START_Z + 2.6:
 			pos.z = START_Z + 2.6
@@ -413,7 +413,7 @@ func _pose(w: Dictionary, delta: float, inp: Vector3) -> void:
 	var wobble := sin(float(w["bob"]) * 1.7) * 0.12 * clampf(sp / MAXV, 0.0, 1.0)
 	var lean_f := 0.45 if float(w["dash_t"]) > 0.0 else clampf(inp.length() * 0.12 + sp * 0.02, 0.0, 0.22)
 	var spin := float(w["stun"]) * 9.0
-	n.position = (w["pos"] as Vector3) + Vector3(0, absf(sin(float(w["bob"]))) * 0.05 * clampf(sp / 3.0, 0.0, 1.0), 0)
+	n.position = seen_pos(w) + Vector3(0, absf(sin(float(w["bob"]))) * 0.05 * clampf(sp / 3.0, 0.0, 1.0), 0)
 	n.rotation = Vector3(lean_f, face + spin, clampf(-slip * 0.5, -0.4, 0.4) + wobble)
 	if sp > 3.5 and fmod(_t3 + float(w["bob"]) * 0.01, 0.15) < delta:
 		_skid(w)
@@ -528,6 +528,8 @@ func _fallen_step(s: int, w: Dictionary, delta: float) -> void:
 		w["pos"] = back
 		if w.has("net_pos"):
 			w["net_pos"] = back
+			w["vis"] = back
+			w.erase("smooth")      # 빠지기 전 자리에서 끌려오지 않게
 		w["grace"] = 0.6
 		w["vel"] = Vector3.ZERO
 		w["stun"] = 0.3

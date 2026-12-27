@@ -527,10 +527,10 @@ func _move(delta: float) -> void:
 		for o in walkers:
 			if o == s or walkers[o]["out"]:
 				continue
-			var d: Vector3 = pos - (walkers[o]["pos"] as Vector3)
+			var d: Vector3 = pos - seen_pos(walkers[o])
 			d.y = 0.0
 			if d.length() < 0.66 and d.length() > 0.001:
-				pos += d.normalized() * (0.66 - d.length()) * 0.5
+				pos += d.normalized() * (0.66 - d.length()) * push_rate(walkers[o], delta)
 		pos.y = 0.0
 		w["pos"] = pos
 		w["vel"] = vel
@@ -552,7 +552,7 @@ func _pose(w: Dictionary, delta: float, inp: Vector3) -> void:
 	var slip := clampf(-vel.dot(side) / MAXV * 0.4, -0.35, 0.35) + sin(float(w["bob"]) * 1.3) * 0.06 * clampf(sp / MAXV, 0.0, 1.0)
 	var spin := float(w["stun"]) * 8.0
 	var hop := absf(sin(float(w["bob"]))) * 0.05 * clampf(sp / 2.5, 0.0, 1.0)
-	n.position = (w["pos"] as Vector3) + Vector3(0, DECK_TOP + hop, 0)
+	n.position = seen_pos(w) + Vector3(0, DECK_TOP + hop, 0)
 	var keep_up := Basis.from_euler(Vector3(-_pitch * 0.75, 0, -_roll * 0.75))
 	n.basis = (keep_up * Basis(Vector3.UP, face + spin) * Basis.from_euler(Vector3(lean, 0, slip))).scaled(Vector3.ONE * PAWN_SCALE)
 

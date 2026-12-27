@@ -241,7 +241,7 @@ func _state(id: int, d: Dictionary) -> void:
 	if not (L.up and _udp) and now - int(L.st_relay_t.get(kind, -1000)) < RELAY_STATE_MS:
 		return
 	L.st_out += 1
-	var raw := var_to_bytes([L.st_out, L.out_q, now, d])
+	var raw := var_to_bytes([L.st_out, L.out_q, int(_clk), d])
 	if L.up and _udp and raw.size() <= MAX_STATE:
 		var pk := _packet(T_STATE)
 		pk.append_array(raw)
@@ -620,7 +620,21 @@ func _raw(obj: Dictionary) -> void:
 		_ws.send_text(JSON.stringify(obj))
 
 
+## 상태에 붙여 보내는 시각. 말은 delta 만큼씩 움직이는데 진짜 시계는 프레임마다 몇 ms 씩 들쭉날쭉해서,
+## 그대로 붙이면 받는 쪽에서 속도가 출렁여 보임 → delta 를 더해 가며 진짜 시계에 천천히 맞춤 (뒤로는 안 감)
+var _clk := 0.0
+
+
+func _step_clock(delta: float) -> void:
+	var real := Time.get_ticks_usec() / 1000.0
+	var next := _clk + delta * 1000.0
+	var e := real - next
+	next = real if e > 60.0 else next + e * 0.05
+	_clk = maxf(next, _clk + 0.05)
+
+
 func _process(delta: float) -> void:
+	_step_clock(delta)
 	if _ws == null:
 		if _relay_dead:
 			_direct_step(Time.get_ticks_msec())

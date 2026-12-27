@@ -260,10 +260,11 @@ func _tick(delta: float) -> void:
 	step_walkers(delta)
 	# 네모 갑판 밖으로 못 나가게
 	for w in walkers.values():
-		var pp: Vector3 = w["pos"]
+		var pp: Vector3 = seen_pos(w)
 		pp.x = clampf(pp.x, -HALF + 0.3, HALF - 0.3)
 		pp.z = clampf(pp.z, -HALF + 0.3, HALF - 0.3)
-		w["pos"] = pp
+		if not w.has("net_pos"):
+			w["pos"] = pp
 		var nd: Node3D = w["node"]
 		nd.position.x = pp.x
 		nd.position.z = pp.z

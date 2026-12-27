@@ -495,7 +495,9 @@ func _net_apply(st: Dictionary) -> void:
 	for t in _targets:
 		var id := int(t["id"])
 		if tp.has(id):
-			t["pos"] = (t["pos"] as Vector3).lerp(tp[id], 0.5)
+			# 내 화면에서도 스스로 움직이고 있으니 아주 조금씩만 맞춤 (절반씩 당기면 소식이 올 때마다 덜컥거림)
+			var off := (tp[id] as Vector3).distance_to(t["pos"])
+			t["pos"] = (t["pos"] as Vector3).lerp(tp[id], 0.5 if off > 1.5 else 0.08)
 		elif t["alive"] and float(t["rise"]) >= 1.0:
 			t["alive"] = false
 
