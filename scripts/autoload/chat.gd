@@ -10,6 +10,8 @@ const SHOW_TYPING := 9      ## 쓰는 동안 보이는 줄 수
 const LINGER := 9.0         ## 새 글이 떠 있는 시간
 const W := 440.0
 
+## 글꼴 · 색 (HudStyle). 이름으로 바로 쓰면, 막 내려받아 글꼴을 가져오기 전인 프로젝트에서 이 자동 로드가 깨져 exe 만들기가 멈춤 → 켜질 때 불러옴
+var _hs: Variant
 var _box: VBoxContainer
 var _list: VBoxContainer
 var _entry: PanelContainer
@@ -25,6 +27,7 @@ var force_on := false      ## 촬영용
 
 
 func _ready() -> void:
+	_hs = load("res://scripts/ui/hud_style.gd")
 	layer = 96
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_box = VBoxContainer.new()
@@ -37,8 +40,8 @@ func _ready() -> void:
 	_box.add_child(_list)
 	_entry = PanelContainer.new()
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(HudStyle.INK, 0.94)
-	st.border_color = Color(HudStyle.BRASS_HI, 0.85)
+	st.bg_color = Color(_hs.INK, 0.94)
+	st.border_color = Color(_hs.BRASS_HI, 0.85)
 	st.set_border_width_all(1)
 	st.content_margin_left = 14
 	st.content_margin_right = 14
@@ -50,11 +53,11 @@ func _ready() -> void:
 	_edit = LineEdit.new()
 	_edit.max_length = MAX_LEN
 	_edit.context_menu_enabled = false
-	_edit.add_theme_font_override("font", HudStyle.SERIF)
+	_edit.add_theme_font_override("font", _hs.SERIF)
 	_edit.add_theme_font_size_override("font_size", 20)
-	_edit.add_theme_color_override("font_color", HudStyle.BONE_HI)
-	_edit.add_theme_color_override("font_placeholder_color", Color(HudStyle.BONE, 0.45))
-	_edit.add_theme_color_override("caret_color", HudStyle.BRASS_HI)
+	_edit.add_theme_color_override("font_color", _hs.BONE_HI)
+	_edit.add_theme_color_override("font_placeholder_color", Color(_hs.BONE, 0.45))
+	_edit.add_theme_color_override("caret_color", _hs.BRASS_HI)
 	for s in ["normal", "focus", "read_only"]:
 		_edit.add_theme_stylebox_override(s, StyleBoxEmpty.new())
 	_edit.text_submitted.connect(func(_t: String) -> void: _submit())
@@ -64,9 +67,9 @@ func _ready() -> void:
 			_close())
 	_entry.add_child(_edit)
 	_entry.visible = false
-	_hint = HudStyle.label("", 15, Color(HudStyle.BONE, 0.85), HudStyle.SERIF)
+	_hint = _hs.label("", 15, Color(_hs.BONE, 0.85), _hs.SERIF)
 	var hs := StyleBoxFlat.new()
-	hs.bg_color = Color(HudStyle.INK, 0.6)
+	hs.bg_color = Color(_hs.INK, 0.6)
 	hs.content_margin_left = 10
 	hs.content_margin_right = 10
 	hs.content_margin_top = 3
@@ -244,7 +247,7 @@ func _add(slot: int, text: String) -> void:
 	var pn := PanelContainer.new()
 	pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(HudStyle.INK, 0.72)
+	st.bg_color = Color(_hs.INK, 0.72)
 	st.border_color = Color(GameState.player_color(slot).lerp(Color.WHITE, 0.15), 0.9)
 	st.border_width_left = 3
 	st.content_margin_left = 12
@@ -259,11 +262,11 @@ func _add(slot: int, text: String) -> void:
 	rt.scroll_active = false
 	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.add_theme_font_override("normal_font", HudStyle.SERIF)
+	rt.add_theme_font_override("normal_font", _hs.SERIF)
 	rt.add_theme_font_size_override("normal_font_size", 19)
-	rt.add_theme_color_override("default_color", HudStyle.BONE_HI)
+	rt.add_theme_color_override("default_color", _hs.BONE_HI)
 	var who := _who(slot)
-	var wide := HudStyle.SERIF.get_string_size(who + "  " + text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 6.0
+	var wide: float = _hs.SERIF.get_string_size(who + "  " + text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 6.0
 	rt.custom_minimum_size = Vector2(minf(wide, W - 24.0), 0)
 	rt.push_color(GameState.player_color(slot).lerp(Color.WHITE, 0.35))
 	rt.add_text(who + "  ")
