@@ -2491,11 +2491,21 @@ func _spot_on(tile: int, p: Dictionary) -> Vector3:
 		return world.start_spots(_pawns.size())[int(p["start_i"])]
 	var f: float = world.tile_size / BoardWorld.TILE    # 큰 칸이면 말 사이도 넓게
 	var offs := [Vector3.ZERO, Vector3(0.6, 0, 0.35) * f, Vector3(-0.6, 0, 0.35) * f, Vector3(0, 0, -0.55) * f]
-	var k := 0
+	# 이미 누가 서 있는 자리는 빼고 고름. (사람 수로만 정하면, 먼저 온 말이 떠난 뒤 온 말이 남아 있던 말과 똑같은 자리에 포개졌음)
+	var used := {}
 	for q in _pawns:
 		if q != p and int(q["tile"]) == tile and bool(q.get("alive", true)):
+			var sq: Array = q.get("spot_at", [-1, 0])
+			if int(sq[0]) == tile:
+				used[int(sq[1])] = true
+	var mine: Array = p.get("spot_at", [-1, 0])
+	var k := int(mine[1]) if int(mine[0]) == tile else 0      # 이미 이 칸에 서 있으면 그 자리 그대로
+	if used.has(k):
+		k = 0
+		while used.has(k) and k < offs.size() - 1:
 			k += 1
-	return top + offs[k % offs.size()]
+	p["spot_at"] = [tile, k]
+	return top + offs[k]
 
 
 func _hop(p: Dictionary, nxt: int) -> void:
@@ -4279,7 +4289,9 @@ func _hook_snatch(p: Dictionary, target: Dictionary, loot: Node3D) -> void:
 		hook.position = at
 		var d := at - a
 		if d.length() > 0.05:
-			hook.basis = Basis.looking_at(d.normalized(), Vector3.UP).scaled(Vector3.ONE * 0.45)
+			var dn := d.normalized()
+			# 두 말이 같은 자리에 겹쳐 있으면 갈고리가 똑바로 위로 뜸 → 그땐 '위' 대신 '앞'을 기준으로
+			hook.basis = Basis.looking_at(dn, Vector3.UP if absf(dn.y) < 0.98 else Vector3.FORWARD).scaled(Vector3.ONE * 0.45)
 			rope.position = a.lerp(at, 0.5)
 			rope.basis = Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(1, d.length(), 1))
 			rope.visible = true

@@ -2,6 +2,7 @@ extends Node
 ## 개발용: CPU 4 명으로 보드를 N 라운드 자동 진행하며 코인 흐름 기록 (COIN_STATS=1 로 COINLOG 출력)
 
 var _kr := []
+var _ov := {}      # 두 말이 포개져 있던 시간 (칸 자리 점검)
 
 
 func _ready() -> void:
@@ -49,6 +50,7 @@ func _run() -> void:
 			if not real_mg and (sc.rig_ranking as Array).is_empty():      # 미니게임은 건너뛰고 무작위 등수로
 				sc.rig_ranking = (sc._pawns as Array).duplicate()
 				sc.rig_ranking.shuffle()
+			_overlap(sc)
 			if "_attacks" in sc:
 				var now := [sc._attacks, sc._rage, sc.world.on_ship]
 				if now != _kr:
@@ -61,3 +63,20 @@ func _run() -> void:
 			break
 	print("COINSTATS DONE")
 	get_tree().quit(0)
+
+
+## 같은 칸의 두 말이 똑같은 자리에 1.5초 넘게 겹쳐 있으면 적음
+func _overlap(sc: Node) -> void:
+	var ps: Array = sc._pawns
+	for i in ps.size():
+		for j in range(i + 1, ps.size()):
+			var a: Dictionary = ps[i]
+			var b: Dictionary = ps[j]
+			var key := i * 10 + j
+			var hit: bool = int(a["tile"]) == int(b["tile"]) and bool(a.get("alive", true)) and bool(b.get("alive", true)) \
+				and (a["node"] as Node3D).visible and (b["node"] as Node3D).visible \
+				and Vector2(a["node"].position.x - b["node"].position.x, a["node"].position.z - b["node"].position.z).length() < 0.15
+			var t := float(_ov.get(key, 0.0))
+			_ov[key] = t + get_process_delta_time() if hit else 0.0
+			if hit and t < 1.5 and float(_ov[key]) >= 1.5:
+				print("OVERLAP round=%s tile=%d pawns=%d,%d spots=%s,%s" % [sc.get("_round"), int(a["tile"]), i, j, a.get("spot_at"), b.get("spot_at")])

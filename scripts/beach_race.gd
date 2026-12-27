@@ -190,7 +190,7 @@ func _input(event: InputEvent) -> void:
 
 func _set_cine(eye: Vector3, look: Vector3) -> void:
 	var lk := look - eye
-	_cine_xf = Transform3D(Basis.looking_at(lk, Vector3.UP), eye)
+	_cine_xf = Transform3D(Basis.looking_at(lk, Vector3.UP if absf(lk.normalized().y) < 0.98 else Vector3.FORWARD), eye)
 
 
 ## 영화처럼 위아래 검은 띠
