@@ -1,0 +1,48 @@
+name: Publish a finished build
+# 만들기 · 점검은 끝났는데 "올리기"에서 멈춘 판을, 다시 만들지 않고 올리기만 함
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "build-windows 실행 번호 (점검까지 통과한 것)"
+        required: true
+      build:
+        description: "빌드 번호 (예: 234)"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run_id }}
+      TAG: build-${{ inputs.build }}
+    steps:
+      - name: Check that the build passed its tests
+        run: |
+          gh run view "$RUN" --json jobs,number,headSha > run.json
+          test "$(jq -r .number run.json)" = "${TAG#build-}"
+          test "$(jq -r '[.jobs[].steps[]|select(.name|startswith("Smoke test"))|.conclusion][0]' run.json)" = success
+          echo "SHA=$(jq -r .headSha run.json)" >> "$GITHUB_ENV"
+      - name: Get the finished files
+        run: |
+          gh run download "$RUN" -n DEEP-PARTY-windows -D out
+          find out -type f -exec ls -la {} +
+      - name: Upload (tries again if it stalls)
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$SHA" --title "DEEP PARTY build ${TAG#build-}" --notes "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
+          for f in $(find out -type f \( -name DeepParty.exe -o -name LICENSES.txt \)); do
+            ok=0
+            for i in 1 2 3 4; do
+              if timeout 300 gh release upload "$TAG" "$f" --clobber; then ok=1; break; fi
+              echo "again ($i)"; sleep 5
+            done
+            test $ok = 1
+          done
+          gh release edit "$TAG" --draft=false --latest --target "$SHA"

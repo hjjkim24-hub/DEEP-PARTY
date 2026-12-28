@@ -109,7 +109,24 @@ jobs:
             build/DeepParty.exe
             build/LICENSES.txt
 
+      # 가끔 파일 전송이 끝없이 멈춤 (build-216 · 234) → 6분이 넘으면 끊고 한 번 더. 그래도 안 되면 publish-release.yml 로 올리기만 다시
       - name: Publish to Releases
+        id: pub
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "DEEP PARTY build ${{ github.run_number }}"
+          body: "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
+          make_latest: true
+          files: |
+            build/DeepParty.exe
+            build/LICENSES.txt
+
+      - name: Publish to Releases (again)
+        if: steps.pub.outcome != 'success'
+        timeout-minutes: 10
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
