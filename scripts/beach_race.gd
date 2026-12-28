@@ -448,9 +448,7 @@ func _dice_draft(order: Array) -> void:
 			else:
 				_idle_begin()
 				if _online:
-					get_tree().create_timer(IDLE_SEC, false).timeout.connect(func() -> void:
-						if is_instance_valid(dr) and _idle_t0 > 0 and _idle_up():
-							dr.picked.emit(want))
+					_draft_idle(dr, want)
 				c = int(await dr.picked)
 				_idle_end()
 			if c < 0 or c >= offer.size() or taken.has(c):
@@ -470,6 +468,15 @@ func _dice_draft(order: Array) -> void:
 	await get_tree().create_timer(1.4, false).timeout
 	dr.close()
 	await get_tree().create_timer(0.25, false).timeout
+
+
+## 온라인: 고를 시간이 지나면 대신 골라 줌
+func _draft_idle(dr: Node, want: int) -> void:
+	while is_inside_tree() and is_instance_valid(dr) and _idle_t0 > 0:
+		if _idle_up():
+			dr.picked.emit(want)
+			return
+		await get_tree().process_frame
 
 
 func _die_icon(id: String) -> Texture2D:

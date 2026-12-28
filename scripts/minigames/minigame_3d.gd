@@ -674,6 +674,10 @@ func _net_state_common() -> Dictionary:
 	for s in walkers:
 		var w: Dictionary = walkers[s]
 		ws[s] = [w["pos"], float(w["face"]), bool(w["out"]), float(w.get("jy", 0.0))]
+		# 손님이 움직이는 말은 방장이 받은 자리(뚝뚝 끊김)를 그대로 넘기면 다른 손님 화면에서 떨림 (셋 이상일 때만 보임)
+		# → 방장 화면에서 매끈하게 이은 자리도 같이 보내서 그걸로 그리게 함
+		if w.has("net_pos") and w.has("vis"):
+			(ws[s] as Array).append(w["vis"])
 	return {"w": ws}
 
 
@@ -690,6 +694,7 @@ func _net_apply_common(st: Dictionary) -> void:
 		w["net_face"] = v[1]
 		if v.size() > 3:
 			w["net_jy"] = float(v[3])
+		w["net_vis"] = v[4] if v.size() > 4 else v[0]
 		_puppet_push(w, _st_ts)
 		if bool(v[2]) and not bool(w["out"]):
 			w["out"] = true
@@ -701,7 +706,7 @@ func _puppet_push(w: Dictionary, ts: int) -> void:
 		var sm := NetSmooth.new()
 		sm.ang = 1
 		w["smooth"] = sm
-	(w["smooth"] as NetSmooth).push(ts, [w["net_pos"], float(w["net_face"]), float(w.get("net_jy", 0.0))])
+	(w["smooth"] as NetSmooth).push(ts, [w.get("net_vis", w["net_pos"]), float(w["net_face"]), float(w.get("net_jy", 0.0))])
 
 
 # ── 온라인 닿기 판정 ─────────────────────────────────────────

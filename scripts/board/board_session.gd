@@ -182,6 +182,11 @@ func _ready() -> void:
 	world.map_id = map_id()
 	add_child(world)
 	_setup_pawns()
+	if _online and Net.is_host():      # 시작하는 사이에 나간 친구는 처음부터 자동으로
+		for q in _pawns:
+			var pe := int(GameState.players[int(q["slot"])].get("peer", -1))
+			if pe >= 0 and not Net.peers.has(pe):
+				_departed[int(q["slot"])] = true
 	_dice = Dice3D.new()
 	add_child(_dice)
 	_camera = Camera3D.new()
@@ -326,9 +331,9 @@ var _mg_calls := {}         ## 손님: 몇 번째 미니게임 → {id, seed} (�
 func _ctl(p: Dictionary) -> String:
 	if bool(p["cpu"]):
 		return "cpu"
-	if not _online:
-		return "me"
 	if int(p["slot"]) == GameState.my_slot:
+		return "me"
+	if not _online:
 		return "me"
 	if Net.is_host() and _departed.has(int(p["slot"])):
 		return "proxy"
@@ -392,6 +397,14 @@ func _passed_by(slot: int) -> bool:
 static var IDLE_SEC := float(OS.get_environment("IDLE_SEC")) if OS.get_environment("IDLE_SEC") != "" else 45.0
 var _idle_t0 := 0
 var _idle_lbl: Label
+## 한 번 시간을 넘긴 사람은 자리를 비운 것 → 마우스 · 키를 다시 움직일 때까지는 짧게만 기다림 (고를 때마다 45초씩 모두가 기다리지 않게)
+const AWAY_SEC := 8.0
+var _away := false
+var _away_mouse := Vector2.ZERO
+
+
+func _idle_limit() -> float:
+	return minf(IDLE_SEC, AWAY_SEC) if _away else IDLE_SEC
 
 
 func _idle_begin() -> void:
@@ -403,11 +416,19 @@ func _idle_end() -> void:
 
 
 func _idle_up() -> bool:
-	return _idle_t0 > 0 and Time.get_ticks_msec() - _idle_t0 > IDLE_SEC * 1000.0
+	var up := _idle_t0 > 0 and Time.get_ticks_msec() - _idle_t0 > _idle_limit() * 1000.0
+	if up and not _away:
+		_away = true
+		_away_mouse = get_viewport().get_mouse_position()
+	return up
 
 
 func _idle_tick() -> void:
-	var left := IDLE_SEC - (Time.get_ticks_msec() - _idle_t0) / 1000.0 if _idle_t0 > 0 else 99.0
+	if _away and (Input.is_anything_pressed() or get_viewport().get_mouse_position().distance_to(_away_mouse) > 6.0):
+		_away = false      # 돌아옴
+		if _idle_t0 > 0:
+			_idle_t0 = Time.get_ticks_msec()
+	var left := _idle_limit() - (Time.get_ticks_msec() - _idle_t0) / 1000.0 if _idle_t0 > 0 else 99.0
 	if left > 10.0:
 		if _idle_lbl:
 			_idle_lbl.visible = false
@@ -445,6 +466,10 @@ var _wait_t0 := 0      ## 기다리기 시작한 때 (0 = 안 기다림)
 
 
 ## 다른 PC 사람을 기다리는 중 표시. 설명창 · 고르기 창처럼 아래에 이미 다른 글이 떠 있으면 숨김 (글이 겹치지 않게 → _wait_tick)
+var _wait_who := ""
+var _wait_peer := -1
+
+
 func _waiting_label(p: Dictionary, on: bool) -> void:
 	if not on:
 		_wait_t0 = 0
@@ -455,6 +480,8 @@ func _waiting_label(p: Dictionary, on: bool) -> void:
 		_wait_lbl = _pill_label()
 		_root.add_child(_wait_lbl)
 	var who := String(p["name"]) if bool(p.get("custom_name", false)) else tr(String(p["name"]))
+	_wait_who = who
+	_wait_peer = int(GameState.players[int(p["slot"])].get("peer", -1)) if Net.is_host() else 0
 	_wait_lbl.text = tr("%s is choosing…") % who
 	_wait_t0 = Time.get_ticks_msec()
 	_wait_lbl.visible = false
@@ -464,6 +491,13 @@ func _wait_tick() -> void:
 	if _wait_t0 == 0 or _wait_lbl == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
+	# 소식이 끊긴 사람을 기다리는 중이면 언제 넘어가는지 알려 줌 (계속 멈춘 줄 알지 않게)
+	var quiet := Net.silent_ms(_wait_peer)
+	if quiet > 6000:
+		var left := maxi(0, ceili((Net.silent_limit() - quiet) / 1000.0))
+		_wait_lbl.text = tr("%s lost connection. Auto-play in %d") % [_wait_who, left] if Net.is_host() else tr("The host lost connection. Leaving in %d") % left
+	else:
+		_wait_lbl.text = tr("%s is choosing…") % _wait_who
 	_wait_lbl.reset_size()
 	_wait_lbl.position = Vector2(roundf((vs.x - _wait_lbl.size.x) * 0.5), vs.y - 98)
 	_wait_lbl.visible = Time.get_ticks_msec() - _wait_t0 > 350 and not _bottom_busy()
@@ -664,10 +698,7 @@ func _on_board_peer_left(id: int) -> void:
 func _on_board_lost(msg: String) -> void:
 	if not _online:
 		return
-	if Net.is_host():
-		_online = false
-		return
-	_online = false
+	_online = false      # 방장도 손님도 메뉴로 돌아가 이유를 봄 (다시 모이기 쉽게)
 	var me := {"kind": "host", "color": 0}
 	if not GameState.my_profile.is_empty():
 		me.merge(GameState.my_profile, true)
@@ -4660,6 +4691,9 @@ func _play_minigame(id: String) -> Array:
 	intro.queue_free()
 	await get_tree().create_timer(1.0, false).timeout
 	# 게임
+	var stand_in: Array = _pawns.filter(func(q: Dictionary) -> bool: return not bool(q["cpu"]) and _ctl(q) == "proxy")
+	for q in stand_in:      # 나간 친구의 말은 미니게임도 컴퓨터가 대신 (가만히 서 있지 않게). 끝나면 되돌림
+		q["cpu"] = true
 	var mg := Minigames.create(id, _rng)
 	mg.setup(_pawns, auto, hint_cb)
 	mg.net_seed = mg_seed
@@ -4677,6 +4711,8 @@ func _play_minigame(id: String) -> Array:
 	await _fade_black(black, 0.0, 0.4)
 	var order: Array = await mg.run()
 	_mg_ranks = mg.final_ranks.duplicate()
+	for q in stand_in:
+		q["cpu"] = false
 	black.mouse_filter = Control.MOUSE_FILTER_STOP
 	Audio.stop_music(0.4)
 	await _fade_black(black, 1.0, 0.4)

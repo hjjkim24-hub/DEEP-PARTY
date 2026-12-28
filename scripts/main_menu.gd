@@ -154,6 +154,7 @@ var _cz_tab := 0
 var _cz_tab_buttons: Array[Button] = []
 var _cz_tab_pages: Array[Control] = []
 # 보드 고르기
+var _launching := false      # 방장: 손님들에게 "시작"을 알린 뒤
 var _board_index := 1   # 0번은 튜토리얼 보드
 var _tutorial: Control
 var _board_big: BoardBoxView
@@ -777,6 +778,7 @@ func _lobby_customize_cpu(i: int) -> void:
 
 func _lobby_add_cpu(i: int) -> void:
 	GameState.players[i] = {"kind": "cpu", "level": 1, "color": GameState.first_free_color()}
+	GameState.seat_team(i)
 	_refresh_lobby()
 
 
@@ -817,6 +819,7 @@ func _on_lobby_start() -> void:
 	if _mg_lobby:
 		if Net.is_host():
 			Net.broadcast({"k": "go_hall"})
+			_launching = true
 		_start_minigame_hall()
 		return
 	_open_board_select()
@@ -1081,6 +1084,7 @@ func _on_board_play() -> void:
 	if Net.is_host():
 		GameState.board_seed = randi() % 2000000000 + 1
 		Net.broadcast({"k": "go_board", "board": data["id"], "seed": GameState.board_seed, "mode": GameState.selected_mode, "scene": scene_path})
+		_launching = true
 	if ResourceLoader.exists(scene_path):
 		_busy = true
 		Audio.stop_music(0.8)
@@ -2328,6 +2332,11 @@ func _play_intro() -> void:
 		var msg := GameState.return_to.substr(6)
 		GameState.return_to = ""
 		get_tree().create_timer(1.2).timeout.connect(func() -> void: _toast(tr(msg)))
+	if not Net.is_guest():      # 판 도중에 나간 친구가 방 목록에 남아 있으면, 다음 판에서 없는 사람을 계속 기다리게 됨
+		for i in GameState.MAX_PLAYERS:
+			var fp: Dictionary = GameState.players[i]
+			if fp.get("kind", "") == "friend" and int(fp.get("peer", -1)) >= 0 and not Net.peers.has(int(fp["peer"])):
+				GameState.players[i] = {}
 	if GameState.return_to == "lobby":
 		# 온라인 보드 게임에서 돌아옴 → 같은 방의 로비
 		GameState.return_to = ""
@@ -2675,13 +2684,14 @@ func _on_net_peer_joined(id: int, _pname: String) -> void:
 		Net.send_to(id, {"k": "full"})
 		return
 	GameState.players[slot] = {"kind": "friend", "peer": id, "color": GameState.first_free_color()}
+	GameState.seat_team(slot)
 	Audio.play("add")
 	_toast(tr("A friend joined as P%d!") % (slot + 1))
 	_refresh_lobby()
 
 
 func _on_net_peer_left(id: int) -> void:
-	if not Net.is_host():
+	if not Net.is_host() or _launching:      # 이미 시작했으면 자리를 비우지 않음 (손님들과 사람 수가 달라짐). 보드가 그 말을 자동으로 움직임
 		return
 	for i in GameState.MAX_PLAYERS:
 		if int(GameState.players[i].get("peer", -1)) == id:
@@ -2705,6 +2715,8 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 					var p: Dictionary = GameState.players[i]
 					if int(p.get("peer", -1)) == from:
 						var prof: Dictionary = GameState.clean_slot(d.get("profile", {}))
+						if k == "hello":      # 처음 인사에 담긴 팀은 그 사람 PC 의 옛 값(늘 A) → 방장이 나눠 준 팀을 씀
+							prof.erase("team")
 						var col := int(prof.get("color", p.get("color", 0)))
 						var own := GameState.color_owner(col)
 						if own >= 0 and own != i:       # 이미 누가 쓰는 색이면 (둘 다 처음 색 그대로일 때 등) 남는 색으로

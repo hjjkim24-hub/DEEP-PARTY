@@ -320,6 +320,8 @@ const KO := {
 	"PASS": "안 걸기",
 	"BID": "걸기",
 	"Bag full - can't bid": "가방이 꽉 차서 걸 수 없습니다",
+	"%s lost connection. Auto-play in %d": "%s 님의 연결이 끊겼습니다. %d초 뒤 자동으로 진행합니다",
+	"The host lost connection. Leaving in %d": "방장의 연결이 끊겼습니다. %d초 뒤 방에서 나갑니다",
 	"Waiting for the others…": "다른 사람을 기다리는 중…",
 	"SOLD! %s gets it for %d coins.": "낙찰! %s 님이 코인 %d개에 가져갑니다.",
 	"No bids! The item sinks back into the deep.": "아무도 걸지 않았습니다! 물건이 다시 깊은 바다로 가라앉습니다.",

@@ -95,6 +95,14 @@ func team_of(slot: int) -> String:
 	return "A" if slot < 2 else "B"
 
 
+## 새로 들어온 자리의 팀: 원래 팀(1·2P / 3·4P)이 이미 둘이면 다른 팀으로
+func seat_team(slot: int) -> void:
+	players[slot].erase("team")
+	var t := team_of(slot)
+	if team_count(t) > 2:
+		players[slot]["team"] = "B" if t == "A" else "A"
+
+
 func team_count(t: String) -> int:
 	var n := 0
 	for i in MAX_PLAYERS:
@@ -245,6 +253,7 @@ func goto_scene(path: String, board_map: String = "") -> void:
 	var my_no := _goto_no
 	var t0 := Time.get_ticks_msec()
 	Net.hold = true
+	Net.be_patient()
 	if _loading_layer == null:
 		_loading_layer = CanvasLayer.new()
 		_loading_layer.layer = 120

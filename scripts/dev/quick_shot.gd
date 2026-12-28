@@ -262,7 +262,7 @@ func _run() -> void:
 	# netboardhost / netboardjoin: 온라인 보드 게임 (짧게 3라운드). 둘 다 자동 진행, 차례마다 상태 비교
 	if "netboardhost" in _want or "netboardjoin" in _want:
 		var host := "netboardhost" in _want
-		var room_file := "/tmp/dp_room_board.txt"
+		var room_file := OS.get_environment("ROOMFILE") if OS.get_environment("ROOMFILE") != "" else "/tmp/dp_room_board.txt"
 		var tag := "h" if host else ("c" + OS.get_environment("CNO"))
 		var want_peers := maxi(1, int(OS.get_environment("PEERS")))
 		if OS.get_environment("FPS_CAP") != "":
@@ -293,9 +293,10 @@ func _run() -> void:
 			while Net.peers.size() < want_peers:
 				await get_tree().process_frame
 			await get_tree().create_timer(3.0).timeout
+			print("LOBBY can_start=%s teams=%s" % [GameState.can_start(), range(4).map(func(q): return GameState.team_of(q))])
 			m._on_lobby_start()
 			await get_tree().create_timer(1.5).timeout
-			m._board_index = int(OS.get_environment("BOARD_IDX")) if OS.get_environment("BOARD_IDX") != "" else 1
+			m._select_board(int(OS.get_environment("BOARD_IDX")) if OS.get_environment("BOARD_IDX") != "" else 1)
 			m._on_board_play()
 		else:
 			while not FileAccess.file_exists(room_file):
@@ -319,6 +320,10 @@ func _run() -> void:
 			b.rig_kraken = OS.get_environment("CS_KRAKEN")
 		if OS.get_environment("OVERLAP") != "":
 			get_tree().root.add_child(load("res://scripts/dev/overlap_watch.gd").new())
+		if OS.get_environment("JIT") != "":
+			var jt: Node = load("res://scripts/dev/net_jitter.gd").new()
+			jt.board = b
+			get_tree().root.add_child(jt)
 		if monkey:
 			var mk = load("res://scripts/dev/net_monkey.gd").new()
 			mk.tag = tag
@@ -342,6 +347,29 @@ func _run() -> void:
 				_netshot_n += 1
 				await _shot("nb_%s_%03d_%s" % [tag, _netshot_n, last_h])
 		print("BOARD %s back in %s, online=%s room=%s" % [tag, get_tree().current_scene.name if get_tree().current_scene else "?", Net.is_online(), Net.code])
+		if OS.get_environment("AGAIN") != "" and Net.is_online():      # 같은 방에서 한 판 더
+			await get_tree().create_timer(6.0).timeout
+			var m2: Node = get_tree().current_scene
+			if host:
+				print("AGAIN players ", GameState.players.map(func(q): return "%s:%s" % [q.get("kind", "-"), q.get("peer", "")]), " peers ", Net.peers.keys())
+				for ci in range(1, 4):
+					if GameState.players[ci].is_empty():
+						m2._lobby_add_cpu(ci)
+				await get_tree().create_timer(1.0).timeout
+				m2._on_lobby_start()
+				await get_tree().create_timer(1.5).timeout
+				m2._select_board(int(OS.get_environment("BOARD_IDX")) if OS.get_environment("BOARD_IDX") != "" else 1)
+				m2._on_board_play()
+			while get_tree().current_scene == null or not ("hold_loop" in get_tree().current_scene):
+				await get_tree().process_frame
+			b = get_tree().current_scene
+			print("AGAIN board on ", tag)
+			while is_instance_valid(b) and b.is_inside_tree():
+				await get_tree().process_frame
+				if is_instance_valid(b) and String(b.shot_hint) != last_h:
+					last_h = String(b.shot_hint)
+					print("BOARD %s %.1fs hint=%s" % [tag, (Time.get_ticks_msec() - t0) / 1000.0, last_h])
+			print("SECOND home ", tag)
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit(0)
 		return
@@ -349,8 +377,9 @@ func _run() -> void:
 	if "nethallhost" in _want or "nethalljoin" in _want:
 		var host := "nethallhost" in _want
 		var gid := OS.get_environment("MG_ID")
-		var room_file := "/tmp/dp_room_%s.txt" % gid
-		var tag := "h" if host else "c"
+		var room_file := OS.get_environment("ROOMFILE") if OS.get_environment("ROOMFILE") != "" else "/tmp/dp_room_%s.txt" % gid
+		var tag := "h" if host else "c" + OS.get_environment("CNO")
+		var friends := maxi(1, int(OS.get_environment("PEERS")))
 		Settings.language = "ko"
 		Settings.apply_language()
 		GameState.debug_auto_minigames = true
@@ -364,14 +393,14 @@ func _run() -> void:
 				DirAccess.remove_absolute(room_file)
 			m._on_menu_pressed("collection", m._main_buttons[2])
 			await _wait_idle(m, "lobby")
-			m._lobby_add_cpu(2)
+			m._lobby_add_cpu(2 if friends < 2 else 3)
 			m._lobby_invite()
 			while Net.code == "":
 				await get_tree().process_frame
 			var f := FileAccess.open(room_file, FileAccess.WRITE)
 			f.store_string(Net.code)
 			f.close()
-			while Net.peers.size() == 0:
+			while Net.peers.size() < friends:
 				await get_tree().process_frame
 			await get_tree().create_timer(3.0).timeout
 			m._on_lobby_start()
@@ -416,8 +445,9 @@ func _run() -> void:
 			get_tree().root.add_child(jt)
 			while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < int(OS.get_environment("NETMEASURE")) * 1000:
 				await get_tree().process_frame
-			get_tree().quit(0)
-			return
+			if OS.get_environment("MGFULL") == "":
+				get_tree().quit(0)
+				return
 		while h._current != null and h._current.get_script() != null and Time.get_ticks_msec() - t0 < 240000:
 			await get_tree().create_timer(5.0).timeout
 			if h._current != null and h._current.get_script() != null:

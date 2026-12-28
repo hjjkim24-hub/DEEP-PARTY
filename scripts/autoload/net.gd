@@ -152,6 +152,39 @@ func quality() -> Dictionary:
 	return out
 
 
+## 맵을 불러오기 시작할 때: 느린 PC 는 몇십 초 대답이 없을 수 있음
+func be_patient() -> void:
+	_slow_until = Time.get_ticks_msec() + 90000
+
+
+## 그 상대에게서 소식이 끊긴 지 얼마나 됐는지 (ms)
+func silent_ms(id: int) -> int:
+	var L: Link = _links.get(id)
+	return Time.get_ticks_msec() - L.heard if L else 0
+
+
+func silent_limit() -> int:
+	return SILENT_LOAD_MS if Time.get_ticks_msec() < _slow_until else SILENT_MS
+
+
+func _check_silent(now: int) -> void:
+	var gap := now - _seen_at if _seen_at > 0 else 0
+	_seen_at = now
+	if gap > 700:      # 내 PC 가 잠깐 멈췄음 → 그동안 못 들은 건 당연함
+		for id in _links:
+			(_links[id] as Link).heard += gap
+	if hold:
+		return
+	for id in _links.keys():
+		var L: Link = _links.get(id)
+		if L == null or now - L.heard < silent_limit():
+			continue
+		if OS.is_debug_build():
+			print("NETGONE %d silent for %d ms" % [int(id), now - L.heard])
+		_ghosts[int(id)] = 0
+		_drop_peer(int(id))
+
+
 # ── 상대 한 명과의 연결 ───────────────────────────────────────
 class Link:
 	var id := 0
@@ -178,6 +211,8 @@ class Link:
 	var rtt := 80.0
 	var relay_rtt := -1.0
 	var need_ack := false
+	var parts := ""                ## 잘려 온 큰 소식을 이어 붙이는 중
+	var heard := Time.get_ticks_msec()      ## 어느 길로든 마지막으로 소식을 들은 때
 
 
 const MAGIC := 0xD7
@@ -185,10 +220,15 @@ const T_BEAT := 1
 const T_REL := 2
 const T_STATE := 3
 const MAX_REL := 1150            ## 이보다 큰 소식은 중계로 (쪼개진 UDP 를 막는 공유기가 있음)
+const PART := 1000               ## 큰 소식을 자르는 크기
 const MAX_STATE := 3000
 const RELAY_STATE_MS := 62       ## 중계로는 상태를 초당 15번쯤만
 const DOWN_MS := 4000
 const LOST_MS := 25000
+## 이만큼(ms) 아무 소식도 없으면 사라진 것으로 봄. 와이파이가 뚝 끊기거나 노트북이 잠들면 서버도 한참(길면 15분) 모르고 있어서,
+## 우리가 직접 알아채지 않으면 그 사람 차례에서 모두가 멈춤
+const SILENT_MS := 30000
+const SILENT_LOAD_MS := 75000    ## 맵을 불러오는 동안은 느린 PC 를 더 기다려 줌
 const STUN := [["stun.l.google.com", 19302], ["stun.cloudflare.com", 3478], ["stun1.l.google.com", 19302]]
 
 var _links := {}                 ## id → Link (방장: 손님마다 · 손님: 방장 0 하나)
@@ -204,6 +244,9 @@ var _stun_key := PackedByteArray()
 var _told := ""                  ## 마지막으로 알려 준 내 주소들
 var _relay_dead := false         ## 중계는 끊겼지만 직접 연결로 계속하는 중
 var _hb_t := 0
+var _seen_at := 0                ## 지난 프레임 때 (내 PC 가 멈췄던 시간은 상대 탓으로 치지 않게)
+var _slow_until := 0             ## 이때까지는 더 오래 기다려 줌 (맵 불러오는 중)
+var _ghosts := {}                ## 방장: 사라져서 내보낸 손님 id → 마지막으로 알려 준 때
 
 
 func _new_link(id: int) -> void:
@@ -217,17 +260,25 @@ func _rel(id: int, env: Dictionary) -> void:
 	var L: Link = _links.get(id)
 	if L == null:
 		return
+	if L.up and _udp and not env.has("pt"):
+		# 큰 소식(차례 끝 상태 등)은 잘라서 직접 보냄. 전에는 서버로만 보내서, 서버가 꺼지면 사라지고 모두 멈췄음
+		var whole := JSON.stringify(env)
+		if whole.to_utf8_buffer().size() > MAX_REL - 24:
+			var b64 := Marshalls.utf8_to_base64(whole)
+			var n := ceili(b64.length() / float(PART))
+			for i in n:
+				_rel(id, {"pt": [i, n], "b": b64.substr(i * PART, PART)})
+			return
 	L.out_q += 1
 	env["q"] = L.out_q
 	if L.up and _udp:
 		var raw := JSON.stringify(env).to_utf8_buffer()
-		if raw.size() <= MAX_REL:
-			var now := Time.get_ticks_msec()
-			var pk := _packet(T_REL)
-			pk.append_array(raw)
-			_udp_send(L, pk)
-			L.unacked.append([L.out_q, pk, now, now, env])
-			return
+		var now := Time.get_ticks_msec()
+		var pk := _packet(T_REL)
+		pk.append_array(raw)
+		_udp_send(L, pk)
+		L.unacked.append([L.out_q, pk, now, now, env, false])
+		return
 	_relay(id, env)
 
 
@@ -278,6 +329,17 @@ func _drain(L: Link) -> void:
 
 
 func _deliver(L: Link, env: Dictionary) -> void:
+	if env.has("pt"):      # 잘려 온 소식: 차례대로 오니까 이어 붙이다가 마지막 조각에서 원래 소식으로
+		var pt: Array = env["pt"]
+		if int(pt[0]) == 0:
+			L.parts = ""
+		L.parts += String(env.get("b", ""))
+		if int(pt[0]) == int(pt[1]) - 1:
+			var back = JSON.parse_string(Marshalls.base64_to_utf8(L.parts))
+			L.parts = ""
+			if typeof(back) == TYPE_DICTIONARY:
+				_deliver(L, back)
+		return
 	var d = env.get("m")
 	if typeof(d) != TYPE_DICTIONARY:
 		return
@@ -409,6 +471,7 @@ func _udp_poll() -> void:
 		if L.addr.is_empty() or not L.up or now - L.got_t > 2000:
 			L.addr = [ip, port]
 		L.got_t = now
+		L.heard = now
 		match int(pk[1]):
 			T_BEAT:
 				if pk.size() < 24:
@@ -455,10 +518,13 @@ func _direct_step(now: int) -> void:
 		var i := 0
 		while i < L.unacked.size():
 			var u: Array = L.unacked[i]
-			if not _relay_dead and (not L.up or now - int(u[2]) > 800):
+			if not _relay_dead and not L.up:
 				_relay(L.id, u[4])
 				L.unacked.remove_at(i)
 				continue
+			if not _relay_dead and now - int(u[2]) > 800 and not bool(u[5]):      # 오래 답이 없으면 서버로도 한 번 (직접 보내기는 답이 올 때까지 계속)
+				u[5] = true
+				_relay(L.id, u[4])
 			if now - int(u[3]) > rto:
 				u[3] = now
 				_udp_send(L, u[1])
@@ -594,6 +660,9 @@ func _reset() -> void:
 	_stun_t = 0
 	_stun_n = 0
 	_relay_dead = false
+	_seen_at = 0
+	_slow_until = 0
+	_ghosts = {}
 
 
 func _fail(reason: String) -> void:
@@ -610,7 +679,7 @@ func _drop_peer(id: int) -> void:
 		return
 	peers.erase(id)
 	peer_left.emit(id)
-	if _links.is_empty():
+	if _links.is_empty() and _relay_dead:
 		_reset()
 		disconnected.emit()
 
@@ -638,6 +707,7 @@ func _process(delta: float) -> void:
 	if _ws == null:
 		if _relay_dead:
 			_direct_step(Time.get_ticks_msec())
+			_check_silent(Time.get_ticks_msec())
 		return
 	if _retry_at > 0:
 		if Time.get_ticks_msec() < _retry_at:
@@ -692,6 +762,7 @@ func _process(delta: float) -> void:
 			ks.sort()
 			L.in_q = int(ks[0]) - 1
 			_drain(L)
+	_check_silent(now)
 
 
 func _on_closed() -> void:
@@ -744,6 +815,7 @@ func _handle(m: Dictionary) -> void:
 			joined.emit(code, my_id)
 		"peer_join":
 			var id := int(m["id"])
+			_ghosts.erase(id)
 			_new_link(id)
 			_tell_addr(id)
 			_later(func() -> void:
@@ -752,6 +824,9 @@ func _handle(m: Dictionary) -> void:
 		"peer_left":
 			var id := int(m["id"])
 			_links.erase(id)
+			if _ghosts.has(id):      # 이미 내보낸 사람
+				_ghosts.erase(id)
+				return
 			_later(func() -> void:
 				peers.erase(id)
 				peer_left.emit(id))
@@ -767,6 +842,18 @@ func _handle(m: Dictionary) -> void:
 				return
 			var from := int(m.get("from", -1))
 			var L: Link = _links.get(from)
+			if L == null and role == "host" and _ghosts.has(from):      # 한참 사라졌다 돌아온 사람: 이미 자동으로 진행 중이라 끝났다고 알려 줌
+				if Time.get_ticks_msec() - int(_ghosts[from]) > 1000:
+					_ghosts[from] = Time.get_ticks_msec()
+					_relay(from, {"bye": 1})
+				return
+			if role == "guest" and from == 0 and (d as Dictionary).has("bye"):
+				_later(func() -> void:
+					_reset()
+					disconnected.emit())
+				return
+			if L:
+				L.heard = Time.get_ticks_msec()
 			if L == null:
 				if role == "guest" and (d as Dictionary).has("k"):
 					_emit(from, d)

@@ -2,6 +2,8 @@ extends Node
 ## 점검용: 온라인 미니게임에서 화면에 보이는 말이 얼마나 매끈하게 움직이는지 프레임마다 자리를 적음 (/tmp/jit.py 로 셈)
 ##   HUG=1 이면 키보드로 달리면서 가까운 말에 몸을 비빔 (서로 밀 때 떨리는지)
 var g: Node
+var board: Node        # 보드에서 쓸 때: 지금 열린 미니게임을 알아서 찾음
+var _look := 0.0
 var hug := false
 var _down := {}
 var _t := 0.0
@@ -15,6 +17,18 @@ func _ready() -> void:
 
 
 func _process(d: float) -> void:
+	if board != null:
+		_look -= d
+		if _look <= 0.0 and is_instance_valid(board):
+			_look = 0.5
+			var was := g if is_instance_valid(g) else null
+			g = null
+			for n in board.find_children("*", "", true, false):
+				if "walkers" in n and "playing" in n:
+					g = n
+					break
+			if g != null and g != was:
+				print("PUPGAME ", g.get_script().resource_path.get_file())
 	if not is_instance_valid(g) or not g.playing or not "walkers" in g:
 		return
 	var us := Time.get_ticks_usec()

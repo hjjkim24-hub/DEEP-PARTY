@@ -54,6 +54,11 @@ func _ready() -> void:
 	_players = _make_players()
 	if _net != "":
 		Net.message.connect(_on_net)
+		if _net == "host":      # 나간 친구의 말은 다음 판부터 컴퓨터가 대신
+			Net.peer_left.connect(func(id: int) -> void:
+				for p in _players:
+					if int(GameState.players[int(p["slot"])].get("peer", -1)) == id:
+						p["cpu"] = true)
 		Net.room_closed.connect(_on_lost.bind("The host closed the room."))
 		Net.disconnected.connect(_on_lost.bind("Lost connection to the server."))
 	var th := Theme.new()
