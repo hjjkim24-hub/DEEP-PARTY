@@ -36,7 +36,7 @@ jobs:
           find out -type f -exec ls -la {} +
       - name: Upload (tries again if it stalls)
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --target "$SHA" --title "DEEP PARTY build ${TAG#build-}" --notes "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "DEEP PARTY build ${TAG#build-}" --notes "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
           for f in $(find out -type f \( -name DeepParty.exe -o -name LICENSES.txt \)); do
             ok=0
             for i in 1 2 3 4; do
@@ -45,4 +45,5 @@ jobs:
             done
             test $ok = 1
           done
-          gh release edit "$TAG" --draft=false --latest --target "$SHA"
+          # (--target 으로 옛 커밋을 가리키면 자동 작업 권한으로는 막힘 → 지금 main 에 표시)
+          gh release edit "$TAG" --draft=false --latest
