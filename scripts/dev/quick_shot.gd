@@ -302,10 +302,13 @@ func _run() -> void:
 			while not FileAccess.file_exists(room_file):
 				await get_tree().create_timer(0.3).timeout
 			await get_tree().create_timer(0.5).timeout
-			m._open_join_page()
-			await _wait_idle(m, "join")
-			m._join_edit.text = FileAccess.get_file_as_string(room_file).strip_edges()
-			m._on_join_pressed()
+			if OS.get_environment("REJOIN") != "":      # 껐다 켠 뒤 메인화면의 [다시 들어가기]
+				GameState.rejoin.begin(FileAccess.get_file_as_string(room_file).strip_edges())
+			else:
+				m._open_join_page()
+				await _wait_idle(m, "join")
+				m._join_edit.text = FileAccess.get_file_as_string(room_file).strip_edges()
+				m._on_join_pressed()
 		while get_tree().current_scene == null or not ("hold_loop" in get_tree().current_scene):
 			await get_tree().process_frame
 		var b: Node = get_tree().current_scene
@@ -346,6 +349,15 @@ func _run() -> void:
 				_netshot_t = Time.get_ticks_msec()
 				_netshot_n += 1
 				await _shot("nb_%s_%03d_%s" % [tag, _netshot_n, last_h])
+			if not is_instance_valid(b) or not b.is_inside_tree():      # 끊겨서 다시 들어가는 중이면 새로 열린 보드를 이어서 봄
+				while GameState.rejoin.busy and (get_tree().current_scene == null or not ("hold_loop" in get_tree().current_scene)):
+					await get_tree().process_frame
+				if get_tree().current_scene != null and "hold_loop" in get_tree().current_scene:
+					b = get_tree().current_scene
+					print("BOARD %s rejoined board" % tag)
+					for j in get_tree().root.get_children():
+						if "board" in j and "hug" in j:
+							j.board = b
 		print("BOARD %s back in %s, online=%s room=%s" % [tag, get_tree().current_scene.name if get_tree().current_scene else "?", Net.is_online(), Net.code])
 		if OS.get_environment("AGAIN") != "" and Net.is_online():      # 같은 방에서 한 판 더
 			await get_tree().create_timer(6.0).timeout
@@ -456,6 +468,89 @@ func _run() -> void:
 		await get_tree().create_timer(1.5).timeout
 		await _shot("nh_%s_%s_3results" % [gid, tag])
 		await get_tree().create_timer(3.0).timeout
+		get_tree().quit(0)
+		return
+	if "rejoinui" in _want:      # 다시 들어가기 화면들
+		Settings.language = "ko"
+		Settings.apply_language()
+		Settings.last_room = "ABCDE|%d" % int(Time.get_unix_time_from_system())
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		while get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu":
+			await get_tree().process_frame
+		await _wait_idle(get_tree().current_scene, "main", 4.0)
+		await get_tree().create_timer(1.5).timeout
+		await _shot("re_ask")
+		GameState.rejoin.busy = true
+		GameState.rejoin.follow(0.0, tr("Catching up with your friends…"))
+		for i in 40:
+			GameState.rejoin.follow(0.62, tr("Your friends are in a minigame. You'll join right after it."))
+			await get_tree().process_frame
+		await _shot("re_follow")
+		get_tree().quit(0)
+		return
+	# nethallre: 미니게임 모음에서 끊겼다 돌아오기. 방장이 게임을 세 판 연달아 시작
+	if "nethallrehost" in _want or "nethallrejoin" in _want:
+		var host := "nethallrehost" in _want
+		var rf := OS.get_environment("ROOMFILE")
+		Settings.language = "ko"
+		Settings.apply_language()
+		GameState.debug_auto_minigames = true
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		while get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu":
+			await get_tree().process_frame
+		var m: Node = get_tree().current_scene
+		await _wait_idle(m, "main", 4.0)
+		if host:
+			m._on_menu_pressed("collection", m._main_buttons[2])
+			await _wait_idle(m, "lobby")
+			m._lobby_add_cpu(2)
+			m._lobby_invite()
+			while Net.code == "":
+				await get_tree().process_frame
+			var f := FileAccess.open(rf, FileAccess.WRITE)
+			f.store_string(Net.code)
+			f.close()
+			while Net.peers.is_empty():
+				await get_tree().process_frame
+			await get_tree().create_timer(3.0).timeout
+			m._on_lobby_start()
+		else:
+			while not FileAccess.file_exists(rf):
+				await get_tree().create_timer(0.3).timeout
+			await get_tree().create_timer(0.5).timeout
+			m._open_join_page()
+			await _wait_idle(m, "join")
+			m._join_edit.text = FileAccess.get_file_as_string(rf).strip_edges()
+			m._on_join_pressed()
+		var last = null
+		var n := 0
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 260000:
+			await get_tree().process_frame
+			var h := get_tree().current_scene
+			if h == null or h.name != "MinigameHall":
+				continue
+			if h._current != last:
+				last = h._current
+				if is_instance_valid(last):
+					print("HALL %s %s cpu=%s" % ["h" if host else "c", last.get_script().resource_path.get_file(), h._players.map(func(q): return q["cpu"])])
+			var idle: bool = h._current == null or (is_instance_valid(h._current) and h._current is ResultBoard)
+			if host and not h._busy and idle and n < 3 and h.is_inside_tree():
+				await get_tree().create_timer(6.0).timeout
+				n += 1
+				print("HALL h play ", n)
+				if n == 1:
+					h._play("clam_snatch")
+				elif n == 2:
+					for c in h._layer.get_children():
+						if c is ResultBoard:
+							h._replay(c)
+							break
+				else:
+					h._back_to_picker()
+					await get_tree().create_timer(3.0).timeout
+					h._play("quick_draw")
+				await get_tree().create_timer(1.0).timeout
 		get_tree().quit(0)
 		return
 	# nethost / netjoin: 방 코드 온라인 점검 (로컬 중계 서버 + 창 두 개). 코드는 /tmp/dp_room.txt 로 넘김

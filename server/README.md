@@ -21,3 +21,7 @@ node server/relay.js
 ## 주소를 빌드 없이 바꾸기 (테스트용)
 - 환경변수 `DEEP_PARTY_SERVER=wss://…`
 - 또는 `%APPDATA%\Godot\app_userdata\DEEP PARTY\server_url.txt` 에 주소 한 줄
+
+## 바뀐 것 (2026-12-28)
+- 방장이 사라진 손님을 내보낼 수 있음(`kick`), 90초 넘게 조용한 연결은 자리를 비워 줌 → 끊긴 친구가 꽉 찬 방에도 다시 들어올 수 있음
+- Render 는 `server` 폴더가 바뀌면 자동으로 새로 올림 (그 순간 열려 있던 방은 닫힘)

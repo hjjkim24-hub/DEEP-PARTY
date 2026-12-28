@@ -187,6 +187,11 @@ func _ready() -> void:
 			var pe := int(GameState.players[int(q["slot"])].get("peer", -1))
 			if pe >= 0 and not Net.peers.has(pe):
 				_departed[int(q["slot"])] = true
+	if _online and Net.is_guest():
+		Settings.set_last_room(Net.code)      # 게임이 꺼져도 다시 들어올 수 있게
+		if GameState.rejoining:
+			_replay_begin()
+	GameState.rejoining = false
 	_dice = Dice3D.new()
 	add_child(_dice)
 	_camera = Camera3D.new()
@@ -215,6 +220,152 @@ func _warm_then_intro() -> void:
 	warming = false
 	if is_inside_tree():
 		_intro()
+
+
+# ── 다시 들어오기 (scripts/ui/rejoin.gd) ──────────────────────
+## 방장은 손님들에게 알린 것(고른 것 · 미니게임 결과 · 차례 끝 상태)을 처음부터 다 적어 둠(_log).
+## 돌아온 손님은 같은 씨앗으로 판을 처음부터 아주 빠르게 다시 진행하면서 그 기록을 차례대로 먹음(_feed).
+## 상태만 베껴 오면 바닥 그림 · 덫 · 촉수 같은 게 빠지기 쉬운데, 같은 길을 그대로 밟으므로 화면까지 똑같아짐.
+## 방장과 같은 차례까지 따라오면 그 차례가 끝나는 순간 자기 말을 돌려받음.
+const REPLAY_SPEED := 60.0
+var _log: Array = []        ## 방장: 손님들에게 알린 것 전부
+var _catch := {}            ## 방장: 돌아오는 중인 손님 peer → {slot, n: 마지막으로 따라온 차례, on: 기록을 보냈는지}
+var _syncing := -1          ## 방장: 지금 답을 기다리는 차례 번호
+var _replay := false        ## 손님: 따라잡는 중
+var _feed: Array = []       ## 손님: 아직 안 먹은 기록
+var _feed_open := false     ## 다음 차례 끝까지 먹어도 되는지
+var _fed := false           ## 기록을 받았는지
+var _re_ans := {}           ## 차례 번호 → "re_go" 더 따라오기 / "re_live" 내 말을 돌려받음
+var _mg_done := {}          ## 몇 번째 미니게임 → [등수 순서, 순위, 난수 자리]
+var _replay_keep := {}
+var _game_t := 0.0
+
+
+func _replay_begin() -> void:
+	_replay = true
+	_replay_keep = {"mute": AudioServer.is_bus_mute(0), "fps": Engine.max_fps, "vsync": DisplayServer.window_get_vsync_mode(), "t": Time.get_ticks_msec()}
+	AudioServer.set_bus_mute(0, true)
+	Net.to_host({"k": "re_ready"})
+
+
+## 매 프레임: 빠르게 · 소리 없이 · 그리지 않고
+func _replay_tick() -> void:
+	if warming:
+		return
+	if not get_tree().root.disable_3d:      # 그래픽 준비가 끝난 뒤부터
+		get_tree().root.disable_3d = true
+		Engine.max_fps = 0
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.time_scale = REPLAY_SPEED
+	var goal := _sync_n
+	for d: Dictionary in _feed:
+		if String(d.get("k", "")) == "bd_sync":
+			goal = maxi(goal, int(d.get("n", 0)))
+	var note := tr("Catching up with your friends…")
+	if _fed and goal <= _sync_n:
+		note = tr("Your friends are in a minigame. You'll join right after it.") if _replay_mg else tr("Almost there. You'll join when this turn ends.")
+	GameState.rejoin.follow(0.15 + 0.85 * (float(_sync_n) / maxf(1.0, goal)) if _fed else 0.1, note)
+
+
+var _replay_mg := false
+
+
+func _replay_end(live: bool = true) -> void:
+	if not _replay:
+		return
+	_replay = false
+	Engine.time_scale = 1.0
+	AudioServer.set_bus_mute(0, bool(_replay_keep["mute"]))
+	Engine.max_fps = int(_replay_keep["fps"])
+	DisplayServer.window_set_vsync_mode(_replay_keep["vsync"])
+	get_tree().root.disable_3d = false
+	if live:
+		_feed_open = true
+		_pump()
+		_dec_q.erase(GameState.my_slot)
+		_focus_my_pawn()      # 돌아오면 먼저 내 말부터
+		if OS.is_debug_build():
+			print("REJOIN live at sync %d (round %d) after %d ms" % [_sync_n, _round, Time.get_ticks_msec() - int(_replay_keep["t"])])
+	GameState.rejoin.done()
+
+
+## 기록을 다음 차례 끝까지 먹음 (한꺼번에 다 먹으면 뒷 차례의 결정을 앞 차례에서 써 버릴 수 있음)
+func _pump() -> void:
+	while _feed_open and not _feed.is_empty():
+		var d: Dictionary = _feed.pop_front()
+		_board_msg(0, d)
+		if _replay and String(d.get("k", "")) == "bd_sync":
+			_feed_open = false
+
+
+## 손님: 이 차례까지 따라왔는데 방장이 보낸 뒷 차례가 더 없으면 방장에게 묻고 답을 기다림
+func _replay_ask(n: int) -> void:
+	if _feed.any(func(d: Dictionary) -> bool: return String(d.get("k", "")) == "bd_sync"):
+		_feed_open = true
+		_pump()
+		return
+	Net.to_host({"k": "bd_ack", "n": n})
+	while is_inside_tree() and _online and not _re_ans.has(n):
+		await get_tree().process_frame
+	if _re_ans.get(n, "") == "re_live":
+		_replay_end()
+	else:
+		_feed_open = true
+		_pump()
+
+
+## 방장: 손님들에게 알리고 적어 둠
+func _tell(d: Dictionary) -> void:
+	Net.broadcast(d)
+	if Net.is_host():
+		_log.append(d)
+
+
+## 방장: 판 도중에 누가 방에 들어옴 → 하던 사람이면 자리를 찾아 줌
+func _on_rejoin_hello(from: int, d: Dictionary) -> void:
+	if String(d.get("ver", "")) != Net.BUILD:
+		Net.send_to(from, {"k": "old_ver", "ver": Net.BUILD})
+		return
+	var slot := GameState.slot_of_uid(String(d.get("uid", "")))
+	if slot < 0:
+		Net.send_to(from, {"k": "playing"})
+		return
+	for pe in _catch.keys():      # 돌아오다 또 끊긴 옛 연결
+		if int(_catch[pe]["slot"]) == slot and int(pe) != from:
+			_catch.erase(pe)
+			Net.kick(int(pe))
+	if not _departed.has(slot):      # 방장이 아직 끊긴 줄 모르고 있었음 (인터넷 주소가 바뀐 경우 등)
+		var old := int(GameState.players[slot].get("peer", -1))
+		if old != from:
+			Net.kick(old)
+		_gone(slot)
+	_catch[from] = {"slot": slot, "n": -1, "on": false}
+	if OS.is_debug_build():
+		print("REJOIN host: slot %d is back as peer %d (sync %d)" % [slot, from, _sync_n])
+	if _ended or _game_over:
+		Net.send_to(from, {"k": "re_wait"})
+		return
+	Net.send_to(from, {"k": "re_ok", "slot": slot, "board": GameState.selected_board, "seed": GameState.board_seed, "mode": GameState.selected_mode,
+		"scene": scene_file_path, "players": GameState.players, "lim": GameState.debug_round_limit})
+
+
+## 방장: 이 자리 사람이 없음 → 자동으로. 서버가 그 연결 번호를 다른 사람(다시 들어온 본인 포함)에게 또 줄 수 있어서 번호도 지워 둠
+func _gone(slot: int) -> void:
+	_departed[slot] = true
+	GameState.players[slot]["peer"] = 900 + slot
+
+
+## 방장: 따라온 손님에게 자기 말을 돌려줌
+func _hand_back(peer: int, n: int) -> void:
+	var slot := int(_catch[peer]["slot"])
+	_catch.erase(peer)
+	GameState.players[slot]["peer"] = peer
+	_departed.erase(slot)
+	_at.erase(slot)
+	_dec_q.erase(slot)
+	Net.send_to(peer, {"k": "re_live", "n": n})
+	if OS.is_debug_build():
+		print("REJOIN host: slot %d live again at sync %d" % [slot, n])
 
 
 func _setup_pawns() -> void:
@@ -332,7 +483,7 @@ func _ctl(p: Dictionary) -> String:
 	if bool(p["cpu"]):
 		return "cpu"
 	if int(p["slot"]) == GameState.my_slot:
-		return "me"
+		return "remote" if _replay else "me"      # 따라잡는 동안은 내 말도 기록대로
 	if not _online:
 		return "me"
 	if Net.is_host() and _departed.has(int(p["slot"])):
@@ -355,7 +506,7 @@ func _use_aux(p: Dictionary) -> RandomNumberGenerator:
 ## 내가(또는 방장이 대신) 고른 것을 모두에게
 func _put_dec(p: Dictionary, v: Variant) -> void:
 	if _online and _ctl(p) in ["me", "proxy"]:
-		Net.broadcast({"k": "bd", "s": int(p["slot"]), "v": Marshalls.variant_to_base64(v)})
+		_tell({"k": "bd", "s": int(p["slot"]), "v": Marshalls.variant_to_base64(v)})
 
 
 ## 다른 PC 사람이 고를 때까지 기다림.
@@ -375,7 +526,7 @@ func _get_dec(p: Dictionary, instead: Variant, tell: bool = true) -> Variant:
 			if OS.is_debug_build():
 				print("BDEC lost slot %d at sync %d -> %s" % [s, _sync_n, str(instead)])
 			if Net.is_host():
-				Net.broadcast({"k": "bd", "s": s, "v": Marshalls.variant_to_base64(instead)})
+				_tell({"k": "bd", "s": s, "v": Marshalls.variant_to_base64(instead)})
 			return instead
 		await get_tree().process_frame
 	_waiting_label(p, false)
@@ -519,11 +670,45 @@ func _bottom_busy() -> bool:
 
 
 func _on_board_net(from: int, d: Dictionary) -> void:
+	if _replay:
+		match String(d.get("k", "")):
+			"re_log":
+				_feed = bytes_to_var(Marshalls.base64_to_raw(String(d["z"])).decompress(int(d["len"]), FileAccess.COMPRESSION_ZSTD))
+				_fed = true
+				_feed_open = true
+				_pump()
+				return
+			"re_go", "re_live":
+				_re_ans[int(d.get("n", 0))] = String(d["k"])
+				return
+			"bd_exit":
+				pass
+			_:
+				if _fed:      # 기록을 받기 전에 온 소식은 기록에 이미 들어 있음
+					_feed.append(d)
+					_pump()
+				return
+	_board_msg(from, d)
+
+
+func _board_msg(from: int, d: Dictionary) -> void:
 	match String(d.get("k", "")):
+		"hello":
+			if Net.is_host():
+				_on_rejoin_hello(from, d)
+		"re_ready":
+			if Net.is_host() and _catch.has(from):
+				var raw := var_to_bytes(_log)
+				Net.send_to(from, {"k": "re_log", "len": raw.size(), "z": Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_ZSTD))})
+				_catch[from]["on"] = true
+		"bd_mgr":
+			_mg_done[int(d.get("no", 0))] = Marshalls.base64_to_variant(String(d.get("v", "")))
 		"bd":
 			var s := int(d.get("s", -1))
 			var v = Marshalls.base64_to_variant(String(d.get("v", "")))
-			if s == GameState.my_slot and not (Net.is_host()):
+			if Net.is_host():
+				_log.append({"k": "bd", "s": s, "v": d.get("v", "")})
+			if s == GameState.my_slot and not (Net.is_host()) and not _replay:
 				return      # 내 것을 방장이 대신 정한 것: 다른 손님들이 볼 것
 			if not _dec_q.has(s):
 				_dec_q[s] = []
@@ -545,9 +730,20 @@ func _on_board_net(from: int, d: Dictionary) -> void:
 			if not _acks.has(n):
 				_acks[n] = {}
 			_acks[n][from] = true
+			if _catch.has(from):
+				_catch[from]["n"] = n
+				if n != _syncing:
+					Net.send_to(from, {"k": "re_go", "n": n})      # 방장은 이미 그 뒤 → 더 따라오기
 		"bd_exit":
 			if Net.is_guest():
 				_exit_to_menu(true)
+
+
+func _slot_of_peer(peer: int) -> int:
+	for q in _pawns:
+		if int(GameState.players[int(q["slot"])].get("peer", -999)) == peer:
+			return int(q["slot"])
+	return -1
 
 
 ## 차례가 끝날 때: 방장이 상태를 보내고 손님들이 받을 때까지 기다림 (서로 너무 앞서가지 않게 + 어긋남 보정)
@@ -561,17 +757,31 @@ func _net_sync() -> void:
 		for q in _pawns:
 			st["pawns"][int(q["slot"])] = [int(q["tile"]), int(q["coins"]), 0, int(q.get("hearts", 0)), int(q.get("shield", 0)), bool(q.get("alive", true)), bool(q.get("keg", false))]
 		st["more"] = _sync_more()
-		Net.broadcast({"k": "bd_sync", "n": n, "st": Marshalls.variant_to_base64(st)})
+		if OS.is_debug_build() and OS.get_environment("LOOKCHECK") != "":      # 점검: 화면에 그려진 것까지 비교
+			st["look"] = load("res://scripts/dev/look_check.gd").sig(self)
+			for wr in load("res://scripts/dev/look_check.gd").wrong(st["look"]):
+				print("LOOKWRONG h sync %d %s" % [n, wr])
+		_syncing = n
+		_tell({"k": "bd_sync", "n": n, "st": Marshalls.variant_to_base64(st)})
 		var t0 := Time.get_ticks_msec()
 		while is_inside_tree() and Time.get_ticks_msec() - t0 < 15000:
 			var got: Dictionary = _acks.get(n, {})
 			var all := true
 			for peer in Net.peers:
-				if not got.has(peer):
+				if got.has(peer):
+					continue
+				if _catch.has(peer):      # 돌아오는 중인 손님은 바로 앞 차례까지 따라왔을 때만 기다림
+					if int(_catch[peer]["n"]) >= n - 1 and bool(_catch[peer]["on"]):
+						all = false
+				elif _slot_of_peer(int(peer)) >= 0:
 					all = false
 			if all:
 				break
 			await get_tree().process_frame
+		_syncing = -1
+		for peer in _catch.keys():
+			if (_acks.get(n, {}) as Dictionary).has(peer):
+				_hand_back(int(peer), n)
 		_acks.erase(n)
 	else:
 		var t0 := Time.get_ticks_msec()
@@ -588,6 +798,11 @@ func _net_sync() -> void:
 		var st = _sync_got.get(n)
 		_sync_got.erase(n)
 		if typeof(st) == TYPE_DICTIONARY:
+			if (st as Dictionary).has("look") and OS.is_debug_build():
+				var df: Array = load("res://scripts/dev/look_check.gd").diff(load("res://scripts/dev/look_check.gd").sig(self), st["look"])
+				print("LOOK %s sync %d replay=%s" % ["OK" if df.is_empty() else "DIFF", n, _replay])
+				for x in df.slice(0, 6):
+					print("LOOKDIFF sync %d (round %d) %s" % [n, _round, x])
 			_apply_sync(st)
 		# 그 차례에 안 쓰고 남은 결정은 버림 (다음 차례의 결정으로 잘못 쓰이지 않게)
 		var mark: Dictionary = _sync_mark.get(n, {})
@@ -596,6 +811,9 @@ func _net_sync() -> void:
 			while int(_dec_used.get(s, 0)) < int(mark[s]) and _dec_q.has(s) and not (_dec_q[s] as Array).is_empty():
 				(_dec_q[s] as Array).pop_front()
 				_dec_used[s] = int(_dec_used.get(s, 0)) + 1
+		if _replay:
+			await _replay_ask(n)
+			return
 		Net.to_host({"k": "bd_ack", "n": n})
 
 
@@ -690,21 +908,33 @@ func _apply_sync(st: Dictionary) -> void:
 func _on_board_peer_left(id: int) -> void:
 	if not Net.is_host():
 		return
+	_catch.erase(id)
 	for q in _pawns:
 		if int(GameState.players[int(q["slot"])].get("peer", -999)) == id:
-			_departed[int(q["slot"])] = true
+			_gone(int(q["slot"]))
 
 
 func _on_board_lost(msg: String) -> void:
 	if not _online:
+		if GameState.return_to == "lobby" and GameState.my_slot != 0 and msg != "The host closed the room.":      # 판이 끝나 방으로 돌아가는 사이에 끊김
+			GameState.return_to = ""
+			GameState.restore_offline()
+			GameState.rejoin.begin(Net.last_code)
 		return
 	_online = false      # 방장도 손님도 메뉴로 돌아가 이유를 봄 (다시 모이기 쉽게)
 	var me := {"kind": "host", "color": 0}
 	if not GameState.my_profile.is_empty():
 		me.merge(GameState.my_profile, true)
 		me["kind"] = "host"
+	var guest := GameState.my_slot != 0
 	GameState.players = [me, {}, {}, {}]
 	GameState.my_slot = 0
+	_replay_end(false)
+	if guest and msg != "The host closed the room.":      # 내 연결이 끊긴 것 → 메뉴 뒤에서 알아서 다시 들어감
+		GameState.rejoin.begin(Net.last_code)
+		_exit_to_menu(true)
+		return
+	Settings.set_last_room("")
 	GameState.return_to = "toast:" + msg
 	_exit_to_menu(true)
 
@@ -763,6 +993,9 @@ func _process(delta: float) -> void:
 			_focus = Vector3(lerpf(_focus.x, fp.x, a), lerpf(_focus.y, fp.y, 1.0 - exp(-delta * 2.4)), lerpf(_focus.z, fp.z, a))
 		else:
 			_focus = _focus.lerp(_follow.position, 1.0 - exp(-delta * 7.0))
+	_game_t += delta
+	if _replay:
+		_replay_tick()
 	if _cam_turns():
 		_turn_camera(delta)
 	_smooth_zoom(delta)
@@ -2802,6 +3035,26 @@ func _float_text(p: Dictionary, text: String, col: Color, icon: Texture2D) -> vo
 
 
 # ── 칸 효과 ──────────────────────────────────────────────────
+## 칸에 도착 → 칸 효과. 점검할 때는 무엇이 달라졌는지 적어서, 발동이 빠지거나 PC 마다 다른지 비교 (LOOKCHECK)
+func _land(p: Dictionary) -> void:
+	if not OS.is_debug_build() or OS.get_environment("LOOKCHECK") == "":
+		await _tile_effect(p)
+		return
+	var t := int(p["tile"])
+	var kind := String(_tile_mods.get(t, world.spaces[t]["kind"])) + ("+trap" if _traps.has(t) and _trap_hits(t, p) else "") + ("+slip" if p.has("slip") else "")
+	var snap := func() -> String:
+		var o := []
+		for q in _pawns:
+			o.append("%s:%s,%s,%s,%s,%s" % [q["slot"], q["tile"], q["coins"], q.get("hearts", 0), (q.get("items", []) as Array).size(), int(q.get("skip", 0))])
+		return " ".join(o)
+	var was: String = snap.call()
+	var hint := shot_hint
+	var g0 := _game_t
+	await _tile_effect(p)
+	var now: String = snap.call()
+	print("TRIG %d slot %s tile %d %s | %s | %s | %s" % [_sync_n + 1, p["slot"], t, kind, "바뀜" if now != was else "그대로", now, "장면" if shot_hint != hint or _game_t - g0 > 0.7 else "아무 일 없음"])
+
+
 func _tile_effect(p: Dictionary) -> void:
 	var tile: int = p["tile"]
 	if _traps.has(tile) and _trap_hits(tile, p):
@@ -4626,12 +4879,36 @@ func _rank_at(order: Array, k: int) -> int:
 	return int(_mg_ranks.get(int(order[k]["slot"]), k))
 
 
+## 따라잡는 중: 미니게임은 하지 않고 결과만 (지금 친구들이 하는 중이면 끝날 때까지 기다림)
+func _replay_minigame() -> Array:
+	_rng.randi()      # 미니게임 씨앗 자리
+	_mg_no += 1
+	_replay_mg = true
+	while is_inside_tree() and _online and not _mg_done.has(_mg_no):
+		await get_tree().process_frame
+	_replay_mg = false
+	_mg_calls.erase(_mg_no)
+	if not _mg_done.has(_mg_no):
+		return _pawns.duplicate()
+	var r: Array = _mg_done[_mg_no]
+	_mg_ranks = r[1]
+	_rng.state = int(r[2])
+	var out := []
+	for s in r[0]:
+		for q in _pawns:
+			if int(q["slot"]) == int(s):
+				out.append(q)
+	return out
+
+
 ## 미니게임 한 판: 검은 화면 → 소개 화면(전용 음악, 미리보기, 준비) → 검은 화면 → 게임(게임별 음악) → 보드로
 func _play_minigame(id: String) -> Array:
 	if id == "" or not Minigames.LIST.has(id):
 		id = _next_from_deck()
 	else:
 		id = Minigames.pick(id, _rng)
+	if _replay:
+		return await _replay_minigame()
 	var auto := GameState.debug_autoplay or GameState.debug_auto_minigames
 	var hint_cb := func(h: String) -> void: shot_hint = h
 	var layer := CanvasLayer.new()
@@ -4653,7 +4930,7 @@ func _play_minigame(id: String) -> Array:
 	var mg_seed := _rng.randi() % 2000000000 + 1
 	_mg_no += 1
 	if net_mode == "host":
-		Net.broadcast({"k": "bd_mg", "no": _mg_no, "id": id, "seed": mg_seed})
+		_tell({"k": "bd_mg", "no": _mg_no, "id": id, "seed": mg_seed})
 	elif net_mode == "client":
 		# 어느 미니게임인지는 방장 말을 따름. 방장이 이 차례를 이미 끝냈으면 (나만 미니게임 칸에 선 셈) 그냥 돌아감
 		while is_inside_tree() and _online and not _mg_calls.has(_mg_no):
@@ -4713,6 +4990,8 @@ func _play_minigame(id: String) -> Array:
 	_mg_ranks = mg.final_ranks.duplicate()
 	for q in stand_in:
 		q["cpu"] = false
+	if net_mode == "host":      # 다시 들어오는 친구가 이 미니게임을 건너뛸 수 있게
+		_tell({"k": "bd_mgr", "no": _mg_no, "v": Marshalls.variant_to_base64([order.map(func(q: Dictionary) -> int: return int(q["slot"])), _mg_ranks, _rng.state])})
 	black.mouse_filter = Control.MOUSE_FILTER_STOP
 	Audio.stop_music(0.4)
 	await _fade_black(black, 1.0, 0.4)
@@ -5111,7 +5390,7 @@ func _spawn_coin_spaces(p: Dictionary, kind: String) -> void:
 		if not world.in_play(i) or i == world.start_index:
 			continue
 		var kd := String(world.spaces[i]["kind"])
-		if kd in ["start", "junction", "portal"]:
+		if kd in ["start", "junction", "portal", "goal"] or kd.begins_with("gate_"):      # 관문 · 도착점은 그대로
 			continue
 		if String(_tile_mods.get(i, "")) == "urchin" or _traps.has(i):
 			continue
@@ -5435,7 +5714,7 @@ func _open_shop(p: Dictionary) -> void:
 		card.mouse_exited.connect(hide_desc)
 		buy.mouse_entered.connect(show_desc)
 		buy.pressed.connect(func() -> void:
-			if buy.disabled:
+			if buy.disabled or not _shop_open:      # 닫은 뒤 창이 사라지는 동안 눌리면 산 사람만 사지고 친구들 화면과 어긋났음
 				return
 			_put_dec(p, gid)
 			_add_coins(p, -cost)
@@ -5558,6 +5837,9 @@ func _close_shop() -> void:
 	if not _shop_p.is_empty() and not _is_remote(_shop_p):
 		_put_dec(_shop_p, "close")
 	_shop_open = false
+	for bb in _shop_buys:
+		if is_instance_valid(bb[0]):
+			(bb[0] as Button).disabled = true
 	if is_instance_valid(_shop_panel):
 		var panel := _shop_panel
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -6180,11 +6462,15 @@ func _exit_to_menu(from_host: bool = false) -> void:
 	if _fade.color.a > 0.5 and not _intro_done and not from_host:
 		return
 	GameState.tutorial_active = false
+	_replay_end(false)
 	if _online:
+		Settings.set_last_room("")
 		_online = false
 		if Net.is_host():
 			# 방장이 나가면 모두 같은 방의 로비로
 			Net.broadcast({"k": "bd_exit"})
+			for pe in _catch:      # 돌아오던 친구도 로비 자리에
+				GameState.players[int(_catch[pe]["slot"])]["peer"] = int(pe)
 			GameState.return_to = "lobby"
 		elif (from_host or _ended) and Net.is_guest():
 			# 게임이 끝난 뒤 나가면 방은 그대로 · 같은 방 로비에서 방장을 기다림

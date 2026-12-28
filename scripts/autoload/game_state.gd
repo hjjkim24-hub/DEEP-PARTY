@@ -50,6 +50,8 @@ var board_online := false
 var board_seed := 0
 
 ## 다른 화면에서 메인화면으로 돌아올 때 바로 열 화면 ("mg_lobby" = 미니게임 로비). 메인화면이 읽고 비움
+var rejoining := false      ## 다음에 여는 보드는 하던 판을 따라잡는 것 (scripts/ui/rejoin.gd)
+var rejoin: Node            ## 끊긴 판으로 다시 들어가기
 var return_to := ""
 
 ## 튜토리얼 진행 중인지 (메인화면 TUTORIAL → 튜토리얼 보드 끝까지)
@@ -129,6 +131,25 @@ static func clean_slot(d: Dictionary) -> Dictionary:
 		if out.has(k):
 			out[k] = int(out[k])
 	return out
+
+
+## 온라인에서 나와 혼자로 (내 말 꾸미기는 그대로)
+func restore_offline() -> void:
+	var me := {"kind": "host", "color": 0}
+	if not my_profile.is_empty():
+		me.merge(my_profile, true)
+		me["kind"] = "host"
+	players = [me, {}, {}, {}]
+	my_slot = 0
+
+
+## 방장: 이 이름표를 가진 친구의 자리 (-1 = 없음)
+func slot_of_uid(uid: String) -> int:
+	if uid != "":
+		for i in MAX_PLAYERS:
+			if String(players[i].get("kind", "")) == "friend" and String(players[i].get("uid", "")) == uid:
+				return i
+	return -1
 
 
 func reset_lobby() -> void:
@@ -219,6 +240,15 @@ func player_color(slot: int) -> Color:
 
 # ── 게임 끄기 · 화면 옮기기 (멈춤 방지) ─────────────────────────
 ## 창 X 버튼도 여기서 처리 (설정 저장 후 바로 끔)
+func _ready() -> void:
+	_make_rejoin.call_deferred()
+
+
+func _make_rejoin() -> void:
+	rejoin = load("res://scripts/ui/rejoin.gd").new()
+	add_child(rejoin)
+
+
 func _enter_tree() -> void:
 	get_tree().set_auto_accept_quit(false)
 

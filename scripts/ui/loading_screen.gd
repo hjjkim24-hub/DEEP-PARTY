@@ -7,6 +7,7 @@ const COMPASS := preload("res://textures/ui/map/compass.png")
 
 var progress := 0.0
 var title := ""
+var note := ""        ## 아래 작은 글 ("" = 불러오는 중...)
 var _shown := 0.0
 var _t := 0.0
 
@@ -55,7 +56,7 @@ func _draw() -> void:
 	for px in [x0, x0 + w]:
 		var p := Vector2(px, y)
 		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), HudStyle.BRASS)
-	_center(tr("Loading..."), 22, y + 40.0, HudStyle.MUTED, HudStyle.SERIF)
+	_center(note if note != "" else tr("Loading..."), 22, y + 40.0, HudStyle.MUTED, HudStyle.SERIF)
 
 
 func _center(t: String, fs: int, y: float, col: Color, font: Font) -> void:

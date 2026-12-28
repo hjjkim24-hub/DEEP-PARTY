@@ -37,6 +37,7 @@ var menu_open := false   ## ESC 메뉴를 보는 중 (온라인에서는 게임�
 var role := ""          ## "" 오프라인, "host" 방장, "guest" 손님
 var code := ""
 var my_id := -1
+var last_code := ""      ## 마지막으로 들어갔던 방 (끊긴 뒤 다시 들어갈 때)
 var peers := {}          ## 방장 쪽: 손님 id → 이름
 
 var _ws: WebSocketPeer
@@ -157,6 +158,14 @@ func be_patient() -> void:
 	_slow_until = Time.get_ticks_msec() + 90000
 
 
+## 방장: 이 손님을 내보냄 (소리 없이 사라진 사람 · 다시 들어온 사람의 옛 연결). 서버에서도 자리를 비워 줌
+func kick(id: int) -> void:
+	_ghosts[id] = 0
+	_raw({"t": "kick", "id": id})
+	_links.erase(id)
+	peers.erase(id)
+
+
 ## 그 상대에게서 소식이 끊긴 지 얼마나 됐는지 (ms)
 func silent_ms(id: int) -> int:
 	var L: Link = _links.get(id)
@@ -181,7 +190,9 @@ func _check_silent(now: int) -> void:
 			continue
 		if OS.is_debug_build():
 			print("NETGONE %d silent for %d ms" % [int(id), now - L.heard])
-		_ghosts[int(id)] = 0
+		if role == "host":
+			_ghosts[int(id)] = 0
+			_raw({"t": "kick", "id": int(id)})
 		_drop_peer(int(id))
 
 
@@ -809,6 +820,7 @@ func _handle(m: Dictionary) -> void:
 			hosted.emit(code)
 		"joined":
 			code = String(m["code"])
+			last_code = code
 			my_id = int(m["id"])
 			_new_link(0)
 			_direct_begin()

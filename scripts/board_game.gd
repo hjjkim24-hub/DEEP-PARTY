@@ -102,7 +102,7 @@ func _game_loop() -> void:
 			if _over():
 				Engine.time_scale = 1.0
 				break
-			await _tile_effect(p)
+			await _land(p)
 			Engine.time_scale = 1.0
 			# 다음 사람으로 바로 넘기지 않고 잠깐 숨 돌림 (방금 일어난 일을 볼 시간)
 			await get_tree().create_timer(Rules.TURN_GAP, false).timeout

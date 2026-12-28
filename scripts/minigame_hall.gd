@@ -289,6 +289,7 @@ func _play(id: String, seed_: int = 0) -> void:
 	_busy = true
 	_playing_id = id
 	_seed = seed_ if seed_ != 0 else randi() % 2000000000 + 1
+	_seat_back()
 	if _net == "host":
 		Net.broadcast({"k": "hall_play", "id": id, "seed": _seed})
 	_run_token += 1
@@ -373,13 +374,16 @@ func _replay(results: Control, seed_: int = 0) -> void:
 		return
 	_busy = true
 	_seed = seed_ if seed_ != 0 else randi() % 2000000000 + 1
+	_seat_back()
 	if _net == "host":
-		Net.broadcast({"k": "hall_again", "seed": _seed})
+		Net.broadcast({"k": "hall_again", "seed": _seed, "id": _playing_id})
 	_run_token += 1
 	var token := _run_token
 	Audio.stop_music(0.4)
 	await _fade_to(1.0, 0.4)
-	results.queue_free()
+	_ui.visible = false
+	if results:
+		results.queue_free()
 	await _run_game(_playing_id, token)
 
 
@@ -425,7 +429,10 @@ func _back_to_lobby(forced: bool = false) -> void:
 
 
 ## 온라인: 방장이 보낸 진행 신호 (손님 PC)
-func _on_net(_from: int, d: Dictionary) -> void:
+func _on_net(from: int, d: Dictionary) -> void:
+	if _net == "host" and String(d.get("k", "")) == "hello":
+		_on_rejoin_hello(from, d)
+		return
 	if _net != "client" or not is_inside_tree():
 		return
 	match String(d.get("k", "")):
@@ -433,16 +440,52 @@ func _on_net(_from: int, d: Dictionary) -> void:
 			if not _busy:
 				_play(String(d.get("id", "")), int(d.get("seed", 1)))
 		"hall_again":
-			var res := _layer.get_children().filter(func(n: Node) -> bool: return n.get_script() == null)
-			if not res.is_empty():
-				_replay(res[0], int(d.get("seed", 1)))
+			# (결과 화면을 ResultBoard 로 바꾼 뒤 여기서 못 찾아서, 방장만 다시 하고 친구는 결과 화면에 멈춰 있었음)
+			var res := _layer.get_children().filter(func(n: Node) -> bool: return n is ResultBoard and not n.is_queued_for_deletion())
+			_playing_id = String(d.get("id", _playing_id))
+			_replay(res[0] if not res.is_empty() else null, int(d.get("seed", 1)))      # 막 돌아온 사람은 결과 화면이 없음
 		"hall_list":
 			_back_to_picker()
 		"hall_lobby":
 			_back_to_lobby(true)
 
 
+## 방장: 끊겼던 친구가 돌아옴 → 자리를 찾아 주고 다음 판부터 자기 말을 움직이게
+var _back := {}      ## slot → 새 연결 번호
+
+
+func _on_rejoin_hello(from: int, d: Dictionary) -> void:
+	if String(d.get("ver", "")) != Net.BUILD:
+		Net.send_to(from, {"k": "old_ver", "ver": Net.BUILD})
+		return
+	var slot := GameState.slot_of_uid(String(d.get("uid", "")))
+	if slot < 0:
+		Net.send_to(from, {"k": "playing"})
+		return
+	for old in [int(GameState.players[slot].get("peer", -1)), int(_back.get(slot, -1))]:
+		if old >= 0 and old != from and Net.peers.has(old):
+			Net.kick(old)
+	_back[slot] = from
+	if not _busy or _current == null:
+		_seat_back()
+	Net.send_to(from, {"k": "re_hall", "slot": slot, "mode": GameState.selected_mode, "players": GameState.players})
+
+
+func _seat_back() -> void:
+	for slot in _back:
+		if Net.peers.has(int(_back[slot])):
+			GameState.players[int(slot)]["peer"] = int(_back[slot])
+			for p in _players:
+				if int(p["slot"]) == int(slot):
+					p["cpu"] = false
+	_back.clear()
+
+
 func _on_lost(msg: String) -> void:
+	if _net == "client" and msg != "The host closed the room.":      # 내 연결이 끊긴 것 → 알아서 다시 들어감
+		GameState.rejoin.begin(Net.last_code)
+		_leave_to_menu("")
+		return
 	if _net == "client":
 		_leave_to_menu(msg)
 	else:

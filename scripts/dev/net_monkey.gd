@@ -29,7 +29,7 @@ func _process(delta: float) -> void:
 		return
 	_t = pace * rng.randf_range(0.5, 1.8)
 	var sc := get_tree().current_scene
-	if sc == null:
+	if sc == null or GameState.rejoin.visible:      # 다시 들어가는 화면의 [그만두기] 는 누르지 않음
 		return
 	if Net.typing:      # 채팅창이 열렸으면 글을 쓰고 보냄 (SPACE · 숫자 · W 가 게임으로 새지 않는지도 같이)
 		var wait0 = sc.get("_awaiting_roll")

@@ -7,6 +7,7 @@
 //                                     실패 {t:"error", code:"no_room"|"full"|"bad"}
 //   보냄 {t:"msg", to, d}  (to = 받는 id, -1 = 나 빼고 모두) → 받는 쪽 {t:"msg", from, d}
 //   나가면 남은 사람들에게 {t:"peer_left", id}. 방장이 나가면 {t:"room_closed"} 후 방 없어짐
+//   보냄 {t:"kick", id}  (방장만) → 그 손님을 내보냄. 90초 넘게 조용한 연결도 내보냄
 //   보냄 {t:"ping"} → 받음 {t:"pong"}
 
 "use strict";
@@ -152,6 +153,12 @@ function handle(sock, text) {
       }
       break;
     }
+    case "kick": {      // 방장만: 소리 없이 사라진 손님의 자리를 비움 (그 사람이 다시 들어올 수 있게)
+      const room = rooms.get(sock.room);
+      const s = room && sock.pid === 0 && m.id > 0 ? room.peers.get(m.id) : null;
+      if (s) { leave(s); s.destroy(); }
+      break;
+    }
     case "leave":
       leave(sock);
       break;
@@ -176,7 +183,7 @@ server.on("upgrade", (req, sock) => {
   sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
     `Sec-WebSocket-Accept: ${accept}\r\n\r\n`);
   sock.setNoDelay(true);
-  sock.room = null; sock.pid = -1;
+  sock.room = null; sock.pid = -1; sock.heard = Date.now();
   const st = { buf: Buffer.alloc(0), frag: [] };
   let closed = false;
   const close = () => {
@@ -186,14 +193,18 @@ server.on("upgrade", (req, sock) => {
     try { sendFrame(sock, 0x8, Buffer.alloc(0)); } catch {}
     sock.end();
   };
-  sock.on("data", (chunk) => parseFrames(st, chunk, (txt) => handle(sock, txt), close, (p) => sendFrame(sock, 0xA, p)));
+  sock.on("data", (chunk) => { sock.heard = Date.now(); parseFrames(st, chunk, (txt) => handle(sock, txt), close, (p) => sendFrame(sock, 0xA, p)); });
   sock.on("close", close);
   sock.on("error", close);
 });
 
 // 무료 클라우드가 조용한 연결을 끊지 않게 25초마다 ping
 setInterval(() => {
-  for (const room of rooms.values()) for (const s of room.peers.values()) sendFrame(s, 0x9, Buffer.alloc(0));
+  const now = Date.now();
+  for (const room of [...rooms.values()]) for (const s of [...room.peers.values()]) {
+    if (now - s.heard > 90000) { leave(s); s.destroy(); continue; }      // 90초 넘게 아무 소식 없음 = 사라진 연결 (자리를 비워 줌)
+    sendFrame(s, 0x9, Buffer.alloc(0));
+  }
 }, 25000);
 
 server.listen(PORT, () => log(`DEEP PARTY relay listening on :${PORT}`));

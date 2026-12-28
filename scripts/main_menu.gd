@@ -2371,6 +2371,29 @@ func _play_intro() -> void:
 	await get_tree().create_timer(1.05).timeout
 	_busy = false
 	_main_buttons[0].grab_focus()
+	_ask_rejoin()
+
+
+## 온라인 판 도중에 게임이 꺼졌다 켜졌으면: 다시 들어갈지 물어봄
+func _ask_rejoin() -> void:
+	var code := Settings.room_to_rejoin()
+	if code == "" or Net.is_online() or GameState.rejoin == null or GameState.rejoin.busy or _current != "main":
+		return
+	if OS.is_debug_build() and OS.get_environment("REJOINASK") == "":
+		return
+	var d := RuleDialog.new()
+	d.setup(tr("You were in a game"), tr("If your friends are still playing, you can pick up where you left off."))
+	var row := d.add_row()
+	var yes := d.add_button(row, tr("Rejoin"), true)
+	var no := d.add_button(row, tr("Not now"))
+	add_child(d)
+	move_child(d, _fade.get_index())
+	yes.pressed.connect(func() -> void:
+		d.close()
+		GameState.rejoin.begin(code))
+	no.pressed.connect(func() -> void:
+		Settings.set_last_room("")
+		d.close())
 
 
 func _show_page(id: String) -> void:
@@ -2648,7 +2671,7 @@ func _on_net_hosted(code: String) -> void:
 func _on_net_joined(_code: String, _id: int) -> void:
 	_join_status.text = tr("Joined! Waiting for the host…")
 	# 내 말 꾸미기를 방장에게 (자리는 방장이 정해서 로비 정보로 알려 줌)
-	Net.to_host({"k": "hello", "ver": Net.BUILD, "profile": GameState.my_profile})
+	Net.to_host({"k": "hello", "ver": Net.BUILD, "profile": GameState.my_profile, "uid": Settings.my_uid()})
 
 
 ## 서버가 바로 안 받음 (무료 서버는 한동안 안 쓰면 잠들어서 깨는 데 1분쯤 걸림)
@@ -2663,6 +2686,7 @@ func _on_net_failed(reason: String) -> void:
 	var msg: String = {
 		"no_room": "No room with that code. Check the letters and try again.",
 		"full": "That room is full.",
+		"playing": "That game has already started.",
 	}.get(reason, "Can't reach the server. Check your internet connection.")
 	if _current == "join":
 		_join_status.text = tr(msg)
@@ -2723,7 +2747,7 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 							col = int(p.get("color", GameState.first_free_color()))
 							if GameState.color_owner(col) != i:
 								col = GameState.first_free_color()
-						var np := {"kind": "friend", "peer": from, "color": col}
+						var np := {"kind": "friend", "peer": from, "color": col, "uid": String(d.get("uid", p.get("uid", "")))}
 						for c in GameState.COSMETIC_CATEGORIES:
 							if prof.has(c):
 								np[c] = String(prof[c])
@@ -2749,6 +2773,10 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 		"full":
 			Net.leave()
 			_on_net_failed("full")
+		"playing":
+			if not GameState.rejoin.busy:
+				Net.leave()
+				_on_net_failed("playing")
 		"go_hall":
 			_start_minigame_hall()
 		"go_board":
@@ -2831,6 +2859,11 @@ func _restore_offline() -> void:
 
 ## 방이 닫히거나 연결이 끊김
 func _on_net_lost(msg: String) -> void:
+	if _joined_as_guest and msg == "Lost connection to the server." and not GameState.rejoin.busy:      # 대기방에서 내 연결이 끊김 → 알아서 다시
+		_joined_as_guest = false
+		_restore_offline()
+		GameState.rejoin.begin(Net.last_code)
+		return
 	_toast(tr(msg))
 	if _joined_as_guest or _current == "join" or GameState.my_slot != 0:
 		_joined_as_guest = false

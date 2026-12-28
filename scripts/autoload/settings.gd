@@ -36,6 +36,8 @@ var language := "en"
 var auto_follow := true  ## 다른 사람 차례에 카메라가 그 말을 따라감 (끄면 카메라가 그대로 있음)
 var quality_picked := false   ## 그래픽카드에 맞춰 품질을 한 번 골라 줬는지
 var auto_smooth := true  ## 게임이 느려지면 3D 해상도를 살짝 낮췄다가 여유가 생기면 되돌림
+var uid := ""           ## 이 컴퓨터의 이름표 (무작위). 끊겼다 돌아왔을 때 방장이 내 자리를 찾는 데 씀
+var last_room := ""     ## 하던 온라인 판: "방코드|시각" (게임이 꺼졌다 켜졌을 때 다시 들어갈 수 있게). 제대로 끝내면 비움
 var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
 
@@ -71,6 +73,8 @@ func load_settings() -> void:
 	auto_follow = bool(cfg.get_value("general", "auto_follow", auto_follow))
 	auto_smooth = bool(cfg.get_value("video", "auto_smooth", auto_smooth))
 	quality_picked = bool(cfg.get_value("video", "quality_picked", false))
+	uid = String(cfg.get_value("online", "uid", ""))
+	last_room = String(cfg.get_value("online", "last_room", ""))
 
 
 ## 처음 켤 때 한 번: 그래픽카드 이름을 보고 알맞은 품질로 시작 (예전엔 누구나 '높음' 이라 GTX 1060 급에서 버거웠음).
@@ -81,6 +85,32 @@ func _pick_quality() -> void:
 	quality_picked = true
 	gfx_quality = mini(gfx_quality, quality_for(RenderingServer.get_video_adapter_name()))
 	save_settings()
+
+
+func my_uid() -> String:
+	var env := OS.get_environment("DP_UID")      # 점검용: 한 컴퓨터에 창 여러 개
+	if env != "":
+		return env
+	if uid == "":
+		uid = Crypto.new().generate_random_bytes(8).hex_encode()
+		save_settings()
+	return uid
+
+
+func set_last_room(code: String) -> void:
+	var v := "%s|%d" % [code, int(Time.get_unix_time_from_system())] if code != "" else ""
+	if v == last_room:
+		return
+	last_room = v
+	save_settings()
+
+
+## 게임을 껐다 켰을 때 돌아갈 만한 방 (3시간 안)
+func room_to_rejoin() -> String:
+	var a := last_room.split("|")
+	if a.size() < 2 or Time.get_unix_time_from_system() - float(a[1]) > 10800.0:
+		return ""
+	return a[0]
 
 
 static func quality_for(gpu: String) -> int:
@@ -107,6 +137,8 @@ func save_settings() -> void:
 	cfg.set_value("general", "language", language)
 	cfg.set_value("general", "nickname", nickname)
 	cfg.set_value("general", "auto_follow", auto_follow)
+	cfg.set_value("online", "uid", uid)
+	cfg.set_value("online", "last_room", last_room)
 	cfg.save(SAVE_PATH)
 
 

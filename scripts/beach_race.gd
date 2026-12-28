@@ -316,10 +316,12 @@ func _game_loop() -> void:
 			elif bool(p.get("gate_fail", false)):
 				p.erase("gate_fail")      # 관문에서 막힘: 칸 효과 없음
 			elif not _game_over:
-				await _tile_effect(p)
+				await _land(p)
 			_check_coin_goal()
 			await get_tree().create_timer(Rules.TURN_GAP, false).timeout
 			await _net_sync()
+		if not _game_over:      # 타일 변환 카드로 바뀐 칸은 3라운드 뒤 원래대로 (전에는 이 맵에서만 영영 안 돌아왔음)
+			await _expire_coin_mods(r)
 	_highlight_chip({})
 	await _victory_moment()
 	await _show_results()
@@ -628,6 +630,7 @@ func _after_roll(p: Dictionary, n: int) -> int:
 		shot_hint = "82_lighthouse_stairs"
 		Audio.play("remove")
 		await _rule_card(tr("LIGHTHOUSE STAIRS"), tr("Your total, or either die on its own, must match the tiles left.\nRoll too high and you stay where you are this turn."), 2.6)
+		p["gate_fail"] = true      # 제자리: 서 있던 칸 효과가 또 나지 않게
 		return 0
 	return n
 
@@ -1565,11 +1568,15 @@ func _banana_slip(p: Dictionary) -> void:
 func _sync_more() -> Dictionary:
 	var m := super()
 	m["bananas"] = _bananas.duplicate()
+	m["coin_mods"] = _coin_mods.duplicate(true)
 	return m
 
 
 func _apply_more(m: Dictionary) -> void:
 	super(m)
+	if m.has("coin_mods") and var_to_str(m["coin_mods"]) != var_to_str(_coin_mods):
+		print("BFIX coin_mods")
+		_coin_mods = (m["coin_mods"] as Dictionary).duplicate(true)
 	var b: Dictionary = m.get("bananas", {})
 	if var_to_str(b) == var_to_str(_bananas):
 		return
@@ -2195,6 +2202,9 @@ func _push_back(q: Dictionary, n: int) -> int:
 func _tile_effect(p: Dictionary) -> void:
 	if p.has("slip"):      # 걷다가 남의 바나나 껍질을 밟음 → 미끄러지고 이번 차례 끝 (칸 효과 없음)
 		await _banana_slip(p)
+		return
+	if _tile_mods.has(int(p["tile"])):      # 타일 변환 카드로 바뀐 칸: 보이는 그림대로 (전에는 그림만 동전 칸이고 옛 효과가 났음)
+		await super(p)
 		return
 	match String(world.spaces[int(p["tile"])]["kind"]):
 		"wave":
