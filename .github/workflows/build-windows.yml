@@ -4,7 +4,7 @@
 #  2) exe 내보내기
 #  3) 자동 점검: 메뉴 화면들을 한 바퀴 돌려서 스크립트 오류가 있으면 중단
 #  (게임 전체 자동 촬영은 full-tour.yml 로 분리 — 요청할 때만 실행)
-#  4) Releases 에 올리기
+#  4) Releases 에 DeepParty.zip 올리기 (exe + pck. 한 파일로 합치면 백신이 오해함)
 name: Build Windows exe
 
 on:
@@ -57,6 +57,10 @@ jobs:
           $f = "scripts/autoload/build_id.gd"
           (Get-Content $f -Raw) -replace 'const ID := "dev"', 'const ID := "${{ github.run_number }}"' | Set-Content $f -NoNewline
           Select-String -Path $f -Pattern "const ID"
+          # exe 속성(버전)에도 같은 번호: 만든 곳 · 버전이 비어 있는 exe 는 백신이 의심함
+          $p = "export_presets.cfg"
+          (Get-Content $p -Raw) -replace '(application/(?:file|product)_version)="[^"]*"', '$1="1.0.${{ github.run_number }}.0"' | Set-Content $p -NoNewline
+          Select-String -Path $p -Pattern "_version|company_name|embed_pck"
 
       - name: Import assets
         run: |
@@ -80,7 +84,47 @@ jobs:
           $bad = Select-String -Path export.log -Pattern "SCRIPT ERROR|Could not start rcedit|rcedit failed"
           if ($bad) { Write-Host "::error::Export problems"; $bad | ForEach-Object { Write-Host $_.Line }; exit 1 }
           & $env:GODOT --headless --path . -s res://tools/write_licenses.gd -- build/LICENSES.txt
-          Get-Item "build/DeepParty.exe" | Format-Table Name, Length
+          # 게임 자료(pck)를 exe 안에 넣지 않고 옆에 따로 둠 (넣으면 백신이 바이러스로 오해함)
+          if (-not (Test-Path "build/DeepParty.pck")) { Write-Host "::error::DeepParty.pck is missing"; exit 1 }
+          Get-ChildItem build | Format-Table Name, Length
+          (Get-Item "build/DeepParty.exe").VersionInfo | Format-List CompanyName, ProductName, FileDescription, FileVersion, LegalCopyright
+          exit 0
+
+      - name: Make the zip
+        run: |
+          $ErrorActionPreference = "Stop"
+          $d = "build/DEEP PARTY"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item build/DeepParty.exe, build/DeepParty.pck, build/LICENSES.txt $d
+          $t = "1. 압축을 먼저 풉니다. (zip 안에서 바로 실행하면 켜지지 않습니다)`r`n2. DeepParty.exe 를 더블클릭하면 실행됩니다.`r`n`r`nDeepParty.exe 와 DeepParty.pck 는 항상 같은 폴더에 함께 있어야 합니다.`r`n바탕화면에서 켜고 싶으면 exe 를 옮기지 말고 바로 가기를 만듭니다.`r`n"
+          Set-Content -Path "$d/실행 방법.txt" -Value $t -Encoding utf8BOM -NoNewline
+          Compress-Archive -Path $d -DestinationPath build/DeepParty.zip -CompressionLevel Optimal
+          # 압축을 푼 그대로 켜지는지: 창 없이 잠깐 켜 봄
+          Expand-Archive build/DeepParty.zip "$env:RUNNER_TEMP\try"
+          $q = Start-Process "$env:RUNNER_TEMP\try\DEEP PARTY\DeepParty.exe" -ArgumentList "--headless", "--quit-after", "120" -PassThru
+          if (-not $q.WaitForExit(120000)) { $q.Kill(); Write-Host "::error::The unpacked game did not finish"; exit 1 }
+          Write-Host "Unpacked game exit code: $($q.ExitCode)"
+          if ($q.ExitCode -ne 0) { Write-Host "::error::The unpacked game did not start"; exit 1 }
+          Get-Item build/DeepParty.zip | Format-Table Name, Length
+
+      - name: Windows Defender scan (new files, and the last single-exe build to compare)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if (-not $mp) { Write-Host "::warning::Defender is not on this machine"; exit 0 }
+          & $mp.FullName -SignatureUpdate | Out-Host
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Out-Host
+          gh release download build-234 -p DeepParty.exe -D old 2>&1 | Out-Host
+          $found = $false
+          foreach ($f in "old/DeepParty.exe", "build/DeepParty.exe", "build/DeepParty.pck", "build/DeepParty.zip") {
+            if (-not (Test-Path $f)) { continue }
+            $full = (Resolve-Path $f).Path
+            $out = & $mp.FullName -Scan -ScanType 3 -File $full -DisableRemediation 2>&1 | Out-String
+            Write-Host "SCAN $f exit=$LASTEXITCODE`n$out"
+            if ($LASTEXITCODE -eq 2 -and $f -like "build/*" -and $out -match "Threat") { $found = $true }
+          }
+          if ($found) { Write-Host "::error::Windows Defender flagged the new build"; exit 1 }
           exit 0
 
       - name: Is the online server up? (information only)
@@ -105,9 +149,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: DEEP-PARTY-windows
-          path: |
-            build/DeepParty.exe
-            build/LICENSES.txt
+          path: build/DeepParty.zip
 
       # 가끔 파일 전송이 끝없이 멈춤 (build-216 · 234) → 6분이 넘으면 끊고 한 번 더. 그래도 안 되면 publish-release.yml 로 올리기만 다시
       - name: Publish to Releases
@@ -118,11 +160,9 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: "DEEP PARTY build ${{ github.run_number }}"
-          body: "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
+          body: "DeepParty.zip 을 받아 압축을 풀고, 폴더 안의 DeepParty.exe 를 더블클릭하면 실행됩니다. (설치 필요 없음, exe 와 pck 는 같은 폴더에 둡니다)"
           make_latest: true
-          files: |
-            build/DeepParty.exe
-            build/LICENSES.txt
+          files: build/DeepParty.zip
 
       - name: Publish to Releases (again)
         if: steps.pub.outcome != 'success'
@@ -131,8 +171,6 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: "DEEP PARTY build ${{ github.run_number }}"
-          body: "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
+          body: "DeepParty.zip 을 받아 압축을 풀고, 폴더 안의 DeepParty.exe 를 더블클릭하면 실행됩니다. (설치 필요 없음, exe 와 pck 는 같은 폴더에 둡니다)"
           make_latest: true
-          files: |
-            build/DeepParty.exe
-            build/LICENSES.txt
+          files: build/DeepParty.zip

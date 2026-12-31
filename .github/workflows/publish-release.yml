@@ -36,8 +36,8 @@ jobs:
           find out -type f -exec ls -la {} +
       - name: Upload (tries again if it stalls)
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "DEEP PARTY build ${TAG#build-}" --notes "DeepParty.exe 를 받아서 더블클릭하면 바로 실행됩니다. (설치 필요 없음)"
-          for f in $(find out -type f \( -name DeepParty.exe -o -name LICENSES.txt \)); do
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "DEEP PARTY build ${TAG#build-}" --notes "DeepParty.zip 을 받아 압축을 풀고, 폴더 안의 DeepParty.exe 를 더블클릭하면 실행됩니다. (설치 필요 없음, exe 와 pck 는 같은 폴더에 둡니다)"
+          for f in $(find out -type f \( -name DeepParty.zip -o -name DeepParty.exe -o -name LICENSES.txt \)); do
             ok=0
             for i in 1 2 3 4; do
               if timeout 300 gh release upload "$TAG" "$f" --clobber; then ok=1; break; fi

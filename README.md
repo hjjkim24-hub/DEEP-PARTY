@@ -5,12 +5,12 @@ Godot 4.3 이상에서 `project.godot`를 열고 F5로 실행하세요.
 ## 실행 파일(.exe) 만들기 — Godot 설치 없이 실행
 1. 이 폴더의 `build_windows.bat`을 더블클릭합니다.
 2. 처음 한 번은 Godot 4.3(약 60MB)과 내보내기 템플릿(약 1GB)을 자동으로 받습니다. 인터넷 속도에 따라 몇 분 걸려요. 받은 Godot은 `.build_tools` 폴더에만 들어가고 설치되지 않습니다.
-3. 끝나면 `build` 폴더가 열리고 `DeepParty.exe`가 생깁니다. 이 파일 하나만 있으면 Godot 없이 실행되고, 다른 PC로 복사해도 됩니다.
+3. 끝나면 `build` 폴더가 열리고 `DeepParty.exe`와 `DeepParty.pck`가 생깁니다. 두 파일을 같은 폴더에 두면 Godot 없이 실행되고, 다른 PC로 복사할 때도 둘을 함께 옮깁니다. (한 파일로 합치면 백신이 바이러스로 오해해서 일부러 나눴습니다: `export_presets.cfg`의 `embed_pck=false`)
 4. 게임을 고친 뒤 다시 실행하면 이번엔 다운로드 없이 몇 초 만에 새 exe가 나옵니다.
 
 Windows가 "PC 보호" 창을 띄우면 "추가 정보 → 실행"을 누르세요. (서명 안 된 새 exe라서 뜨는 경고예요. 스팀으로 배포하면 뜨지 않습니다.)
 
-GitHub로 자동 빌드: 이 폴더를 GitHub 저장소(main 브랜치)에 올리면 `.github/workflows/build-windows.yml`이 GitHub 서버에서 exe를 만들어 저장소의 **Releases**에 올려 줍니다. 내 PC에는 아무것도 받을 필요가 없어요.
+GitHub로 자동 빌드: 이 폴더를 GitHub 저장소(main 브랜치)에 올리면 `.github/workflows/build-windows.yml`이 GitHub 서버에서 exe를 만들어 저장소의 **Releases**에 `DeepParty.zip`으로 올려 줍니다. 만들 때마다 Windows Defender로 검사합니다. 내 PC에는 아무것도 받을 필요가 없어요.
 
 Godot 에디터로 직접 만들 때: 프로젝트 → 내보내기 → "Windows Desktop" 선택 → (템플릿이 없으면 "내보내기 템플릿 관리 → 다운로드") → 프로젝트 내보내기.
 

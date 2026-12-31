@@ -2,7 +2,7 @@
 setlocal
 rem ============================================================
 rem  DEEP PARTY - one-click Windows build
-rem  Makes build\DeepParty.exe (runs without Godot installed).
+rem  Makes build\DeepParty.exe + DeepParty.pck (keep both together).
 rem  First run downloads Godot 4.3 + export templates (~1 GB).
 rem ============================================================
 cd /d "%~dp0"
@@ -41,7 +41,7 @@ if not exist "%PROJ%\build\DeepParty.exe" goto fail_export
 "%GODOT%" --headless --path "%PROJ%" -s res://tools/write_licenses.gd -- build/LICENSES.txt
 
 echo.
-echo Done!  build\DeepParty.exe
+echo Done!  build\DeepParty.exe  (keep DeepParty.pck next to it)
 explorer "%PROJ%\build"
 pause
 exit /b 0
