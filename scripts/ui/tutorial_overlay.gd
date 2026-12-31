@@ -110,6 +110,8 @@ func _build_bubble() -> void:
 	_next.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_next.pressed.connect(next)
 	v.add_child(_next)
+	# 첫 안내가 나오기 전에는 쉬는 중: 빈 창이 뜨거나, 그 사이 스페이스를 눌러 튜토리얼이 통째로 끝나지 않게
+	_go_idle()
 
 
 ## 스페이스 · 엔터 = 다음 (눌러야 하는 단계가 아닐 때)
@@ -124,6 +126,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func start(step_list: Array) -> void:
 	steps = step_list
 	index = -1
+	_idle = false
+	_bubble.visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	next()
 
 
@@ -170,9 +175,9 @@ func _go_idle() -> void:
 
 
 func next() -> void:
+	if _idle:
+		return
 	if dynamic:
-		if _idle:
-			return
 		_go_idle()
 		step_done.emit()
 		return
