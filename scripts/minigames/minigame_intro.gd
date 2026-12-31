@@ -351,7 +351,6 @@ func _build() -> void:
 	# 미리보기: 미리 녹화한 영상(기본 말 · tools 의 --record-preview 로 만듦)을 틀기만 함.
 	# 들어갈 때 3D 미니게임을 새로 만들지 않아 멈칫하지 않음. 영상이 없는 미니게임만 예전처럼 직접 돌림
 	var video_path := "res://video/previews/%s.ogv" % game_id
-	var svc := SubViewportContainer.new()
 	if ResourceLoader.exists(video_path):
 		var vp := VideoStreamPlayer.new()
 		vp.stream = load(video_path)
@@ -381,6 +380,7 @@ func _build() -> void:
 				poster.visible = false)
 		vp.play.call_deferred()
 	else:
+		var svc := SubViewportContainer.new()
 		svc.stretch = true
 		svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		frame.add_child(svc)

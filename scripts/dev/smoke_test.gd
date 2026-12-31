@@ -32,6 +32,9 @@ func _drive(overlay: Node, on_step: Callable = Callable()) -> void:
 		await _sec(0.6)
 		if not is_instance_valid(overlay):
 			break
+		var sc := get_tree().current_scene
+		if sc and "_pages" in sc and sc._pages != null:      # 마지막 "이기는 법" 장: 부른 쪽에서 닫음
+			return
 		var idx: int = overlay.index
 		if idx != last:
 			last = idx
