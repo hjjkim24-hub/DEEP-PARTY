@@ -141,10 +141,10 @@ func _run() -> void:
 	m._on_lobby_start()
 	await _settle(m, "board")
 	await _shot("05_board_select")
-	m._select_board(2)
+	m._select_board(1)
 	await _sec(2.0)
 	await _shot("06_board_select_locked")
-	m._select_board(1)
+	m._select_board(0)
 	await _sec(0.5)
 	await _idle(m)
 	# 상자 열리는 연출 (실제로 들어가지는 않고 연출만)
@@ -184,7 +184,6 @@ func _run() -> void:
 	m._go_back()
 	await _settle(m, "main")
 	m._start_tutorial()
-	await _drive(m._tutorial, {0: "10_tut_welcome", 2: "11_tut_modes", 7: "12_tut_add_cpu", 13: "13_tut_hat", 17: "14_tut_board_box"})
 	while get_tree().current_scene == null or get_tree().current_scene.name != "TutorialBoard":
 		await get_tree().process_frame
 	var tb: Node = get_tree().current_scene

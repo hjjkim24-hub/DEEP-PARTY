@@ -11,6 +11,13 @@ var look: Dictionary = {}   ## 꾸미기 {"hat": "crown", ...}
 var size_factor := 0.62     ## 영역 높이 대비 말 크기 (위쪽은 모자 자리)
 var base_frac := 0.9        ## 받침대 위치 (영역 높이 비율)
 var _t := 0.0
+var _emo := ""              ## 미리 보는 감정 표현
+var _emo_t := 0.0
+
+
+func play_emote(id: String) -> void:
+	_emo = id
+	_emo_t = 0.0
 
 
 func _ready() -> void:
@@ -19,6 +26,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _emo != "":
+		_emo_t += delta
+		if _emo_t > float(EmoteKit.DUR[_emo]):
+			_emo = ""
 	queue_redraw()
 
 
@@ -37,6 +48,14 @@ func _draw() -> void:
 	draw_polyline(rim, Color(color, 0.18 if empty else 0.5), 1.5, true)
 	if empty:
 		PieceDraw.draw_pawn_real(self, base, h, Color(color, 0.14), 0.0)
+		return
+	if _emo != "":
+		draw_set_transform_matrix(EmoteKit.pose_2d(_emo, _emo_t, base, h))
+		PieceDraw.draw_pawn_real(self, Vector2.ZERO, h, color, 1.0, look)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		var head := base + Vector2(0, -h * (0.86 + float(EmoteKit.pose(_emo, _emo_t)["y"])))
+		EmoteKit.draw_fx(self, _emo, _emo_t, head, h)
+		EmoteKit.draw_badge(self, _emo, _emo_t, Vector2(size.x - 66.0, 66.0), 124.0)
 		return
 	var bob := absf(sin(_t * 1.8)) * h * 0.03
 	PieceDraw.draw_pawn_real(self, base + Vector2(0, -bob), h, color, 1.0, look)

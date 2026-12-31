@@ -42,6 +42,9 @@ func _process(delta: float) -> void:
 		_key(KEY_ENTER, false)
 		_t = 0.3
 		return
+	# 가끔 감정 표현 (모두의 화면에 똑같이 보이는지 "EMOTE" 기록으로 비교)
+	if "_emotes" in sc and sc._emotes != null and rng.randf() < 0.06 and sc._emotes.ready_now():
+		sc._emotes._mine(GameState.EMOTES[rng.randi() % GameState.EMOTES.size()])
 	# 움직이는 미니게임: 아무 방향으로 달리기 · 뛰기
 	if _held.is_empty():
 		for k in [[KEY_W, KEY_S], [KEY_A, KEY_D]]:
@@ -54,6 +57,11 @@ func _process(delta: float) -> void:
 		_hold_t = rng.randf_range(0.3, 1.1)
 	if "_picking_tile" in sc and sc._picking_tile:
 		_pick_tile(sc)
+		return
+	if sc.name == "MainMenu" and OS.get_environment("REMATCH") != "":      # 대기실에서 새 판을 또 시작하지 않게
+		return
+	if Net.is_host() and is_instance_valid(sc.get("_result")) and GameState.debug_again < int(OS.get_environment("REMATCH")):      # 시험: 방장은 꼭 [다시 하기]
+		_click(_center(sc._again_btn))
 		return
 	var bs := []
 	_buttons(get_tree().root, bs)

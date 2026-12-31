@@ -11,7 +11,6 @@ const ToggleSwitch := preload("res://scripts/ui/toggle_switch.gd")
 const LobbyPawn := preload("res://scripts/ui/lobby_pawn.gd")
 const ItemIcon := preload("res://scripts/ui/item_icon.gd")
 const BoardBoxView := preload("res://scripts/ui/board_box_view.gd")
-const TutorialOverlay := preload("res://scripts/ui/tutorial_overlay.gd")
 const TUTORIAL_BOARD_SCENE := "res://scenes/tutorial_board.tscn"
 ## 메뉴 글씨: 영어 Pirata One (인게임과 같은 해적 깃발 글씨) + 한글 고운바탕 Bold
 const UIFont := preload("res://fonts/PirataOne-Regular.ttf")
@@ -33,16 +32,6 @@ const BoxOpenFx := preload("res://scripts/ui/box_open_fx.gd")  ## 진짜 보드 
 
 ## 보드 고르기 화면에 나오는 보드게임 상자들 (상자 그림은 tools/render_boardbox.py)
 const BOARDS := [
-	{
-		# 튜토리얼 중에만 보여요
-		"id": "tutorial",
-		"name": "TUTORIAL BOARD",
-		"desc": "A small practice world for learning how DEEP PARTY works. Jump in with your pawn and look around!",
-		"tags": ["PRACTICE", "1-4 PLAYERS"],
-		"box": preload("res://textures/boards/tutorial_box.png"),
-		"locked": false,
-		"tutorial": true,
-	},
 	{
 		"id": "sunken_island",
 		"name": "SUNKEN ISLAND",
@@ -96,15 +85,17 @@ const MENU_ITEMS := [
 	{"id": "tutorial", "text": "TUTORIAL"},
 	{"id": "collection", "text": "MINIGAMES"},
 	{"id": "join", "text": "JOIN GAME"},
+	{"id": "feats", "text": "CHALLENGES"},
 	{"id": "settings", "text": "SETTINGS"},
 	{"id": "quit", "text": "QUIT"},
 ]
 
-## mode 값은 GameState.Mode 와 같아요 (0 개인전, 1 팀전, 2 협동)
+## mode 값은 GameState.Mode 와 같아요 (0 개인전, 1 팀전, 2 협동). 화면에도 이 순서대로 (2026-12-31)
+## locked = 준비 중: 흐리게 보이고 고를 수 없음 (협동전을 만들면 locked 만 지우면 됨)
 const MODE_CARDS := [
-	{"mode": 1, "title": "2 VS 2", "desc": "Survive the kraken in pairs.\nThe last team standing wins!"},
 	{"mode": 0, "title": "FREE-FOR-ALL", "desc": "Every player for themselves.\nOnly one can win!"},
-	{"mode": 2, "title": "CO-OP", "desc": "All four work together\nto clear every minigame!"},
+	{"mode": 1, "title": "2 VS 2", "desc": "Survive the kraken in pairs.\nThe last team standing wins!"},
+	{"mode": 2, "title": "CO-OP", "desc": "All four work together\nto clear every minigame!", "locked": true},
 ]
 
 var _bg
@@ -155,8 +146,7 @@ var _cz_tab_buttons: Array[Button] = []
 var _cz_tab_pages: Array[Control] = []
 # 보드 고르기
 var _launching := false      # 방장: 손님들에게 "시작"을 알린 뒤
-var _board_index := 1   # 0번은 튜토리얼 보드
-var _tutorial: Control
+var _board_index := 0
 var _board_big: BoardBoxView
 var _board_name: Label
 var _board_desc: Label
@@ -167,9 +157,10 @@ var _board_hint: Label
 var _board_mode_label: Label
 var _cz_tiles := {}     # 종류 -> [아이템 칸 버튼들]
 var _cz_remove := {}    # 종류 -> 제거 버튼
-const CZ_TABS := ["COLOR", "HAT", "PATTERN", "ACCESSORY", "OUTFIT"]
-const CZ_CATEGORY := ["", "hat", "pattern", "accessory", "outfit"]
-const CZ_CAPTION := ["PICK YOUR COLOR", "PICK A HAT", "PICK A PATTERN", "PICK AN ACCESSORY", "PICK AN OUTFIT"]
+const CZ_TABS := ["COLOR", "HAT", "PATTERN", "ACCESSORY", "OUTFIT", "EMOTES"]
+const CZ_CATEGORY := ["", "hat", "pattern", "accessory", "outfit", "emote"]
+const CZ_CAPTION := ["PICK YOUR COLOR", "PICK A HAT", "PICK A PATTERN", "PICK AN ACCESSORY", "PICK AN OUTFIT", "PICK YOUR EMOTES"]
+var _cz_emotes: EmotePicker
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_tween: Tween
@@ -195,6 +186,7 @@ func _ready() -> void:
 	_pages["customize"] = _build_customize_page(ui)
 	_pages["board"] = _build_board_page(ui)
 	_pages["join"] = _build_join_page(ui)
+	_pages["feats"] = _build_feats_page(ui)
 	_build_footer(ui)
 	_build_toast(ui)
 
@@ -209,6 +201,7 @@ func _ready() -> void:
 	_pages["customize"].hide()
 	_pages["board"].hide()
 	_pages["join"].hide()
+	_pages["feats"].hide()
 	_connect_net()
 	_play_intro()
 
@@ -346,14 +339,14 @@ func _build_main_page(parent: Control) -> Control:
 	sub.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(sub)
 
-	col.add_child(_spacer(26))
+	col.add_child(_spacer(8))
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 12)
 	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(box)
 	for item in MENU_ITEMS:
-		var b := _make_glass_button(item["text"], Vector2(440, 74), 28)
+		var b := _make_glass_button(item["text"], Vector2(440, 65), 27)
 		if item["id"] == "play":
 			_style_accent(b, false)
 		b.pressed.connect(_on_menu_pressed.bind(item["id"], b))
@@ -428,7 +421,6 @@ func _build_lobby_page(parent: Control) -> Control:
 	var invite := _make_glass_button("INVITE FRIEND", Vector2(250, 66), 20)
 	_lobby_invite_btn = invite
 	invite.pressed.connect(_lobby_invite)
-	invite.set_meta("tut", "invite")
 	bottom.add_child(invite)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -643,7 +635,6 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
 			tb.add_theme_color_override(k, PEARL)
 		tb.disabled = not can
-		tb.set_meta("tut", "team_%d" % i)
 		if can:
 			tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			tb.tooltip_text = tr("Click to switch team")
@@ -698,7 +689,6 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 			sub_l.text = "Host" if kind == "host" else "Online"
 			if mine:
 				var cz := _make_slot_button("CUSTOMIZE")
-				cz.set_meta("tut", "customize")
 				cz.pressed.connect(_lobby_customize)
 				v.add_child(cz)
 		"cpu_view":
@@ -715,7 +705,6 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 			sub_l.text = "Computer player"
 			var lv := _make_segmented(["Easy", "Normal", "Hard"], int(p.get("level", 1)), func(lvl: int) -> void: _lobby_set_level(i, lvl))
 			lv.add_theme_constant_override("separation", 4)
-			lv.set_meta("tut", "level_%d" % i)
 			for b in lv.get_meta("buttons"):
 				b.custom_minimum_size = Vector2(0, 48)
 				b.add_theme_font_size_override("font_size", 16)
@@ -725,7 +714,6 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 			v.add_child(czc)
 			var rm := _make_slot_button("REMOVE")
 			rm.pressed.connect(_lobby_remove.bind(i))
-			rm.set_meta("tut", "remove_%d" % i)
 			rm.set_meta("sfx", "remove")
 			v.add_child(rm)
 		"empty_view":
@@ -738,7 +726,6 @@ func _make_slot(i: int, p: Dictionary, cpu_no: int, team: bool) -> PanelContaine
 			sub_l.text = "Add a CPU or invite a friend"
 			var add := _make_slot_button("+ ADD CPU")
 			add.pressed.connect(_lobby_add_cpu.bind(i))
-			add.set_meta("tut", "add_%d" % i)
 			add.set_meta("sfx", "add")
 			v.add_child(add)
 	return card
@@ -898,7 +885,6 @@ func _build_board_page(parent: Control) -> Control:
 	left.add_child(cap)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	row.set_meta("tut", "board_thumbs")
 	left.add_child(row)
 	for i in BOARDS.size():
 		var tb := _make_board_thumb(i)
@@ -988,15 +974,11 @@ func _make_board_thumb(i: int) -> Button:
 
 
 func _open_board_select() -> void:
-	_board_thumbs[0].visible = GameState.tutorial_active   # 튜토리얼 보드는 튜토리얼 중에만
 	# 개인전 = 팜 쇼어만, 2:2 = 가라앉은 섬만 (준비 중 상자는 그대로)
-	for k in range(1, BOARDS.size()):
+	for k in BOARDS.size():
 		_board_thumbs[k].visible = _board_fits_mode(BOARDS[k])
-	if GameState.tutorial_active:
-		_board_index = 0
-	elif _board_index == 0 or not _board_thumbs[_board_index].visible:
-		_board_index = 1
-		for k in range(1, BOARDS.size()):
+	if not _board_thumbs[_board_index].visible:
+		for k in BOARDS.size():
 			if _board_thumbs[k].visible and not BOARDS[k].get("locked", false):
 				_board_index = k
 				break
@@ -1065,7 +1047,7 @@ func _on_board_play() -> void:
 	if data["locked"]:
 		Audio.play("back")
 		return
-	if not data.get("tutorial", false) and GameState.selected_mode == GameState.Mode.COOP:
+	if GameState.selected_mode == GameState.Mode.COOP:
 		Audio.play("back")
 		_toast(tr("Co-op rules are coming soon!"))
 		return
@@ -1073,13 +1055,9 @@ func _on_board_play() -> void:
 		Audio.play("back")
 		_toast(tr("This board is free-for-all only."))
 		return
-	if Net.is_online() and data.get("tutorial", false):
-		Audio.play("back")
-		_toast(tr("The tutorial board is single-player only."))
-		return
 	Audio.play("start")
 	GameState.selected_board = data["id"]
-	var scene_path := TUTORIAL_BOARD_SCENE if data.get("tutorial", false) else String(data.get("scene", GAME_SCENE))
+	var scene_path := String(data.get("scene", GAME_SCENE))
 	GameState.board_online = Net.is_host()
 	if Net.is_host():
 		GameState.board_seed = randi() % 2000000000 + 1
@@ -1101,168 +1079,82 @@ func _on_board_play() -> void:
 		var t := create_tween()
 		t.tween_property(_fade, "color", Color(0, 0, 0, 1), 0.25)
 		await t.finished
-		GameState.goto_scene(scene_path, "tutorial" if data.get("tutorial", false) else String(data["id"]))
+		GameState.goto_scene(scene_path, String(data["id"]))
 	else:
 		_toast(tr("Let's go! The board itself is being built next."))
 
 
 # =============================================================== 튜토리얼 (TUTORIAL)
-## 메인화면 TUTORIAL → 바로 시작. 실제 화면 위에서 하나씩 짚어 주고,
-## 마지막에 튜토리얼 보드(연습판)를 열어 들어가요 (scenes/tutorial_board.tscn 에서 이어짐).
+## 메인화면 TUTORIAL → 바로 작은 연습 섬으로 (scripts/tutorial_board.gd)
 
 func _start_tutorial() -> void:
-	if _tutorial:
+	if _busy:
 		return
+	_busy = true
 	GameState.tutorial_active = true
+	GameState.set_mode(GameState.Mode.FREE_FOR_ALL)
 	GameState.reset_lobby()
-	_tutorial = TutorialOverlay.new()
-	_tutorial.name = "Tutorial"
-	add_child(_tutorial)
-	_tutorial.finished.connect(_on_tutorial_closed)
-	_tutorial.skipped.connect(_on_tutorial_skipped)
-	_tutorial.start(_tutorial_steps())
+	GameState.board_online = false
+	Audio.play("start")
+	Audio.stop_music(0.5)
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.4)
+	await t.finished
+	GameState.goto_scene(TUTORIAL_BOARD_SCENE, "practice")
 
 
-func _on_tutorial_closed() -> void:
-	_tutorial = null
+# =============================================================== 도전 과제 (CHALLENGES)
+var _feats_count: Label
 
 
-func _on_tutorial_skipped() -> void:
-	_tutorial = null
-	GameState.tutorial_active = false
-	if _current == "board":
-		_select_board(1, false)
-		_board_thumbs[0].visible = false
+func _build_feats_page(parent: Control) -> Control:
+	var page := Control.new()
+	parent.add_child(page)
+	_full_rect(page, "FeatsPage")
+	var shade := ColorRect.new()      # 글이 많아서 배경을 조금 더 어둡게
+	shade.color = Color(0.01, 0.04, 0.05, 0.55)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(shade)
+	_full_rect(shade, "Shade")
+	var margin := MarginContainer.new()
+	page.add_child(margin)
+	_full_rect(margin, "Margin")
+	margin.add_theme_constant_override("margin_left", LEFT_MARGIN)
+	margin.add_theme_constant_override("margin_right", LEFT_MARGIN)
+	margin.add_theme_constant_override("margin_top", 56)
+	margin.add_theme_constant_override("margin_bottom", 60)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 22)
+	margin.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var title := _header("CHALLENGES", 54)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	_feats_count = _header("", 40)
+	_feats_count.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_feats_count.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(_feats_count)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 9)
+	col.add_child(grid)
+	var Card := load("res://scripts/ui/feat_card.gd")
+	for f in Feats.LIST:
+		var c: Control = Card.new()
+		c.setup(f)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(c)
+	var back := _make_glass_button("BACK", Vector2(240, 64), 24)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back.pressed.connect(_go_back)
+	back.set_meta("sfx", "back")
+	col.add_child(back)
+	return page
 
-
-## 튜토리얼 START 단계: 혹시 CPU 를 빼거나 다른 모드로 바뀌었으면 시작할 수 있게 되돌림
-func _tut_make_startable() -> void:
-	if GameState.can_start():
-		return
-	if GameState.selected_mode != GameState.Mode.TEAM_2V2:
-		GameState.set_mode(GameState.Mode.TEAM_2V2)
-		_lobby_mode_label.text = GameState.get_mode_name()
-	for i in range(1, GameState.MAX_PLAYERS):
-		if GameState.players[i].is_empty():
-			_lobby_add_cpu(i)
-	# 팀이 2:2 가 아니면 처음 팀(1·2P / 3·4P)으로
-	if not GameState.can_start():
-		for i in GameState.MAX_PLAYERS:
-			GameState.players[i].erase("team")
-	_refresh_lobby()
-
-
-## 지금 화면에서 meta "tut" 이 key 인 노드 찾기
-func _tut(key: String) -> Control:
-	var page: Control = _pages.get(_current)
-	if page == null:
-		return null
-	for n in page.find_children("*", "Control", true, false):
-		if n.has_meta("tut") and String(n.get_meta("tut")) == key:
-			return n as Control
-	return null
-
-
-func _tutorial_steps() -> Array:
-	return [
-		{"text": "Welcome to DEEP PARTY! I'll show you how everything works, step by step."},
-		{
-			"text": "First, press PLAY to start a game.",
-			"target": func() -> Control: return _main_buttons[0],
-			"until": func() -> bool: return _current == "mode" and not _busy,
-			"auto": func() -> void: _on_menu_pressed("play", _main_buttons[0]),
-		},
-		{
-			"text": "2 VS 2: team up in pairs. You win or lose together with your teammate!",
-			"target": func() -> Control: return _mode_buttons[0],
-		},
-		{
-			"text": "FREE-FOR-ALL: everyone for themselves. Race to the lighthouse on Palm Shore!",
-			"target": func() -> Control: return _mode_buttons[1],
-		},
-		{
-			"text": "CO-OP: all four players work together to clear the minigames.",
-			"target": func() -> Control: return _mode_buttons[2],
-		},
-		{
-			"text": "Let's try 2 VS 2. Click it!",
-			"target": func() -> Control: return _mode_buttons[0],
-			"until": func() -> bool: return _current == "lobby" and not _busy,
-			"auto": func() -> void: _on_mode_chosen(1, "", _mode_buttons[0]),
-		},
-		{
-			"text": "This is the lobby. Up to four players can join. That's you in the first seat!",
-			"target": func() -> Control: return _lobby_slots,
-			"pad": 8.0,
-		},
-		{
-			"text": "Empty seats can be filled with computer players. Press + ADD CPU.",
-			"target": func() -> Control: return _tut("add_1"),
-			"until": func() -> bool: return not GameState.players[1].is_empty(),
-			"auto": func() -> void: _lobby_add_cpu(1),
-		},
-		{
-			"text": "Choose how strong the CPU is: Easy, Normal or Hard.",
-			"target": func() -> Control: return _tut("level_1"),
-		},
-		{
-			"text": "Changed your mind? REMOVE takes the CPU out of its seat.",
-			"target": func() -> Control: return _tut("remove_1"),
-		},
-		{
-			"text": "In 2 VS 2, click a TEAM tag to switch teams. Each team needs two players.",
-			"target": func() -> Control: return _tut("team_0"),
-		},
-		{
-			"text": "Want to play with friends? INVITE FRIEND sends them an invite through Steam. (This works once Steam is connected.)",
-			"target": func() -> Control: return _tut("invite"),
-		},
-		{
-			"text": "Now let's dress up your pawn. Press CUSTOMIZE.",
-			"target": func() -> Control: return _tut("customize"),
-			"until": func() -> bool: return _current == "customize" and not _busy,
-			"auto": func() -> void: _lobby_customize(),
-		},
-		{
-			"text": "Use these tabs to pick a color, hat, pattern, accessory and outfit.",
-			"target": func() -> Control: return _tut("cz_tabs"),
-		},
-		{
-			"text": "Try on a hat! Click any hat to wear it. You can wear one item from each category.",
-			"enter": func() -> void: _select_cz_tab(1),
-			"target": func() -> Control: return _tut("cz_items_hat"),
-			"until": func() -> bool: return GameState.equipped(0, "hat") != "",
-			"auto": func() -> void: _on_item_pressed("hat", "party_hat"),
-		},
-		{
-			"text": "Looking good! REMOVE takes an item off again. Press DONE to go back to the lobby.",
-			"target": func() -> Control: return _tut("cz_done"),
-			"until": func() -> bool: return _current == "lobby" and not _busy,
-			"auto": func() -> void: _go_back(),
-		},
-		{
-			"text": "Everyone's ready. Press START!",
-			"enter": func() -> void: _tut_make_startable(),
-			"target": func() -> Control: return _lobby_start,
-			"until": func() -> bool: return _current == "board" and not _busy,
-			"auto": func() -> void: _on_lobby_start(),
-		},
-		{
-			"text": "Here you choose which board game to play. Each box is a different board.",
-			"target": func() -> Control: return _tut("board_thumbs"),
-		},
-		{
-			"text": "This is the Tutorial Board. Open the box and your pawn will jump right into the world inside!",
-			"target": func() -> Control: return _board_big,
-			"pad": -40.0,
-		},
-		{
-			"text": "Press PLAY to open the box!",
-			"target": func() -> Control: return _board_play,
-			"until": func() -> bool: return _busy,
-			"auto": func() -> void: _on_board_play(),
-		},
-	]
 
 # =============================================================== 꾸미기 (CUSTOMIZE)
 ## 왼쪽: 내 말 크게 미리보기 / 오른쪽: 색 고르기 (모자·무늬는 나중에)
@@ -1358,7 +1250,6 @@ func _build_customize_page(parent: Control) -> Control:
 	opts.add_child(right)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
-	tabs.set_meta("tut", "cz_tabs")
 	right.add_child(tabs)
 	for i in CZ_TABS.size():
 		var tb := _make_glass_button(CZ_TABS[i], Vector2(0, 58), 19)
@@ -1406,6 +1297,17 @@ func _build_customize_page(parent: Control) -> Control:
 				grid.add_child(sw)
 				_cz_swatches.append(sw)
 			continue
+		if CZ_CATEGORY[i] == "emote":
+			_cz_emotes = EmotePicker.new()
+			_cz_emotes.preview.connect(func(id: String) -> void:
+				Audio.play("emo_" + id)
+				_cz_pawn.play_emote(id))
+			_cz_emotes.locked.connect(_locked_toast)
+			pagev.add_child(_cz_emotes)
+			var how := _caption("Pick a slot on the wheel, then pick an emote. In a game, hold T to use them.")
+			how.add_theme_font_override("font", _body_font)
+			pagev.add_child(how)
+			continue
 		# 아이템 고르기 + 제거 버튼
 		var cat: String = CZ_CATEGORY[i]
 		var rm := _make_glass_button("REMOVE", Vector2(150, 48), 17)
@@ -1425,7 +1327,6 @@ func _build_customize_page(parent: Control) -> Control:
 		_cz_remove[cat] = rm
 		var items_row := HBoxContainer.new()
 		items_row.add_theme_constant_override("separation", 18)
-		items_row.set_meta("tut", "cz_items_" + cat)
 		pagev.add_child(items_row)
 		var tiles: Array[Button] = []
 		for item_id in GameState.COSMETICS[cat]:
@@ -1445,7 +1346,6 @@ func _build_customize_page(parent: Control) -> Control:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(sp)
 	var done := _make_primary_button("DONE", Vector2(240, 66))
-	done.set_meta("tut", "cz_done")
 	done.pressed.connect(_go_back)
 	bottom.add_child(done)
 	return page
@@ -1585,6 +1485,21 @@ func _refresh_customize() -> void:
 		sw.add_theme_stylebox_override("hover", _swatch_box(col, ci == mine, true))
 		sw.add_theme_stylebox_override("pressed", _swatch_box(col, true, false))
 		sw.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var shut: bool = not Feats.unlocked("color", ci)      # 도전 과제로 얻는 색: 자물쇠
+		sw.self_modulate = Color(0.5, 0.5, 0.5, 0.8) if shut else Color.WHITE
+		if not sw.has_meta("lock"):
+			var lk := Control.new()
+			lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lk.draw.connect(func() -> void: EmotePicker.lock(lk, Vector2(48, 48), 1.15))
+			sw.add_child(lk)
+			sw.set_meta("lock", lk)
+		(sw.get_meta("lock") as Control).visible = shut
+	# 감정 표현은 내 것만 (CPU 를 꾸밀 때는 칸을 숨김)
+	var mine_now := me == GameState.my_slot
+	_cz_tab_buttons[CZ_TABS.size() - 1].visible = mine_now
+	if not mine_now and _cz_tab == CZ_TABS.size() - 1:
+		_cz_tab = 0
+	_cz_emotes.refresh()
 	# 아이템
 	for cat in _cz_tiles:
 		var cur := GameState.equipped(me, cat)
@@ -1607,7 +1522,17 @@ func _refresh_customize() -> void:
 	_select_cz_tab(_cz_tab)
 
 
+## 아직 못 얻은 것을 눌렀을 때: 어떤 도전 과제로 얻는지
+func _locked_toast(f: Dictionary) -> void:
+	Audio.play("back")
+	_toast(tr("Locked. Challenge: %s") % tr(f["desc"]))
+
+
 func _on_swatch_pressed(ci: int) -> void:
+	var lock: Dictionary = Feats.gate("color", ci)
+	if not lock.is_empty() and not Feats.has(lock["id"]):
+		_locked_toast(lock)
+		return
 	GameState.players[_czs()]["color"] = ci  # 다른 사람과 같은 색이어도 괜찮아요
 	_refresh_customize()
 	_net_profile_changed()
@@ -2225,17 +2150,13 @@ func _make_mode_card(data: Dictionary) -> Button:
 	texts.add_child(desc)
 
 	if bool(data.get("locked", false)):
-		# 준비 중: 흐리게 + "준비 중" 띠, 누르면 안내만
-		b.modulate = Color(1, 1, 1, 0.55)
-		var soon := Label.new()
-		soon.text = "COMING SOON"
-		soon.add_theme_font_size_override("font_size", 18)
-		soon.add_theme_color_override("font_color", Color("ffd76a"))
-		soon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		texts.add_child(soon)
-		b.pressed.connect(func() -> void:
-			Audio.play("toggle_off")
-			_toast(tr("Free-for-all is getting a brand-new board. Coming soon!")))
+		# 준비 중: 흐리게 + 설명 대신 "준비 중", 고를 수 없음 (키보드 · 패드로도 지나감)
+		b.disabled = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		b.add_theme_stylebox_override("disabled", _glass_box(Color(GLASS, 0.55), Color(GLASS_BORDER, 0.2), 1, 20))
+		margin.modulate = Color(1, 1, 1, 0.42)
+		desc.text = "COMING SOON"
 		return b
 	b.pressed.connect(_on_mode_chosen.bind(int(data["mode"]), String(data["title"]), b))
 	return b
@@ -2453,7 +2374,7 @@ func _go_back() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if _busy or _tutorial:
+		if _busy:
 			return
 		if _current == "main":
 			_main_buttons[_main_buttons.size() - 1].grab_focus()  # QUIT 버튼으로
@@ -2483,6 +2404,9 @@ func _on_menu_pressed(id: String, b: Button) -> void:
 			_open_mg_lobby()
 		"join":
 			_open_join_page()
+		"feats":
+			_feats_count.text = "%d / %d" % [Feats.done_count(), Feats.LIST.size()]
+			_show_page("feats")
 		"settings":
 			_show_page("settings")
 		"quit":
@@ -2780,10 +2704,7 @@ func _on_net_message(from: int, d: Dictionary) -> void:
 		"go_hall":
 			_start_minigame_hall()
 		"go_board":
-			GameState.selected_board = String(d.get("board", "sunken_island"))
-			GameState.set_mode(int(d.get("mode", 0)))
-			GameState.board_seed = int(d.get("seed", 1))
-			GameState.board_online = true
+			GameState.apply_go(d)
 			_busy = true
 			Audio.stop_music(0.6)
 			var t := create_tween()
@@ -2829,6 +2750,7 @@ func _apply_lobby(d: Dictionary) -> void:
 
 ## 내 말을 바꿨을 때: 방장은 모두에게, 손님은 방장에게
 func _net_profile_changed() -> void:
+	GameState.save_look()
 	if Net.is_host():
 		_net_send_lobby()
 	elif Net.is_guest():

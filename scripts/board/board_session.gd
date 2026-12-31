@@ -96,6 +96,9 @@ var _ui: CanvasLayer
 var _root: Control
 var _chips: Control
 var _my_pawn_btn: Button
+var _emo_btn: Button
+var _emotes: EmoteLayer          ## 감정 표현 (T)
+var _result: ResultBoard         ## 최종 순위 창
 var _start_marker: Control
 var _screen_marker: Control
 var _legend: PanelContainer
@@ -681,7 +684,7 @@ func _on_board_net(from: int, d: Dictionary) -> void:
 			"re_go", "re_live":
 				_re_ans[int(d.get("n", 0))] = String(d["k"])
 				return
-			"bd_exit":
+			"bd_exit", "go_board":
 				pass
 			_:
 				if _fed:      # 기록을 받기 전에 온 소식은 기록에 이미 들어 있음
@@ -737,6 +740,12 @@ func _board_msg(from: int, d: Dictionary) -> void:
 		"bd_exit":
 			if Net.is_guest():
 				_exit_to_menu(true)
+		"bd_want":
+			_got_want(int(d.get("s", -1)))
+		"go_board":
+			if Net.is_guest() and not _again_go:      # 대기실로 막 나가던 참이어도 새 판으로
+				GameState.apply_go(d)
+				_go_again()
 
 
 func _slot_of_peer(peer: int) -> int:
@@ -1421,6 +1430,12 @@ func _build_ui() -> void:
 	_voyage.setup(self)
 	root.add_child(_voyage)
 
+	# 감정 표현: 왼쪽 아래 구석은 채팅 자리라, 오른쪽 아래 [내 말] 왼쪽에
+	_emo_btn = HudStyle.key_button("T", tr("EMOTES"))
+	_emo_btn.set_meta("sfx", "")
+	_emo_btn.pressed.connect(func() -> void: _emotes.toggle())
+	root.add_child(_emo_btn)
+	_emo_btn.visible = false
 	_my_pawn_btn = HudStyle.key_button("TAB", tr("MY PAWN"))
 	_my_pawn_btn.pressed.connect(_focus_my_pawn)
 	root.add_child(_my_pawn_btn)
@@ -1441,10 +1456,21 @@ func _build_ui() -> void:
 		_my_pawn_btn.resized.connect(put)
 		put.call_deferred()
 
+	var put_emo := func() -> void: _emo_btn.position = _my_pawn_btn.position + Vector2(-_emo_btn.size.x - 10.0, _my_pawn_btn.size.y - _emo_btn.size.y)
+	_my_pawn_btn.item_rect_changed.connect(put_emo)
+	_my_pawn_btn.visibility_changed.connect(func() -> void:
+		_emo_btn.visible = _my_pawn_btn.visible
+		put_emo.call_deferred())
+	_emo_btn.resized.connect(put_emo)
+
 	_popup_root = Control.new()
 	_popup_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_popup_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_popup_root)
+
+	_emotes = EmoteLayer.new()
+	_emotes.setup(self)
+	root.add_child(_emotes)
 
 	_title = Label.new()
 	_title.text = board_title()
@@ -2131,6 +2157,8 @@ func _play_turn(p: Dictionary, rig: int = 0, forced: Dictionary = {}) -> void:
 	_pawn_bump(node)
 	await _roll_show(p, n)
 	Audio.play("dice_land")
+	if n == 6 and _counts(p):
+		Feats.add("six")
 	n = await _bonus_sum(p, n)
 	if netted:
 		_free_net(p)
@@ -2973,6 +3001,11 @@ func _banner(text: String, sub: String, hold: float) -> void:
 
 
 # ── 동전 · 트로피 ───────────────────────────────────────────
+## 이 말로 도전 과제를 셀지 (내가 직접 움직이는 말만 · 튜토리얼은 빼고)
+func _counts(p: Dictionary) -> bool:
+	return _ctl(p) == "me" and not GameState.tutorial_active
+
+
 func _add_coins(p: Dictionary, n: int) -> void:
 	if OS.is_debug_build() and n != 0 and OS.get_environment("COIN_STATS") != "":
 		var st := get_stack()
@@ -2984,6 +3017,8 @@ func _add_coins(p: Dictionary, n: int) -> void:
 		print("COINLOG slot=%d n=%d why=%s round=%d" % [int(p["slot"]), n, why, int(get("_round") if get("_round") != null else 0)])
 	var before: int = p["coins"]
 	p["coins"] = maxi(0, before + n)
+	if _counts(p):
+		Feats.best("rich", int(p["coins"]))
 	var d: int = int(p["coins"]) - before
 	_refresh_chip(p)
 	_pop(p["chip"])
@@ -4760,6 +4795,7 @@ func _eliminate(p: Dictionary) -> void:
 
 ## 화면 흔들기 (촉수가 내려칠 때)
 func _shake_camera(amount: float, time: float) -> void:
+	Pad.rumble(amount, time)
 	var t := create_tween()
 	var steps := int(time / 0.03)
 	for k in steps:
@@ -4988,6 +5024,10 @@ func _play_minigame(id: String) -> Array:
 	await _fade_black(black, 0.0, 0.4)
 	var order: Array = await mg.run()
 	_mg_ranks = mg.final_ranks.duplicate()
+	if _counts(_my_pawn()):
+		Feats.once("mg_all", id)
+		if int(_mg_ranks.get(GameState.my_slot, 9)) == 0:
+			Feats.add("mg_king")
 	for q in stand_in:
 		q["cpu"] = false
 	if net_mode == "host":      # 다시 들어오는 친구가 이 미니게임을 건너뛸 수 있게
@@ -5024,7 +5064,7 @@ func _result_data(rank: int, q: Dictionary, cells: Array) -> Dictionary:
 	var nm := String(q["name"]) if bool(q.get("custom_name", false)) else tr(String(q["name"]))
 	if String(q.get("team", "")) != "" and _team_mode():
 		nm = "%s · %s" % [q["team"], nm]
-	return {"rank": rank, "color": q["color"], "look": q.get("look", {}), "name": nm, "me": int(q["slot"]) == GameState.my_slot and not bool(q["cpu"]), "cells": cells}
+	return {"slot": int(q["slot"]), "rank": rank, "color": q["color"], "look": q.get("look", {}), "name": nm, "me": int(q["slot"]) == GameState.my_slot and not bool(q["cpu"]), "cells": cells}
 
 
 # ── 찬스 카드 ────────────────────────────────────────────────
@@ -6280,6 +6320,7 @@ func _show_results() -> void:
 		world.bubbles_at((w["node"] as Node3D).position + Vector3(0, 0.5, 0), 30, 0.8, true)
 		world.portal_burst((w["node"] as Node3D).position)
 		await get_tree().create_timer(0.25, false).timeout
+	_count_game(w)
 	var head: String = tr("%s WINS!") % w["name"]
 	if String(w["team"]) != "":
 		head = tr("TEAM %s WINS!") % w["team"]
@@ -6301,13 +6342,123 @@ func _show_results() -> void:
 	var board := ResultBoard.new()
 	board.setup(head, tr("FINAL RESULTS"), rows, 760.0, 0.66)
 	_popup_root.add_child(board)
-	board.add_button("SPACE", tr("BACK TO MENU"), true, _exit_to_menu)
+	_result = board
+	_again_btn = board.add_button("SPACE", tr("PLAY AGAIN"), true, _on_again)
+	var out := board.add_button("ESC", tr("BACK TO LOBBY") if _online else tr("BACK TO MENU"), false, _exit_to_menu)
+	out.set_meta("sfx", "back")
+	board.add_button("T", tr("EMOTES"), false, func() -> void: _emotes.toggle())
+	_again_note = board.add_line()
+	_again_show()
 	await get_tree().create_timer(0.3, false).timeout
 	shot_hint = "48_results"
 	Audio.play("start")
 	if GameState.debug_autoplay:
 		await get_tree().create_timer(3.0, false).timeout
+		if OS.is_debug_build() and int(OS.get_environment("REMATCH")) > GameState.debug_again:
+			_on_again()
+			return
 		_exit_to_menu()
+
+
+## 판이 끝남: 도전 과제 세기
+func _count_game(w: Dictionary) -> void:
+	var me := _my_pawn()
+	if me.is_empty() or not _counts(me):
+		return
+	Feats.add("regular")
+	if _online and _pawns.any(func(q: Dictionary) -> bool: return _ctl(q) == "remote"):
+		Feats.add("friends")
+	var won: bool = q_same(me, w) or (_team_mode() and String(w["team"]) != "" and me["team"] == w["team"])
+	if won:
+		Feats.add("first_win")
+		_count_win(me)
+	elif not _team_mode() and _pawns.size() > 1 and q_same(me, _ranking()[-1]):
+		Feats.add("last")
+
+
+func _count_win(_me: Dictionary) -> void:
+	pass
+
+
+static func q_same(a: Dictionary, b: Dictionary) -> bool:
+	return int(a["slot"]) == int(b["slot"])
+
+
+## 최종 순위 창에서 그 자리 말이 그려진 곳 (창이 없으면 INF)
+func result_spot(slot: int) -> Vector2:
+	return _result.spot(slot) if is_instance_valid(_result) else Vector2.INF
+
+
+# ── 다시 하기 ────────────────────────────────────────────────
+## 같은 사람 · 같은 보드로 바로 새 판. 온라인: 친구가 누르면 "한 판 더" 표시가 방장과 모두에게 보이고, 방장이 누르면 다 같이 시작.
+## 판 도중에 나간 친구 자리는 그대로 두고 자동으로 움직임 (새 판 도중에도 돌아올 수 있음)
+var _want := {}            ## 한 판 더 하고 싶다고 누른 자리
+var _again_btn: Button
+var _again_note: Label
+var _again_go := false
+var _leaving := false      ## 메뉴 · 대기실로 나가는 중
+
+
+func _on_again() -> void:
+	if _again_go or _leaving:
+		return
+	if OS.is_debug_build() and OS.get_environment("MONKEY") != "" and (GameState.debug_again >= int(OS.get_environment("REMATCH")) or Time.get_ticks_msec() - _result._born < 1000.0 * float(OS.get_environment("REMATCH_WAIT"))):
+		return      # 시험용 가짜 플레이어가 끝없이 새 판을 하지 않게
+	if _online and Net.is_guest():
+		if not _want.has(GameState.my_slot):
+			Net.broadcast({"k": "bd_want", "s": GameState.my_slot})
+			_got_want(GameState.my_slot)
+		return
+	GameState.board_seed = randi() % 2000000000 + 1
+	if _online:
+		for pe in _catch:      # 돌아오는 중이던 친구도 새 판부터 자기 자리에
+			GameState.players[int(_catch[pe]["slot"])]["peer"] = int(pe)
+		Net.broadcast({"k": "go_board", "board": GameState.selected_board, "seed": GameState.board_seed, "mode": GameState.selected_mode,
+			"scene": scene_file_path, "players": GameState.players})
+	_go_again()
+
+
+func _got_want(slot: int) -> void:
+	_want[slot] = true
+	if _again_btn:
+		Audio.play("add")
+		_again_show()
+
+
+func _again_show() -> void:
+	if _again_btn == null:
+		return
+	if _online and Net.is_guest() and _want.has(GameState.my_slot):
+		_again_btn.disabled = true
+		_again_note.text = tr("Waiting for the host to start the next game…")
+	elif not _want.is_empty():
+		var names := []
+		for q in _pawns:
+			if _want.has(int(q["slot"])) and int(q["slot"]) != GameState.my_slot:
+				names.append(String(q["name"]))
+		_again_note.text = tr("%s wants to play again!") % ", ".join(names)
+
+
+## 새 판으로 (방장 · 손님 · 혼자 모두 여기로)
+func _go_again() -> void:
+	if _again_go:
+		return
+	_again_go = true
+	GameState.debug_again += 1
+	GameState.return_to = ""
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	_replay_end(false)
+	GameState.rejoin.done()
+	Audio.play("start")
+	Audio.play_ambience("", -60.0, 0.4)
+	Audio.stop_music(0.5)
+	_online = false      # 이 판은 끝: 옛 판의 소식 · 끊김 처리는 더 하지 않음
+	_fade.get_parent().move_child(_fade, -1)
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.4)
+	await t.finished
+	GameState.goto_scene(scene_file_path, map_id())
 
 
 # ── 튜토리얼 도우미 ──────────────────────────────────────────
@@ -6461,6 +6612,7 @@ func _exit_to_menu(from_host: bool = false) -> void:
 	Audio.play_ambience("", -60.0, 0.4)
 	if _fade.color.a > 0.5 and not _intro_done and not from_host:
 		return
+	_leaving = true
 	GameState.tutorial_active = false
 	_replay_end(false)
 	if _online:
@@ -6489,7 +6641,8 @@ func _exit_to_menu(from_host: bool = false) -> void:
 	var t := create_tween()
 	t.tween_property(_fade, "color:a", 1.0, 0.4)
 	await t.finished
-	GameState.goto_scene(MAIN_MENU)
+	if not _again_go:
+		GameState.goto_scene(MAIN_MENU)
 
 
 

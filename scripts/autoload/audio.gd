@@ -54,6 +54,8 @@ const SFX_NAMES := [
 	"card_draw", "card_pass", "aura", "pump", "spray", "mg_start", "mg_end", "det_beep", "det_ping", "dig_sand",
 	"step", "trophy", "mark", "place", "count", "trap_set", "race_victory", "popper",
 	"order_a", "order_b", "order_c", "order_d",
+	"emo_wave", "emo_laugh", "emo_cry", "emo_angry", "emo_tease", "emo_dance", "emo_shock", "emo_sleep",
+	"emo_spin", "emo_rocket", "emo_flat", "emo_rich", "emo_kraken", "emo_bow",
 ]
 ## 소리별 음량(dB). 파일은 모두 최고점 -1dB 로 맞춰 두었으니 여기서 크기를 정함. 자주 나는 소리는 작게.
 const SFX_DB := {
@@ -67,6 +69,8 @@ const SFX_DB := {
 	"zap": -4.0, "snap": -3.0, "trap_set": -4.0,
 	"card_draw": -5.0, "card_pass": -13.0, "aura": -6.0,
 	"race_victory": -3.0, "popper": -6.0, "order_a": -9.0, "order_b": -9.0, "order_c": -8.0, "order_d": -9.0,
+	"emo_wave": -9.0, "emo_laugh": -10.0, "emo_cry": -11.0, "emo_angry": -9.0, "emo_tease": -12.0, "emo_dance": -8.0, "emo_shock": -8.0, "emo_sleep": -11.0,
+	"emo_spin": -13.0, "emo_rocket": -10.0, "emo_flat": -9.0, "emo_rich": -8.0, "emo_kraken": -8.0, "emo_bow": -9.0,
 	"step": -12.0, "place": -6.0, "count": -5.0, "trophy": -4.0, "mark": -7.0, "mg_start": -4.0, "mg_end": -4.0,
 }
 ## 반복되는 배경 소리 (크라켄의 배 위 바람 등)

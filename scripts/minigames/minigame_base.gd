@@ -344,6 +344,7 @@ func run() -> Array:
 	await _countdown()
 	time_left = duration
 	playing = true
+	Pad.game = self
 	_start_game()
 	var r: Array
 	if net == "client":

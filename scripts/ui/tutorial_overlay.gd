@@ -12,6 +12,7 @@ extends Control
 ##   "pad":    float               뚫는 영역 여유 (기본 12)
 ##   "dim":    bool                false 면 화면을 어둡게 하지 않음 (전체를 보여줄 때)
 ##   "quad":   func() -> PackedVector2Array   화면 위 네 점 — 그 모양 그대로 딱 맞게 뚫음 (3D 칸 강조)
+##   "open":   bool                화면 어디든 누를 수 있게 (갈림길 화살표처럼 여러 곳 중에 고를 때)
 ##   "interact": bool             "until" 없는 설명 단계에서도 밝힌 곳을 누를 수 있게 (기본: 보기만)
 ## 다 끝나면 finished, 건너뛰면 skipped 신호.
 ##
@@ -26,10 +27,7 @@ signal step_done
 
 const QuadShader := preload("res://shaders/spotlight_quad.gdshader")
 
-const UIFont := preload("res://fonts/PirataOne-Regular.ttf")   ## 글씨체는 부모 화면의 테마를 따름
-const PEARL := Color("eafffa")
-const AQUA := Color("7ff0db")
-const DEEP := Color("05302c")
+const AQUA := HudStyle.BRASS_HI      ## 밝힌 곳 테두리 (놋쇠빛)
 const DIM := Color(0.0, 0.05, 0.05, 0.62)
 const BUBBLE_W := 560.0
 
@@ -42,11 +40,9 @@ var _hole_target := Rect2()
 var _has_hole := false
 var _t := 0.0
 var _bubble: PanelContainer
-var _title: Label
 var _text: Label
 var _next: Button
 var _skip: Button
-var _count: Label
 var _waiting := false
 var _enter_delay := 0.0
 var dynamic := false
@@ -71,95 +67,58 @@ func _ready() -> void:
 	add_child(_quad_rect)
 	_build_bubble()
 	# 건너뛰기: 튜토리얼 동안 늘 오른쪽 위 구석에
-	_skip = _small_button("SKIP TUTORIAL", false)
+	_skip = HudStyle.key_button("", tr("SKIP TUTORIAL"))      # ESC 는 메뉴(설정)라서 키 표시는 없음
+	_skip.find_child("Key", true, false).visible = false
 	_skip.pressed.connect(_on_skip)
 	_skip.set_meta("sfx", "back")
 	_skip.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_skip)
-	_skip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
-	_skip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_skip.resized.connect(_place_skip)      # 오른쪽 위 구석 (튜토리얼은 나 혼자라 상태창은 왼쪽 위에만)
+	resized.connect(_place_skip)
+	_place_skip.call_deferred()
 
 
+func _place_skip() -> void:
+	_skip.position = Vector2(size.x - _skip.size.x - 28.0, 28.0)
+
+
+## 말풍선: 게임 안 설명창과 같은 판 (바다빛 바탕 + 두 겹 놋쇠 테 + 명조 글씨)
 func _build_bubble() -> void:
 	_bubble = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.02, 0.14, 0.13, 0.94)
-	sb.set_corner_radius_all(22)
-	sb.border_color = Color(AQUA, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(26)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 18
-	sb.anti_aliasing = true
+	var sb := StyleBoxEmpty.new()
+	sb.content_margin_left = 40
+	sb.content_margin_right = 40
+	sb.content_margin_top = 30
+	sb.content_margin_bottom = 26
 	_bubble.add_theme_stylebox_override("panel", sb)
+	_bubble.draw.connect(func() -> void: RuleCard.paint(_bubble))
+	_bubble.resized.connect(_bubble.queue_redraw)
 	_bubble.custom_minimum_size = Vector2(BUBBLE_W, 0)
 	_bubble.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_bubble)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 16)
 	_bubble.add_child(v)
-	var top := HBoxContainer.new()
-	v.add_child(top)
-	_title = Label.new()
-	_title.text = "GUIDE"
-	_title.add_theme_font_size_override("font_size", 18)
-	_title.add_theme_color_override("font_color", AQUA)
-	top.add_child(_title)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(sp)
-	_count = Label.new()
-	_count.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_count.add_theme_font_size_override("font_size", 16)
-	_count.add_theme_color_override("font_color", Color(PEARL, 0.55))
-	top.add_child(_count)
-	_text = Label.new()
+	_text = HudStyle.label("", 24, HudStyle.BONE_HI, HudStyle.SERIF)
+	_text.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size = Vector2(BUBBLE_W - 52, 0)
-	_text.add_theme_font_size_override("font_size", 23)
-	_text.add_theme_color_override("font_color", PEARL)
-	_text.add_theme_constant_override("line_spacing", 5)
+	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_text.custom_minimum_size = Vector2(BUBBLE_W - 80, 0)
+	_text.add_theme_constant_override("line_spacing", 6)
 	v.add_child(_text)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	var sp2 := Control.new()
-	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(sp2)
-	_next = _small_button("NEXT", true)
+	_next = HudStyle.key_button("SPACE", tr("NEXT"), true)
+	_next.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_next.pressed.connect(next)
-	row.add_child(_next)
+	v.add_child(_next)
 
 
-func _small_button(label: String, primary: bool) -> Button:
-	var b := Button.new()
-	b.text = label
-	b.custom_minimum_size = Vector2(130 if primary else 0, 50)
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 17)
-	var n := StyleBoxFlat.new()
-	n.set_corner_radius_all(14)
-	n.set_content_margin_all(10)
-	n.content_margin_left = 18
-	n.content_margin_right = 18
-	n.anti_aliasing = true
-	if primary:
-		n.bg_color = Color(AQUA, 0.95)
-	else:
-		n.bg_color = Color(0.02, 0.2, 0.18, 0.6)
-		n.border_color = Color(AQUA, 0.25)
-		n.set_border_width_all(1)
-	var h := n.duplicate() as StyleBoxFlat
-	h.bg_color = Color("a6f7e8") if primary else Color(0.06, 0.32, 0.29, 0.7)
-	b.add_theme_stylebox_override("normal", n)
-	b.add_theme_stylebox_override("hover", h)
-	b.add_theme_stylebox_override("pressed", n)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var fc := DEEP if primary else Color(PEARL, 0.8)
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-		b.add_theme_color_override(k, fc)
-	return b
+## 스페이스 · 엔터 = 다음 (눌러야 하는 단계가 아닐 때)
+func _unhandled_key_input(e: InputEvent) -> void:
+	var ke := e as InputEventKey
+	if ke and ke.pressed and not ke.echo and ke.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not _idle and _next.visible and _bubble.modulate.a > 0.6:
+		get_viewport().set_input_as_handled()
+		Audio.play("click")
+		next()
 
 
 func start(step_list: Array) -> void:
@@ -187,7 +146,6 @@ func show_step(st: Dictionary) -> void:
 	_idle = false
 	_bubble.visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_count.visible = false
 	_begin_step()
 
 
@@ -230,8 +188,7 @@ func _begin_step() -> void:
 	var st: Dictionary = steps[index]
 	if st.has("enter"):
 		(st["enter"] as Callable).call()
-	_text.text = st.get("text", "")
-	_count.text = "%d / %d" % [index + 1, steps.size()]
+	_text.text = HudStyle.keep_words(tr(String(st.get("text", ""))))
 	_waiting = st.has("until")
 	_next.visible = not _waiting
 	_enter_delay = 0.35   # 화면 전환이 끝날 시간을 조금 줌
@@ -340,6 +297,8 @@ func _has_point(point: Vector2) -> bool:
 		return false
 	# 설명만 하는 단계: 밝힌 곳은 보기만 (실수로 눌러서 진행이 막히지 않게)
 	var st := current()
+	if bool(st.get("open", false)):
+		return false
 	if not st.has("until") and not bool(st.get("interact", false)):
 		return true
 	if _quad_mode:

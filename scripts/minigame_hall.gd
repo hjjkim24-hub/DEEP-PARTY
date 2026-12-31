@@ -330,6 +330,10 @@ func _run_game(id: String, token: int) -> void:
 	await _fade_to(0.0, 0.4)
 	var order: Array = await mg.run()
 	_ranks = mg.final_ranks.duplicate() if is_instance_valid(mg) else {}
+	if token == _run_token and not _ranks.is_empty() and not GameState.debug_auto_minigames:
+		Feats.once("mg_all", id)
+		if int(_ranks.get(GameState.my_slot, 9)) == 0:
+			Feats.add("mg_king")
 	if token != _run_token:
 		return
 	Audio.stop_music(0.4)

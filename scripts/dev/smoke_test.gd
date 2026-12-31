@@ -78,9 +78,6 @@ func _run() -> void:
 	m._on_menu_pressed("tutorial", m._main_buttons[1])
 	await _sec(0.3)
 
-	_step("tutorial: menu walkthrough")
-	m._start_tutorial()
-	await _drive(m._tutorial)
 	var waited := 0.0
 	while (get_tree().current_scene == null or get_tree().current_scene.name != "TutorialBoard") and waited < 15.0:
 		await get_tree().process_frame
@@ -93,6 +90,11 @@ func _run() -> void:
 		while tb._overlay == null:
 			await get_tree().process_frame
 		await _drive(tb._overlay)
+		while is_instance_valid(tb) and tb._pages == null:
+			await get_tree().process_frame
+		await _sec(1.0)
+		if is_instance_valid(tb) and is_instance_valid(tb._pages):
+			tb._pages._close()
 	waited = 0.0
 	while (get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu") and waited < 15.0:
 		await get_tree().process_frame
@@ -154,12 +156,12 @@ func _run() -> void:
 		await _sec(0.8)
 		if m._current != "board":
 			push_error("Board select page did not open")
-		m._select_board(3)   # (2026-12-09: 2번은 팜 쇼어라 잠긴 상자는 3번)
+		m._select_board(2)   # 잠긴 상자
 		await _sec(0.3)
 		m._on_board_play()   # 잠긴 보드 → 아무 일 없음
-		m._select_board(2)   # 팜 쇼어 상자도 한 번 골라 봄 (누르진 않음)
+		m._select_board(1)   # 팜 쇼어 상자도 한 번 골라 봄 (누르진 않음)
 		await _sec(0.3)
-		m._select_board(1)
+		m._select_board(0)
 		await _sec(0.3)
 		if mode == GameState.Mode.COOP:
 			m._on_board_play()   # 협동 규칙은 아직 → 안내 메시지만

@@ -38,12 +38,15 @@ var quality_picked := false   ## 그래픽카드에 맞춰 품질을 한 번 골
 var auto_smooth := true  ## 게임이 느려지면 3D 해상도를 살짝 낮췄다가 여유가 생기면 되돌림
 var uid := ""           ## 이 컴퓨터의 이름표 (무작위). 끊겼다 돌아왔을 때 방장이 내 자리를 찾는 데 씀
 var last_room := ""     ## 하던 온라인 판: "방코드|시각" (게임이 꺼졌다 켜졌을 때 다시 들어갈 수 있게). 제대로 끝내면 비움
+var look := {}          ## 내 말 색 · 모자 · 옷 … (GameState.save_look)
+var emotes: Array = []   ## 감정 표현 바퀴 여섯 칸 (꾸미기 화면에서 고름 · "" = 빈칸)
 var nickname := ""      ## 내 말 이름 (꾸미기 화면에서 바꿈 · 비어 있으면 "You")
 
 
 func _ready() -> void:
 	_ensure_audio_buses()
 	language = _system_language()
+	emotes = GameState.EMOTES_FIRST.duplicate()
 	load_settings()
 	_pick_quality()
 	apply_all()
@@ -73,6 +76,12 @@ func load_settings() -> void:
 	auto_follow = bool(cfg.get_value("general", "auto_follow", auto_follow))
 	auto_smooth = bool(cfg.get_value("video", "auto_smooth", auto_smooth))
 	quality_picked = bool(cfg.get_value("video", "quality_picked", false))
+	var lk = cfg.get_value("general", "look", {})
+	look = lk if typeof(lk) == TYPE_DICTIONARY else {}
+	look["color"] = clampi(int(look.get("color", 0)), 0, GameState.PALETTE.size() - 1)
+	var em = cfg.get_value("general", "emotes", [])
+	if typeof(em) == TYPE_ARRAY and (em as Array).size() == GameState.EMOTE_SLOTS:
+		emotes = (em as Array).map(func(e: Variant) -> String: return String(e) if GameState.EMOTES.has(String(e)) else "")
 	uid = String(cfg.get_value("online", "uid", ""))
 	last_room = String(cfg.get_value("online", "last_room", ""))
 
@@ -136,6 +145,8 @@ func save_settings() -> void:
 	cfg.set_value("video", "quality_picked", quality_picked)
 	cfg.set_value("general", "language", language)
 	cfg.set_value("general", "nickname", nickname)
+	cfg.set_value("general", "look", look)
+	cfg.set_value("general", "emotes", emotes)
 	cfg.set_value("general", "auto_follow", auto_follow)
 	cfg.set_value("online", "uid", uid)
 	cfg.set_value("online", "last_room", last_room)

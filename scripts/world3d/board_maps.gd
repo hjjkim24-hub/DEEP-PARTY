@@ -16,7 +16,8 @@ const TUT_SO := Vector3(0, 0, 12)
 static func get_map(id: String) -> Dictionary:
 	if id == "palm_shore":
 		return _palm_shore()
-	# 튜토리얼도 본 게임과 같은 판 (예전 튜토리얼 판: _tutorial)
+	if id == "practice":
+		return _practice()
 	return _sunken_island()
 
 
@@ -151,63 +152,58 @@ static func _palm_shore() -> Dictionary:
 	}
 
 
-# ── 튜토리얼 보드 (작음) ─────────────────────────────────────
-static func _tutorial() -> Dictionary:
-	var S := TUT_S
-	var N := TUT_N
-	var W := TUT_W
-	var E := TUT_E
-	var SO := TUT_SO
+# ── 연습 섬 (튜토리얼 · 2026-12-31) ───────────────────────────
+## 작은 모래섬 하나: START → 일반 · 상점 · 찬스 → 갈림길 → 위쪽 길 / 아래쪽 길 → 끝에서 만남. (scripts/tutorial_board.gd)
+static func _practice() -> Dictionary:
 	return {
-		"half": Vector2(28, 24),
-		"spacing": 3.4,
-		"start": S,
+		"surface": true,
+		"island": Vector2(24, 13),
+		"half": Vector2(30, 20),
+		"spacing": 99.0, "tile": 2.8,
+		"link_w": 0.8,
+		"start": Vector3(-16.5, 0, 2.6),
+		"blobs": [
+			{"c": Vector2(-8, 1.5), "r": Vector2(13.5, 7.6), "rot": 0.12},
+			{"c": Vector2(8, 1.0), "r": Vector2(13.0, 9.4), "rot": -0.1},
+			{"c": Vector2(-17, 2.5), "r": Vector2(6.5, 5.4), "rot": 0.0},
+		],
 		"routes": [
-			{"pts": [S, N], "tiles": ["minigame"]},
-			{"pts": [S, W], "tiles": ["minigame", "chance"]},
-			{"pts": [S, E], "tiles": ["minigame", "plain"]},
-			{"pts": [N, Vector3(-4, 0, -14), Vector3(-8, 2.0, -16.5), Vector3(-12.5, 4.0, -16), Vector3(-16.5, 4.0, -12),
-					Vector3(-18, 4.0, -7.5), Vector3(-17.5, 2.0, -3.5), W],
-				"tiles": ["plain", "minigame", "chance", "minigame", "shop", "minigame", "plain", "chance", "minigame"]},
-			{"pts": [W, Vector3(-16.5, 0, 5), Vector3(-12.5, 0, 9.5), Vector3(-6.5, 0, 12.5), SO],
-				"tiles": ["plain", "portal", "minigame", "chance", "minigame", "plain"], "end": "minigame"},
-			{"pts": [SO, Vector3(5, 0, 13.5), Vector3(8.8, 1.3, 11.2), Vector3(12, 1.3, 8.2), Vector3(15, 0, 5), E], "bridge": true,
-				"tiles": ["plain", "shop", "minigame", "chance", "minigame", "plain"]},
-			{"pts": [E, Vector3(16.5, 0, -4), Vector3(14.2, 0.9, -8), Vector3(10.2, 0.9, -11.2), Vector3(5, 0, -13.5), N], "spacing": 4.6,
-				"tiles": ["minigame", "portal", "minigame", "chance", "minigame"]},
+			{"pts": [Vector3(-16.5, 0, 2.6), Vector3(-11.2, 0, 3.2)], "end": "plain"},
+			{"pts": [Vector3(-11.2, 0, 3.2), Vector3(-7.5, 0, 1.9)], "end": "shop"},
+			{"pts": [Vector3(-7.5, 0, 1.9), Vector3(-3.7, 0, 1.0)], "end": "chance"},
+			{"pts": [Vector3(-3.7, 0, 1.0), Vector3(0.2, 0, 1.2)]},
+			{"pts": [Vector3(0.2, 0, 1.2), Vector3(3.3, 0, -1.4)], "end": "minigame"},
+			{"pts": [Vector3(3.3, 0, -1.4), Vector3(7.1, 0, -2.6)], "end": "plain"},
+			{"pts": [Vector3(7.1, 0, -2.6), Vector3(10.9, 0, -1.5)], "end": "chance"},
+			{"pts": [Vector3(10.9, 0, -1.5), Vector3(13.9, 0, 1.2)], "end": "plain"},
+			{"pts": [Vector3(0.2, 0, 1.2), Vector3(3.3, 0, 3.9)], "end": "chance"},
+			{"pts": [Vector3(3.3, 0, 3.9), Vector3(7.1, 0, 5.2)], "end": "plain"},
+			{"pts": [Vector3(7.1, 0, 5.2), Vector3(10.9, 0, 4.0)], "end": "minigame"},
+			{"pts": [Vector3(10.9, 0, 4.0), Vector3(13.9, 0, 1.2)], "end": "plain"},
 		],
-		"fill": ["minigame", "plain", "minigame", "chance"],
+		"fill": ["plain"],
+		"extra_shops": 0,
 		"specials": [],
-		"plateaus": [{"c": Vector2(-15.5, -12.0), "r": Vector2(5.8, 6.2), "h": 4.0}],
-		"chasms": [
-			{"c": Vector2(12.2, -9.6), "r": Vector2(3.4, 3.9), "depth": 6.5},
-			{"c": Vector2(10.4, 9.7), "r": Vector2(3.6, 3.2), "depth": 6.5},
+		"plateaus": [], "chasms": [], "volcanoes": [], "arches": [],
+		"landmarks": [
+			{"type": "cargo", "at": Vector2(7.0, 1.2), "spread": 0.8},
+			{"type": "shipwreck", "at": Vector2(-22.0, -13.5), "len": 11.0, "deck": 1.2},
 		],
-		"volcanoes": [{"at": Vector2(21.0, -16.0), "r": 7.5, "h": 5.0}],
-		"arches": [{"at": Vector2(-12.5, 9.5), "dir": Vector2(10.0, 7.5).normalized()}],
-		"landmarks": [],
-		"decor_zones": [[Vector2(-15.5, -12.0), 6.0, 20], [Vector2(-22, -18), 4.0, 8], [Vector2(20, 17), 5.0, 10], [Vector2(-6, 18), 4.0, 7],
-			[Vector2(22, 4), 3.0, 5], [Vector2(-4, -20), 4.0, 7], [Vector2(6, 4), 3.0, 4], [Vector2(-7, -5), 3.0, 4],
-			[Vector2(8, -18), 3.5, 6], [Vector2(-24, 6), 3.0, 5], [Vector2(24, -10), 3.0, 5]],
-		"kelp_forests": [[Vector2(-21, 15), Vector2(3.5, 4.0), 46]],
-		"kelp_edge": 40,
-		"seagrass": 22,
-		"scatter": {"star": 34, "shell": 40, "pebble": 420},
-		"rocks": 40,
-		"fish": [
-			[Vector3(-15.5, 7.5, -12.0), 6.5, 24, 0.22, 0.45, Color(1.0, 0.82, 0.25), Color(0.3, 0.62, 1.0)],
-			[Vector3(19.0, 3.2, 13.0), 4.5, 16, -0.3, 0.42, Color(1.0, 0.55, 0.2), Color(0.98, 0.96, 0.92)],
-			[Vector3(-20.0, 3.8, 14.0), 4.5, 18, 0.26, 0.4, Color(0.7, 0.85, 0.95), Color(0.35, 0.85, 0.78)],
-			[Vector3(0.0, 9.0, 0.0), 19.0, 32, -0.07, 0.6, Color(0.98, 0.5, 0.7), Color(0.6, 0.5, 0.98)],
-		],
-		"jellies": [Vector3(-24, 6.5, -10), Vector3(24, 7.5, -4), Vector3(-10, 8.5, 21), Vector3(14, 6.0, 20), Vector3(4, 9.0, -21), Vector3(-25, 7.0, 20)],
-		"treasures": [Vector2(22.0, 3.0)],
-		"amphoras": [Vector2(-6.0, 5.5), Vector2(5.5, -5.5), Vector2(-21.0, -2.0)],
-		"rays": 9,
-		"zoom_max": 4.5,
-		"overview": Vector3(0, 0, 1.5),
-		"overview_zoom": 3.4,
-		"fog": 0.012,
+		"palm_clear": 3.6,
+		"bushes": 26,
+		"palms": [[Vector2(-18, -1.8), 1.6, 2], [Vector2(-9, -3.6), 2.0, 3], [Vector2(0, -5.4), 2.0, 3], [Vector2(12.5, -5.6), 2.2, 4], [Vector2(18.0, 3.0), 1.8, 3], [Vector2(-4, 6.8), 1.2, 1]],
+		"inner_garden": false,
+		"decor_zones": [], "garden_beds": [], "kelp_forests": [], "kelp_edge": 0, "seagrass": 0,
+		"tidy": true,
+		"tile_saturation": 0.55,
+		"scatter": {"shell": 14, "pebble": 8, "star": 6},
+		"rocks": 3, "rock_moss": 0.0,
+		"fish": [], "jellies": [], "treasures": [], "amphoras": [],
+		"rays": 0,
+		"zoom_max": 4.4,
+		"overview": Vector3(-1, 0, 1.5),
+		"overview_zoom": 3.6,
+		"fog": 0.0011,
 	}
 
 

@@ -11,8 +11,9 @@ const MAX_PLAYERS := 4
 const PALETTE := [
 	Color("ff7a6b"), Color("ffad7a"), Color("f0d49a"), Color("d6a560"), Color("b5e48c"), Color("4fe0c8"),
 	Color("6cb8ff"), Color("3d7bd9"), Color("b49cff"), Color("e88aa8"), Color("eafffa"), Color("8a9bb0"),
+	Color("f0b323"), Color("343a4a"),      # 황금 · 흑진주: 도전 과제 보상 (feats.gd 의 "color" 번호 12 · 13)
 ]
-const PALETTE_NAMES := ["Coral", "Peach", "Sand", "Amber", "Lime", "Mint", "Sky", "Ocean", "Lavender", "Rose", "Pearl", "Slate"]
+const PALETTE_NAMES := ["Coral", "Peach", "Sand", "Amber", "Lime", "Mint", "Sky", "Ocean", "Lavender", "Rose", "Pearl", "Slate", "Gold", "Black Pearl"]
 ## 자리별 기본 색 순서 (산호, 모래, 민트, 라벤더 ...)
 const DEFAULT_COLOR_ORDER := [0, 2, 5, 8, 6, 9, 4, 1, 3, 7, 10, 11]
 
@@ -30,6 +31,13 @@ const COSMETIC_NAMES := {
 	"scarf": "Scarf", "sunglasses": "Sunglasses", "pearl_necklace": "Pearl Necklace",
 	"red_cape": "Red Cape", "swim_ring": "Swim Ring", "coat": "Coat",
 }
+## 감정 표현 (보드에서 T). 앞 8개는 처음부터, 뒤 6개는 도전 과제 보상 (scripts/autoload/feats.gd)
+const EMOTES := ["wave", "laugh", "cry", "angry", "tease", "dance", "shock", "sleep", "spin", "rocket", "flat", "rich", "kraken", "bow"]
+const EMOTE_NAMES := {"wave": "Hello!", "laugh": "LOL", "cry": "Waaah", "angry": "Grrr", "tease": "Nyah nyah", "dance": "Groove", "shock": "Gasp!", "sleep": "Snooze",
+	"spin": "Whirlwind", "rocket": "Blast Off", "flat": "Pancake", "rich": "Coin Shower", "kraken": "Kraken Dance", "bow": "Royal Bow"}
+const EMOTE_SLOTS := 6
+const EMOTES_FIRST := ["wave", "laugh", "tease", "cry", "dance", "angry"]
+
 ## true 로 바꾸면 종류와 상관없이 전체에서 아이템 하나만 낄 수 있어요
 const ONE_ITEM_TOTAL := false
 
@@ -61,6 +69,7 @@ var tutorial_active := false
 var debug_autoplay := false
 var debug_showcase := false
 var debug_round_limit := 0
+var debug_again := 0        ## 다시 하기로 이어 간 판 수
 var debug_auto_minigames := false   ## 미니게임에서 내 몫도 자동으로 (튜토리얼 점검용)
 
 ## 로비 자리 4개. 빈자리는 {} (빈 딕셔너리)
@@ -143,6 +152,21 @@ func restore_offline() -> void:
 	my_slot = 0
 
 
+## 손님: 방장이 보낸 "보드 시작" 소식대로 (로비에서 · 결과 화면의 다시 하기에서)
+func apply_go(d: Dictionary) -> void:
+	selected_board = String(d.get("board", "sunken_island"))
+	set_mode(int(d.get("mode", 0)))
+	board_seed = int(d.get("seed", 1))
+	board_online = true
+	var ps: Array = d.get("players", [])
+	if ps.is_empty():
+		return
+	for i in MAX_PLAYERS:
+		players[i] = clean_slot(ps[i]) if i < ps.size() and typeof(ps[i]) == TYPE_DICTIONARY else {}
+		if int(players[i].get("peer", -1)) == Net.my_id and String(players[i].get("kind", "")) == "friend":
+			my_slot = i
+
+
 ## 방장: 이 이름표를 가진 친구의 자리 (-1 = 없음)
 func slot_of_uid(uid: String) -> int:
 	if uid != "":
@@ -153,8 +177,9 @@ func slot_of_uid(uid: String) -> int:
 
 
 func reset_lobby() -> void:
-	# 내 색과 꾸미기는 방을 새로 만들어도 그대로
+	# 내 색과 꾸미기는 방을 새로 만들어도, 게임을 껐다 켜도 그대로
 	var me := {"kind": "host", "color": 0}
+	me.merge(Settings.look, true)
 	if not players[0].is_empty():
 		me = players[0].duplicate()
 		me["kind"] = "host"
@@ -163,6 +188,18 @@ func reset_lobby() -> void:
 		me["nick"] = saved
 	players = [me, {}, {}, {}]
 	my_slot = 0
+
+
+## 내 말 꾸미기를 저장 (다음에 켰을 때도 그대로)
+func save_look() -> void:
+	var p: Dictionary = players[my_slot]
+	var out := {"color": int(p.get("color", 0))}
+	for c in COSMETIC_CATEGORIES:
+		if p.has(c):
+			out[c] = String(p[c])
+	if out.hash() != Settings.look.hash():
+		Settings.look = out
+		Settings.save_settings()
 
 
 func equip(slot: int, category: String, item_id: String) -> void:

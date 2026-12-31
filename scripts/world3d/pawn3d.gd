@@ -30,6 +30,22 @@ func _ready() -> void:
 	_build()
 
 
+## 겉모습(몸통 · 모자 · 옷)을 통째로 담은 노드. 감정 표현이 이걸 기울이고 돌림 (말 위치 · 방향은 그대로).
+## 처음 쓸 때 만들어 옮겨 담음. 나중에 말에 붙인 것(그물 · 화약통)은 담지 않음
+var _rig: Node3D
+var _parts: Array = []
+
+
+func rig() -> Node3D:
+	if _rig == null:
+		_rig = Node3D.new()
+		add_child(_rig)
+		for c in _parts:
+			if is_instance_valid(c) and (c as Node).get_parent() == self:
+				(c as Node).reparent(_rig, false)
+	return _rig
+
+
 static func profile() -> PackedVector2Array:
 	if _profile_cache.size() > 0:
 		return _profile_cache
@@ -196,6 +212,7 @@ func _build() -> void:
 		"red_cape": _cape()
 		"swim_ring": _swim_ring()
 		"coat": _coat()
+	_parts = get_children()
 
 
 # ── 모자 ─────────────────────────────────────────────────────

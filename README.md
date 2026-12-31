@@ -59,7 +59,21 @@ python render_pawn.py             # 실사풍 말 그림 → ../textures/pawn_di
 `fonts/Poppins-Bold.ttf` (SIL OFL, 상업용 무료). 라이선스 안내는 fonts/FONT_LICENSE.txt
 
 ## 조작
-마우스, 키보드(방향키 / Enter / Esc), 게임패드(십자키 / A / B) 모두 지원
+마우스 · 키보드 · 게임패드 모두 지원. 게임패드는 `scripts/autoload/pad.gd` 가 키 · 마우스 입력으로 바꿔 줍니다.
+
+| 게임패드 | 메뉴 · 보드 | 미니게임 |
+| --- | --- | --- |
+| 왼쪽 스틱 | 커서 | 이동(WASD) 또는 커서 |
+| 십자키 | 단추 고르기 | 방향키 |
+| A | 누르기 / 주사위(SPACE) | SPACE 또는 누르기 |
+| B | 뒤로 · 메뉴(ESC) | E |
+| X / Y | 가방(E) / 팀원 돕기(H) | E / - |
+| LB / RB | 감정 표현(누른 채 왼쪽 스틱) / 내 말 | 왼쪽 / 오른쪽 번갈아 누르기 |
+| 오른쪽 스틱 · LT · RT | 둘러보기 · 멀리 · 가까이 | 겨누기 · - · 쏘기 |
+
+## 감정 표현 · 도전 과제
+- 감정 표현: 목록은 `game_state.gd` 의 EMOTES, 몸짓은 `scripts/ui/emote_kit.gd`, 그림 · 소리는 `tools/make_emote_icons.py` · `tools/make_emote_sfx.py`
+- 도전 과제: `scripts/autoload/feats.gd` 의 LIST 에 한 줄 추가. 스팀에 올릴 때는 `_done()` 에서 스팀 도전 과제도 같이 켜면 됩니다
 
 ## 다음 단계
 `scenes/lobby.tscn`을 만들면 모드 선택 후 자동으로 그 화면으로 넘어갑니다.

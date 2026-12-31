@@ -21,7 +21,9 @@ Localization="*res://scripts/autoload/localization.gd"
 Settings="*res://scripts/autoload/settings.gd"
 Audio="*res://scripts/autoload/audio.gd"
 Net="*res://scripts/autoload/net.gd"
+Pad="*res://scripts/autoload/pad.gd"
 Chat="*res://scripts/autoload/chat.gd"
+Feats="*res://scripts/autoload/feats.gd"
 
 [display]
 

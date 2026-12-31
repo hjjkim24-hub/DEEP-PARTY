@@ -47,6 +47,16 @@ static func label(text: String, size: int, col: Color, font: Font = SERIF) -> La
 	return l
 
 
+## 한글이 단어 한가운데서 줄이 바뀌지 않게 (글자 사이 줄바꿈 금지 문자)
+static func keep_words(t: String) -> String:
+	var out := ""
+	for i in t.length():
+		out += t[i]
+		if i + 1 < t.length() and t[i] != " " and t[i + 1] != " " and t[i] != "\n" and t[i + 1] != "\n":
+			out += char(0x2060)
+	return out
+
+
 static func tex(t: Texture2D, sz: Vector2) -> TextureRect:
 	var r := TextureRect.new()
 	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # 작게 줄여도 자글거리지 않게
@@ -96,7 +106,10 @@ static func draw_plate(ci: CanvasItem, rect: Rect2, team: Color, right: bool, li
 
 ## 키 모양 글자 (테두리만 있는 작은 판)
 static func keycap(key: String, main := false) -> Label:
-	var k := label(key, 12, Color(0.16, 0.11, 0.03) if main else BONE_HI, SERIF)
+	var k := label(Pad.key_name(key), 12, Color(0.16, 0.11, 0.03) if main else BONE_HI, SERIF)
+	k.set_meta("key", key)
+	k.add_to_group("keycap")      # 패드로 바꾸면 Pad 가 이 무리의 글자를 [A] 처럼 바꿔 줌
+	k.tree_entered.connect(func() -> void: k.text = Pad.key_name(key))
 	k.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	k.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

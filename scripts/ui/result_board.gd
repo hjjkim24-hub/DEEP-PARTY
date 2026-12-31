@@ -138,6 +138,22 @@ func add_note(text: String) -> void:
 	buttons.add_child(_label(text, 20, Color(HudStyle.BRASS_HI, 0.9), 1))
 
 
+## 그 자리(slot) 줄의 왼쪽 가운데 (감정 표현을 띄울 곳)
+func spot(slot: int) -> Vector2:
+	for i in rows.size():
+		if int(rows[i].get("slot", -1)) == slot:
+			return (_box.get_node("Row%d" % i) as Control).global_position + Vector2(0, ROW_H * 0.5)
+	return Vector2.INF
+
+
+## 버튼 아래 한 줄 (누가 한 판 더 하고 싶은지 등). 비어 있어도 자리를 차지해서 글이 떠도 창이 안 움직임
+func add_line() -> Label:
+	var l := _label("", 20, Color(HudStyle.BRASS_HI, 0.9), 1)
+	l.custom_minimum_size = Vector2(0, 30)
+	_col.add_child(l)
+	return l
+
+
 func _unhandled_key_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo or Time.get_ticks_msec() - _born < 900:      # 막 뜬 순간엔 안 눌림 (주사위 굴리던 손가락에 바로 닫히지 않게)
 		return

@@ -257,7 +257,143 @@ func _wait_idle(m: Node, page: String, extra: float = 2.0) -> void:
 	await get_tree().create_timer(extra).timeout
 
 
+## 2026-12-31 새 것들: 메뉴 · 감정 표현 · 도전 과제 · 다시 하기 (GOTO=menu|board|result)
+func _new235() -> void:
+	Settings.language = OS.get_environment("LANG2") if OS.get_environment("LANG2") != "" else "ko"
+	Settings.apply_language()
+	for f in {"rocket": "lighthouse", "spin": "mg_king"}.values():
+		Feats._n[f] = 99
+	Feats._n["bridge"] = 2
+	Feats._n["six"] = 7
+	Feats._n["emotes"] = 11
+	Feats._n["rich"] = 26
+	Feats._n["tutorial"] = 1
+	Feats._n["coin_win"] = 1
+	var part := OS.get_environment("GOTO")
+	if part == "menu":
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		while get_tree().current_scene == null or get_tree().current_scene.name != "MainMenu":
+			await get_tree().process_frame
+		var m: Node = get_tree().current_scene
+		await _wait_idle(m, "main", 6.0)
+		await _shot("a1_main")
+		m._show_page("mode")
+		await _wait_idle(m, "mode")
+		await _shot("a2_mode")
+		m._go_back()
+		await _wait_idle(m, "main")
+		m._on_menu_pressed("feats", m._main_buttons[4])
+		await _wait_idle(m, "feats")
+		await _shot("a3_feats")
+		m._go_back()
+		await _wait_idle(m, "main")
+		m._open_lobby(0)
+		await _wait_idle(m, "lobby")
+		m._lobby_customize()
+		await _wait_idle(m, "customize")
+		m._select_cz_tab(0)
+		await get_tree().create_timer(0.4).timeout
+		await _shot("a4_colors")
+		m._select_cz_tab(5)
+		await get_tree().create_timer(0.4).timeout
+		await _shot("a5_emotes")
+		m._cz_emotes._pick("kraken")
+		await get_tree().create_timer(1.0).timeout
+		await _shot("a6_locked")
+		for id in GameState.EMOTES:
+			m._cz_pawn.play_emote(id)
+			m._cz_pawn.set_process(false)
+			for k in 4:
+				m._cz_pawn._emo_t = float(EmoteKit.DUR[id]) * [0.18, 0.38, 0.6, 0.8][k]
+				m._cz_pawn.queue_redraw()
+				await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				var im := get_viewport().get_texture().get_image()
+				var r: Rect2 = m._cz_pawn.get_global_rect()
+				var sc := float(im.get_width()) / get_viewport().get_visible_rect().size.x
+				im.get_region(Rect2i(r.position * sc, r.size * sc)).save_png("%s/p_%s_%d.png" % [_dir, id, k])
+		return
+	GameState.players[0] = {"kind": "host", "color": 0, "hat": "crown"}
+	for k in 3:
+		GameState.players[k + 1] = {"kind": "cpu", "level": 1, "color": [5, 8, 3][k], "hat": ["beanie", "party_hat", "top_hat"][k]}
+	GameState.set_mode(0)
+	GameState.selected_board = "palm_shore"
+	GameState.goto_scene("res://scenes/beach_race.tscn", "palm_shore")
+	var g: Node = null
+	while g == null or not ("_intro_done" in g) or not g._intro_done:
+		await get_tree().process_frame
+		g = get_tree().current_scene
+		if part == "result" and g != null and "_game_over" in g:
+			g._game_over = true
+		if part == "intro" and g != null and "rig_minigame" in g:
+			g.rig_minigame = OS.get_environment("MG_ID")
+	if part == "intro":
+		Pad.on = OS.get_environment("PADON") != ""
+		while not get_tree().root.find_children("*", "Control", true, false).any(func(n: Node) -> bool: return n.get("_ready_state") != null):
+			await get_tree().process_frame
+		await get_tree().create_timer(4.0).timeout
+		await _shot("d1_" + OS.get_environment("MG_ID"))
+		return
+	if part != "result":
+		await get_tree().create_timer(2.0).timeout
+	else:
+		for q in g._pawns:
+			q["coins"] = 20 + int(q["slot"]) * 7
+		while g._again_note == null:
+			await get_tree().process_frame
+		await get_tree().create_timer(1.5).timeout
+		g._want[2] = true
+		g._again_show()
+		await _shot("c1_result")
+		g._emotes.show_emote(0, "cry")
+		g._emotes.show_emote(3, "tease")
+		g._emotes.set_process(false)
+		for s in g._emotes._on:
+			g._emotes._on[s]["t"] = 0.9
+		g._emotes.queue_redraw()
+		await get_tree().process_frame
+		await _shot("c2_result_emote")
+		return
+	g._emotes.wheel.open(Settings.emotes, false)
+	g._emotes.wheel.aim(Vector2(1, 0.4))
+	await get_tree().create_timer(0.6).timeout
+	await _shot("b1_wheel")
+	g._emotes.wheel.close()
+	get_tree().paused = true      # 다음 미니게임으로 넘어가지 않게
+	var ids: Array = GameState.EMOTES
+	for k in range(0, ids.size(), 4):
+		for j in 4:
+			if k + j < ids.size():
+				g._emotes.show_emote(j, ids[k + j])
+		g._emotes.set_process(false)
+		for u in 3:
+			for s in g._emotes._on:
+				var e: Dictionary = g._emotes._on[s]
+				e["t"] = float(EmoteKit.DUR[e["id"]]) * [0.22, 0.5, 0.74][u]
+				EmoteKit.pose_3d(e["rig"], e["id"], e["t"])
+			g._emotes.queue_redraw()
+			await get_tree().process_frame
+			g._emotes.queue_redraw()
+			await _shot("b2_emotes_%d_%d" % [k / 4, u])
+		for s in g._emotes._on.keys():
+			g._emotes._stop(s)
+	Feats._done(Feats.find("coin_win"))
+	await get_tree().create_timer(1.2).timeout
+	await _shot("b3_feat_toast")
+
+
 func _run() -> void:
+	if "padtest" in _want:
+		var pt = load("res://scripts/dev/pad_test.gd").new()
+		get_tree().root.add_child.call_deferred(pt)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		get_tree().quit(await pt.run())
+		return
+	if "new235" in _want:
+		await _new235()
+		get_tree().quit(0)
+		return
 	await get_tree().create_timer(1.0, true, false, true).timeout
 	# netboardhost / netboardjoin: 온라인 보드 게임 (짧게 3라운드). 둘 다 자동 진행, 차례마다 상태 비교
 	if "netboardhost" in _want or "netboardjoin" in _want:
@@ -296,7 +432,7 @@ func _run() -> void:
 			print("LOBBY can_start=%s teams=%s" % [GameState.can_start(), range(4).map(func(q): return GameState.team_of(q))])
 			m._on_lobby_start()
 			await get_tree().create_timer(1.5).timeout
-			m._select_board(int(OS.get_environment("BOARD_IDX")) if OS.get_environment("BOARD_IDX") != "" else 1)
+			m._select_board(int(OS.get_environment("BOARD_IDX")) - 1 if OS.get_environment("BOARD_IDX") != "" else 0)
 			m._on_board_play()
 		else:
 			while not FileAccess.file_exists(room_file):
@@ -333,6 +469,7 @@ func _run() -> void:
 			get_tree().root.add_child(mk)
 		var t0 := Time.get_ticks_msec()
 		var last_h := ""
+		var rematch := 0
 		while is_instance_valid(b) and b.is_inside_tree() and Time.get_ticks_msec() - t0 < 900000:
 			await get_tree().process_frame
 			if is_instance_valid(b) and String(b.shot_hint) != last_h:
@@ -358,6 +495,18 @@ func _run() -> void:
 					for j in get_tree().root.get_children():
 						if "board" in j and "hug" in j:
 							j.board = b
+			# 다시 하기: 새로 열린 보드를 이어서 봄 (대기실에 먼저 나가 있던 사람도 불려 감)
+			if get_tree().current_scene != null and "hold_loop" in get_tree().current_scene and get_tree().current_scene != b:
+				b = null
+			if (not is_instance_valid(b) or not b.is_inside_tree()) and rematch < int(OS.get_environment("REMATCH")):
+				var w0 := Time.get_ticks_msec()
+				while (get_tree().current_scene == null or not ("hold_loop" in get_tree().current_scene)) and Time.get_ticks_msec() - w0 < 90000:
+					await get_tree().process_frame
+				if get_tree().current_scene != null and "hold_loop" in get_tree().current_scene:
+					rematch += 1
+					b = get_tree().current_scene
+					last_h = ""
+					print("REMATCH %d %s my_slot=%d seed=%d players=%s" % [rematch, tag, GameState.my_slot, GameState.board_seed, GameState.players.map(func(q): return "%s:%s" % [q.get("kind", "-"), q.get("peer", "")])])
 		print("BOARD %s back in %s, online=%s room=%s" % [tag, get_tree().current_scene.name if get_tree().current_scene else "?", Net.is_online(), Net.code])
 		if OS.get_environment("AGAIN") != "" and Net.is_online():      # 같은 방에서 한 판 더
 			await get_tree().create_timer(6.0).timeout
@@ -370,7 +519,7 @@ func _run() -> void:
 				await get_tree().create_timer(1.0).timeout
 				m2._on_lobby_start()
 				await get_tree().create_timer(1.5).timeout
-				m2._select_board(int(OS.get_environment("BOARD_IDX")) if OS.get_environment("BOARD_IDX") != "" else 1)
+				m2._select_board(int(OS.get_environment("BOARD_IDX")) - 1 if OS.get_environment("BOARD_IDX") != "" else 0)
 				m2._on_board_play()
 			while get_tree().current_scene == null or not ("hold_loop" in get_tree().current_scene):
 				await get_tree().process_frame
@@ -1045,8 +1194,10 @@ func _run() -> void:
 	# tutboard: 튜토리얼 보드만 처음부터 끝까지 자동으로 (단계마다 한 장)
 	if "tutboard" in _want:
 		GameState.tutorial_active = true
-		GameState.players[0] = {"kind": "human", "color": 0}
-		GameState.players[1] = {"kind": "cpu", "level": 1, "color": 2}
+		if OS.get_environment("QS_LANG") != "":
+			Settings.language = OS.get_environment("QS_LANG")
+			Settings.apply_language()
+		GameState.players = [{"kind": "host", "color": 0}, {}, {}, {}]
 		get_tree().change_scene_to_file("res://scenes/tutorial_board.tscn")
 		var tb: Node = null
 		while tb == null or not ("_overlay" in tb) or tb._overlay == null:
@@ -1059,6 +1210,11 @@ func _run() -> void:
 			await get_tree().create_timer(0.8).timeout
 			if not is_instance_valid(ov):
 				break
+			if is_instance_valid(tb._pages):
+				await get_tree().create_timer(1.5).timeout
+				await _shot("tut_win")
+				tb._pages._close()
+				continue
 			var idx: int = ov.index
 			if idx != last:
 				last = idx

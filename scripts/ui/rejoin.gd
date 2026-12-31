@@ -189,3 +189,6 @@ func _on_msg(_from: int, d: Dictionary) -> void:
 				_open(tr("This game is almost over. You'll join the room when it ends."))
 		"lobby", "playing", "old_ver", "full":
 			_got = String(d["k"])
+		"go_board":      # 판이 끝나기를 기다리는 사이 방장이 [다시 하기] → 새 판으로 바로 (메뉴 · 보드가 이어받음)
+			if busy:
+				done()

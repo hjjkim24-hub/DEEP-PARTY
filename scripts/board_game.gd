@@ -49,6 +49,12 @@ func _apply_more(m: Dictionary) -> void:
 			set(key, k[key])
 
 
+func _count_win(me: Dictionary) -> void:
+	Feats.add("survivor")
+	if bool(me["alive"]) and int(me["hearts"]) >= Rules.HEARTS_START:
+		Feats.add("unscathed")
+
+
 func map_id() -> String:
 	return "sunken_island" if GameState.selected_board == "sunken_island" else "tutorial"
 

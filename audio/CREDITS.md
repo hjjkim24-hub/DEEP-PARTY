@@ -39,3 +39,4 @@ They were mixed and edited with `tools/build_audio.py` and `tools/make_sfx_v2.py
 
 The `wind.wav` ambience is synthesized by `tools/make_ship_sfx.py`.
 The `trap_set.wav` bear-trap sound is synthesized by `tools/sfx/trap_set.py`.
+The `emo_*.wav` emote sounds are synthesized by `tools/make_emote_sfx.py` (mixed with sounds already in this folder).

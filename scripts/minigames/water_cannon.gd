@@ -542,6 +542,12 @@ func _alive() -> Array:
 	return walkers.keys().filter(func(s: int) -> bool: return not walkers[s]["out"])
 
 
+## 게임패드: 오른쪽 스틱으로 겨눌 때의 가운데 (내 말이 화면에서 있는 곳)
+func pad_origin() -> Vector2:
+	var s := local_slot()
+	return vpc.global_position + cam.unproject_position(walkers[s]["pos"]) * (vpc.size / Vector2(vp.size)) if walkers.has(s) else size * 0.5
+
+
 # ── 조작 ────────────────────────────────────────────────────
 func _input(e: InputEvent) -> void:
 	if not playing or demo:

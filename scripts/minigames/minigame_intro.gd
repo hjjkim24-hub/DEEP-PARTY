@@ -507,7 +507,9 @@ func _build() -> void:
 					rr.add_child(mw)
 				else:
 					rr.add_child(_key_row(group if typeof(group) == TYPE_ARRAY else [String(group)]))
-			rr.add_child(_ink_wrap(String(row_def[1]), 28, 420))
+			var row_txt := _ink_wrap(String(row_def[1]), 28, 200)      # 남는 폭에 맞춤 (스페이스 + 마우스처럼 키가 길면 판이 화면 밖으로 밀려났음)
+			row_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rr.add_child(row_txt)
 	elif _info.controls == "MOUSE" or _info.controls == "MOUSE_MOVE":
 		ch.add_child(_mouse_icon())
 		var t := _ink("Click with the left mouse button" if _info.controls == "MOUSE" else "Move the mouse - your pawn walks to it", 28, INK_DARK)
@@ -612,6 +614,20 @@ func _build() -> void:
 		var t2 := _ink("Move", 30, INK_DARK)
 		t2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ch.add_child(t2)
+
+	# 게임패드를 쓰는 중이면 한 줄 더
+	var pad := _ink_wrap("", 24, 560)
+	pad.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	cv.add_child(pad)
+	var say_pad := func() -> void:
+		pad.visible = Pad.on
+		pad.text = tr({"MOUSE": "Gamepad: move the cursor with the left stick, press A.", "MOUSE_MOVE": "Gamepad: move the cursor with the left stick, press A.",
+			"KEYS_MOUSE": "Gamepad: left stick to move, right stick to aim, RT to fire, A to pump.",
+			"ALT_KEYS": "Gamepad: press LB and RB in turn.", "ALT_KEYS_GRIP": "Gamepad: press LB and RB in turn, hold A to cling on.",
+			"KEYS": "Gamepad: left stick to move."}.get(_info.controls, "Gamepad: left stick or D-pad = WASD, A = SPACE, X = E."))
+	say_pad.call()
+	Pad.changed.connect(say_pad)
+	pad.tree_exiting.connect(func() -> void: Pad.changed.disconnect(say_pad))
 
 	# 아래: 플레이어 준비 카드
 	var row := HBoxContainer.new()
@@ -719,6 +735,23 @@ func _player_card(p: Dictionary) -> Control:
 		h.add_child(b)
 		_cards[slot]["button"] = b
 	return wrap
+
+
+## 스페이스(게임패드 A)로도 준비 완료. 막 뜬 순간엔 안 눌림 (주사위를 굴리던 손가락에 넘어가지 않게)
+var _open_ms := Time.get_ticks_msec()
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	var k := e as InputEventKey
+	if k == null or not k.pressed or k.echo or k.keycode != KEY_SPACE or Time.get_ticks_msec() - _open_ms < 1200:
+		return
+	for s in _cards:
+		var b = _cards[s].get("button")
+		if b is Button and is_instance_valid(b) and not b.disabled and b.is_visible_in_tree():
+			get_viewport().set_input_as_handled()
+			Audio.play("click")
+			b.pressed.emit()
+			return
 
 
 ## 양피지 위 점선 뱃길과 보물 X

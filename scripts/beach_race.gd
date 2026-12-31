@@ -66,6 +66,10 @@ func survival() -> bool:
 	return false
 
 
+func _count_win(me: Dictionary) -> void:
+	Feats.add("lighthouse" if bool(me.get("finished", false)) else ("coin_win" if bool(me.get("coin_win", false)) else "first_win"))
+
+
 func map_id() -> String:
 	return "palm_shore"
 
@@ -667,6 +671,8 @@ func _before_step(p: Dictionary, nxt: int) -> bool:
 	Audio.play("dice_land")
 	await get_tree().create_timer(0.5, false).timeout
 	_dice.hide_dice()
+	if _counts(p):
+		Feats.add("bridge" if m >= 5 else "fall")
 	if m >= 5:
 		Audio.play("add")
 		shot_hint = "78_gate_pass"
@@ -849,7 +855,7 @@ func _victory_moment() -> void:
 		return
 	var w := _winner
 	# 축하 장면 동안 상태창 · 경주 막대는 치워 둠
-	for hud: Control in [_chips, _voyage, _race_bar, _my_pawn_btn]:
+	for hud: Control in [_chips, _voyage, _race_bar, _my_pawn_btn, _emo_btn]:
 		if is_instance_valid(hud):
 			create_tween().tween_property(hud, "modulate:a", 0.0, 0.35)
 	if bool(w.get("finished", false)):
